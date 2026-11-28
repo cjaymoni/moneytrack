@@ -6,11 +6,13 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import uniffi.mt_ffi.AccountBalanceDto
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
 import uniffi.mt_ffi.ChangeDto
+import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.ChangeObserver
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
@@ -20,8 +22,11 @@ import uniffi.mt_ffi.Store
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
+import uniffi.mt_ffi.WalkDto
 import uniffi.mt_ffi.formatAmount
 import uniffi.mt_ffi.openStore
+import uniffi.mt_ffi.parseAmount
+import uniffi.mt_ffi.walkBalance
 
 /**
  * One person's ledger, open.
@@ -70,6 +75,7 @@ class Ledger private constructor(private val store: Store) {
         bookedAt: Instant = Instant.now(),
         status: TxStatus = TxStatus.CONFIRMED,
         source: TxSource = TxSource.MANUAL,
+        counterparty: String? = null,
     ): TransactionDto = store.recordTransaction(
         NewTransactionDto(
             accountId = accountId,
@@ -78,7 +84,7 @@ class Ledger private constructor(private val store: Store) {
             bookedAt = WIRE.format(bookedAt),
             categoryId = null,
             label = label,
-            counterparty = null,
+            counterparty = counterparty,
             note = null,
             status = status,
             source = source,
@@ -88,6 +94,21 @@ class Ledger private constructor(private val store: Store) {
     /** Every live row in one account, oldest first. */
     suspend fun transactions(accountId: String): List<TransactionDto> =
         store.transactionsForAccount(accountId)
+
+    /**
+     * One account's rows with the balance after each, walked in Rust.
+     *
+     * The rows are read and walked in one call so the screen never pairs a walk with a
+     * different read of the rows. [BalanceBasis.PROJECTED] admits pending rows, which is what
+     * lets one list run from history through today into the forecast.
+     */
+    suspend fun walk(
+        account: AccountDto,
+        basis: BalanceBasis = BalanceBasis.PROJECTED,
+    ): Walked {
+        val rows = store.transactionsForAccount(account.id)
+        return Walked(rows = rows, walk = walkBalance(account, rows, basis))
+    }
 
     /** What one account holds. */
     suspend fun balance(
@@ -116,6 +137,25 @@ class Ledger private constructor(private val store: Store) {
         awaitClose { store.unsubscribe(subscription) }
     }
 
+    /**
+     * A signal to read, now and after every write that touches any of [tables].
+     *
+     * The first signal is sent once the subscription is live, not before. A screen that
+     * reads on each signal therefore cannot miss a write committed while it was
+     * subscribing — which a read made first and a subscription made second can, and does.
+     * Signals conflate: a burst of writes is one re-read, not one per write.
+     */
+    fun touches(tables: Set<ChangedTable>): Flow<Unit> = callbackFlow {
+        val observer = object : ChangeObserver {
+            override fun changed(change: ChangeDto) {
+                if (change.tables.any(tables::contains)) trySend(Unit)
+            }
+        }
+        val subscription = store.subscribe(observer)
+        send(Unit)
+        awaitClose { store.unsubscribe(subscription) }
+    }.conflate()
+
     companion object {
         /** The wire spelling of an instant: RFC 3339, UTC, which is what the store reads. */
         private val WIRE: DateTimeFormatter =
@@ -126,6 +166,19 @@ class Ledger private constructor(private val store: Store) {
             Ledger(openStore(file.absolutePath, key))
     }
 }
+
+/** An account's rows, and the walk over exactly those rows. */
+data class Walked(val rows: List<TransactionDto>, val walk: WalkDto)
+
+/**
+ * Reads what a person typed as an amount in [currency], in Rust.
+ *
+ * Strict by design — no thousands separators, never more places than the currency has —
+ * because rounding what someone typed is how a ledger starts disagreeing with reality.
+ *
+ * @throws uniffi.mt_ffi.BridgeException.InvalidAmount with a reason fit to show.
+ */
+fun parseMoney(input: String, currency: String): MoneyDto = parseAmount(input, currency)
 
 /**
  * The amount as the currency's own number of decimal places, formatted in Rust.

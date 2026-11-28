@@ -38,6 +38,15 @@ someone had typed: a series writes real expected rows a year ahead through `mt-c
 confirmed with one tap. Editing a series in place — "change the rent from March" — is not
 built yet; the core's scope rules for it are.
 
+**Android resumed on 2026-11-28, ahead of phase 5**, by choice: the screens first, on the
+ledger already on the device, with sync after. Phase 6a is built on Android: a Material 3
+theme from the design tokens with Archivo bundled, the ledger (balance, a TODAY rule, the
+running balance after every row walked by `mt-core`, expected rows for the next 45 days), a
+full-screen entry that defaults the account and date and reads the amount in Rust, and
+opening accounts. Nothing on the phone reaches the server yet, so a phone's ledger and the
+browser's are separate until phase 6b. iOS has not caught up, which is a parity gap to
+close.
+
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot
 read is listed back with its line number rather than guessed at. Each line is fingerprinted
@@ -287,7 +296,8 @@ channel that is open. Nothing in 1a is wasted: the apps resume against the same 
 | 3b | Repeating rows: series, a year of expected rows, confirming one when it happens | small ✅ |
 | 4 | CSV + OFX import, the review inbox, duplicate merging | medium ✅ |
 | 5 | Deletion, export, and the compliance furniture a hosted service cannot open without | medium |
-| 6 | Mobile resumes: `crates/sync` and the push/pull cycle against this server, then the apps' screens | large |
+| 6a | Android's screens on the device ledger: theme, ledger with the TODAY rule, entry, accounts — local only | medium ✅ (Android) |
+| 6b | `crates/sync` and the push/pull cycle against this server; sign-in on the phone; the iOS screens to parity | large |
 | 7 | SMS ingestion on Android, rules learning from corrections | medium |
 | 8 | Receipt scanning | medium |
 

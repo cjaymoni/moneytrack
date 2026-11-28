@@ -1,0 +1,86 @@
+package gh.moneytrack.app.ledger
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import gh.moneytrack.core.Ledger
+import java.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import uniffi.mt_ffi.AccountDto
+import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.ChangedTable
+
+/** What the ledger screen can be showing. */
+sealed interface LedgerState {
+    data object Loading : LedgerState
+
+    /** The ledger is open and holds no account yet: the first thing to do is open one. */
+    data object NoAccounts : LedgerState
+
+    data class Showing(
+        val accounts: List<AccountDto>,
+        val account: AccountDto,
+        val view: LedgerView,
+    ) : LedgerState
+
+    /** A read failed. [reason] says which, for the person and for a bug report. */
+    data class Failed(val reason: String) : LedgerState
+}
+
+/** The tables a ledger screen reads, and so the writes it has to re-read after. */
+private val READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS)
+
+/**
+ * Holds which account is open and re-reads it whenever a write it depends on commits.
+ *
+ * Choosing an account and a committed write both feed one `mapLatest`, so a slow read
+ * started before a newer one is cancelled rather than landing on top of it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LedgerViewModel(
+    private val ledger: Ledger,
+    private val clock: Clock = Clock.systemDefaultZone(),
+) : ViewModel() {
+
+    private val chosen = MutableStateFlow<String?>(null)
+
+    private val written = ledger.touches(READS)
+
+    val state: StateFlow<LedgerState> = combine(chosen, written) { accountId, _ -> accountId }
+        .mapLatest(::read)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), LedgerState.Loading)
+
+    /** Opens [accountId] in the ledger. An id that is no longer there falls back to the first. */
+    fun choose(accountId: String) {
+        chosen.value = accountId
+    }
+
+    private suspend fun read(accountId: String?): LedgerState = try {
+        val accounts = ledger.accounts()
+        val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
+        if (account == null) {
+            LedgerState.NoAccounts
+        } else {
+            val walked = ledger.walk(account)
+            val balance = ledger.balance(account.id, BalanceBasis.CONFIRMED)
+            val view = ledgerView(account, walked, balance, clock.instant(), clock.zone)
+            LedgerState.Showing(accounts, account, view)
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        // Shown on the screen, so the person knows the figure is missing rather than zero.
+        LedgerState.Failed("The ledger could not be read (account ${accountId ?: "default"}): ${failure.message}")
+    }
+
+    private companion object {
+        /** Keeps reading through a rotation, and stops once the screen has really gone. */
+        const val STOP_AFTER_MILLIS = 5_000L
+    }
+}

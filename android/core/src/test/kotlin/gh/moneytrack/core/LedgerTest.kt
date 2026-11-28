@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.StoreException
@@ -148,5 +150,88 @@ class LedgerTest {
 
         assertContentEquals(listOf(written), ledger.transactions(account.id))
         assertEquals(ledger.deviceId, written.sync.deviceId)
+    }
+
+    @Test
+    fun `the walk carries the balance after every row, forecast included`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val now = java.time.Instant.now()
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 2_500,
+            currency = "GHS",
+            label = "Market",
+            bookedAt = now.minusSeconds(3_600),
+            counterparty = "Makola",
+        )
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.IN,
+            minorUnits = 40_000,
+            currency = "GHS",
+            label = "Salary",
+            bookedAt = now.plusSeconds(7 * 24 * 60 * 60),
+            status = TxStatus.PENDING,
+        )
+
+        val walked = ledger.walk(account)
+
+        assertEquals(listOf("Market", "Salary"), walked.rows.map { it.label })
+        assertEquals("Makola", walked.rows.first().counterparty)
+        assertEquals(listOf(7_500L, 47_500L), walked.walk.entries.map { it.balanceAfter.minorUnits })
+        assertEquals(walked.rows.map { it.id }, walked.walk.entries.map { it.transactionId })
+    }
+
+    @Test
+    fun `the confirmed walk leaves the forecast out`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.IN,
+            minorUnits = 40_000,
+            currency = "GHS",
+            label = "Salary",
+            bookedAt = java.time.Instant.now().plusSeconds(86_400),
+            status = TxStatus.PENDING,
+        )
+
+        val walked = ledger.walk(account, BalanceBasis.CONFIRMED)
+
+        assertEquals(10_000, walked.walk.closing.minorUnits)
+    }
+
+    @Test
+    fun `an amount is read in rust, to the currency's places`() {
+        assertEquals(1_250, parseMoney("12.50", "GHS").minorUnits)
+        assertEquals(700, parseMoney("7", "GHS").minorUnits)
+    }
+
+    @Test
+    fun `an amount rust will not read says why`() {
+        val thousands = assertFailsWith<BridgeException.InvalidAmount> { parseMoney("1,200", "GHS") }
+        assertTrue(thousands.reason.isNotBlank())
+        assertFailsWith<BridgeException.InvalidAmount> { parseMoney("1.234", "GHS") }
+        assertFailsWith<BridgeException.InvalidAmount> { parseMoney("", "GHS") }
+    }
+
+    @Test
+    fun `touches signals once live, then on writes to its tables only`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val signals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Default) {
+            ledger.touches(setOf(ChangedTable.TRANSACTIONS)).collect { signals.send(it) }
+        }
+
+        // The first signal means the subscription is live, so nothing written after it can be missed.
+        withTimeout(5_000) { signals.receive() }
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Fare")
+
+        withTimeout(5_000) { signals.receive() }
+        assertTrue(signals.tryReceive().isFailure, "opening an account signalled a transactions reader")
+        watching.cancel()
     }
 }

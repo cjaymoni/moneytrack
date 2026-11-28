@@ -6,6 +6,7 @@
          badly. See the Publishing section of docs/PLAN.md. -->
 
     <application
+        android:name=".MoneytrackApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"

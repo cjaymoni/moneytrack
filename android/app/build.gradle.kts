@@ -33,6 +33,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].kotlin.srcDirs("src/main/kotlin")
+    sourceSets["test"].kotlin.srcDirs("src/test/kotlin")
 }
 
 dependencies {
@@ -47,4 +48,15 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    // Scopes each screen's ViewModel to its place on the back stack, so a closed entry
+    // screen takes its half-typed form with it rather than handing it to the next one.
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+
+    // The screens' logic is tested on the JVM against the real Rust, like `:core`'s: the
+    // desktop JNA finds the library this laptop built (see the root build file).
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("net.java.dev.jna:jna:5.19.1")
 }
