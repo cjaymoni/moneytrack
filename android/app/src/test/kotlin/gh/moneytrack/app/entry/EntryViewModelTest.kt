@@ -24,11 +24,16 @@ class EntryViewModelTest {
     @AfterTest
     fun cleanUp() = testLedger.delete()
 
+    /** Waits for the account to be read, which is what the screen waits for before showing a form. */
+    private suspend fun EntryViewModel.loaded(): EntryViewModel = apply {
+        withTimeout(TIMEOUT_MILLIS) { state.first { it.account != null } }
+    }
+
     @Test
     fun `a saved entry is in the ledger as typed`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("MTN MoMo", AccountKind.MOMO, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
 
         viewModel.setDirection(Direction.IN)
         viewModel.setAmount("250")
@@ -49,7 +54,7 @@ class EntryViewModelTest {
     fun `a refused form writes nothing, and fixing a field clears its problem`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
 
         viewModel.setAmount("5")
         viewModel.save()
@@ -67,7 +72,7 @@ class EntryViewModelTest {
     fun `a later date makes a planned entry`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("GCB", AccountKind.BANK, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
 
         viewModel.setAmount("1400")
         viewModel.setLabel("Rent")
@@ -83,7 +88,7 @@ class EntryViewModelTest {
         val ledger = testLedger.open()
         ledger.seedCategories()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
         val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
         val transport = categories.first { it.name == "Transport" }
 
@@ -102,7 +107,7 @@ class EntryViewModelTest {
         val ledger = testLedger.open()
         ledger.seedCategories()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
         val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
 
         viewModel.setAmount("5")
@@ -123,7 +128,7 @@ class EntryViewModelTest {
         val transport = ledger.categories().first { it.name == "Transport" }
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
         viewModel.until { it.categories.isNotEmpty() }
 
         viewModel.setLabel("Trotro")
@@ -146,7 +151,7 @@ class EntryViewModelTest {
         val food = categories.first { it.name == "Food & groceries" }
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
-        val viewModel = EntryViewModel(ledger, account)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
         viewModel.until { it.categories.isNotEmpty() }
 
         viewModel.setCategory(food.id)
@@ -157,5 +162,55 @@ class EntryViewModelTest {
         assertEquals(transport.id, settled.suggestion?.categoryId)
         assertEquals(food.id, settled.fields.categoryId)
         assertNull(settled.suggestionReason)
+    }
+
+    @Test
+    fun `an account that is not there closes the form, and saves nothing`() = runBlocking {
+        val ledger = testLedger.open()
+        val viewModel = EntryViewModel(ledger, "00000000-0000-0000-0000-000000000000")
+
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isAccountGone } }
+        viewModel.setAmount("5")
+        viewModel.setLabel("Trotro")
+        viewModel.save()
+
+        assertFalse(viewModel.state.value.isSaving)
+        assertNull(viewModel.state.value.account)
+    }
+
+    @Test
+    fun `an account that cannot be read says so`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        ledger.close()
+
+        val viewModel = EntryViewModel(ledger, account.id)
+
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.accountFailure != null } }
+        assertTrue(failed.accountFailure!!.startsWith("The account ${account.id} could not be read"), failed.accountFailure)
+        assertFalse(failed.isAccountGone)
+    }
+
+    @Test
+    fun `an entry that fails to save keeps what was typed and says why`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        viewModel.setAmount("5")
+        viewModel.setLabel("Trotro")
+        val typed = viewModel.state.value.fields
+        ledger.close()
+
+        viewModel.save()
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
+
+        assertTrue(failed.saveFailure!!.startsWith("This entry was not saved."), failed.saveFailure)
+        assertEquals(typed, failed.fields)
+        assertFalse(failed.isSaving)
+        assertFalse(failed.isSaved)
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 5_000L
     }
 }

@@ -300,4 +300,32 @@ class LedgerTest {
         assertEquals(null, unseen.categoryId)
         assertEquals(uniffi.mt_ffi.VerdictBasis.UNMATCHED, unseen.basis)
     }
+
+    @Test
+    fun `a closed ledger refuses reads, and a flow still watching it ends quietly`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val signals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Default) {
+            ledger.touches(setOf(ChangedTable.TRANSACTIONS)).collect { signals.send(it) }
+        }
+        withTimeout(5_000) { signals.receive() }
+
+        ledger.close()
+        assertFailsWith<IllegalStateException> { ledger.accounts() }
+
+        // Unsubscribing from a closed store is refused; the flow must not turn that into a crash.
+        watching.cancel()
+        watching.join()
+        assertTrue(watching.isCancelled)
+    }
+
+    @Test
+    fun `touching a closed ledger fails when collected, not when built`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val touches = ledger.touches(setOf(ChangedTable.TRANSACTIONS))
+        ledger.close()
+
+        assertFailsWith<IllegalStateException> { touches.first() }
+        Unit
+    }
 }

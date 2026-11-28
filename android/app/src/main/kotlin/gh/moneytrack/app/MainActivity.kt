@@ -22,6 +22,7 @@ import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.core.Ledger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 
 /** The one activity. It waits for the ledger to open, then hands it to the screens. */
 class MainActivity : ComponentActivity() {
@@ -40,24 +41,28 @@ class MainActivity : ComponentActivity() {
 }
 
 /** What the ledger is doing before any screen can show it. */
-private sealed interface Opened {
+internal sealed interface Opened {
     data object Waiting : Opened
     data class Open(val ledger: Ledger) : Opened
     data class Refused(val reason: String) : Opened
 }
 
+/**
+ * Waits for [opening] and says how it went. A ledger that will not open — a key the
+ * Keystore lost, a file another build wrote — is a screen that says so, not a crash.
+ */
+internal suspend fun awaitOpened(opening: Deferred<Ledger>): Opened = try {
+    Opened.Open(opening.await())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Opened.Refused(failure.message ?: failure.javaClass.simpleName)
+}
+
 @Composable
 private fun Opening(app: MoneytrackApp) {
     var opened: Opened by remember { mutableStateOf(Opened.Waiting) }
-    LaunchedEffect(Unit) {
-        opened = try {
-            Opened.Open(app.ledger.await())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Opened.Refused(failure.message ?: failure.javaClass.simpleName)
-        }
-    }
+    LaunchedEffect(Unit) { opened = awaitOpened(app.ledger) }
     when (val state = opened) {
         // Opening takes a few milliseconds; a loading screen would only flash.
         Opened.Waiting -> Unit

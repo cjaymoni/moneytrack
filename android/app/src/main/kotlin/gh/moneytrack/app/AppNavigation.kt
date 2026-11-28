@@ -1,12 +1,12 @@
 package gh.moneytrack.app
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -15,7 +15,6 @@ import gh.moneytrack.app.accounts.NewAccountViewModel
 import gh.moneytrack.app.entry.EntryScreen
 import gh.moneytrack.app.entry.EntryViewModel
 import gh.moneytrack.app.ledger.LedgerScreen
-import gh.moneytrack.app.ledger.LedgerState
 import gh.moneytrack.app.ledger.LedgerViewModel
 import gh.moneytrack.core.Ledger
 
@@ -60,22 +59,25 @@ fun AppNavigation(ledger: Ledger) {
                 viewModel = viewModel,
                 onOpened = { account ->
                     ledgerViewModel.choose(account.id)
-                    navController.popBackStack(Route.LEDGER, inclusive = false)
+                    navController.backToLedger()
                 },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.backToLedger() },
             )
         }
         composable(Route.NEW_ENTRY) { entry ->
-            val accountId = entry.arguments?.getString(Route.ACCOUNT_ID)
-            // The entry screen only opens from a ledger that is showing, so the account is
-            // in hand. If it has gone since — deleted on another device, one day — go back.
-            val account = (ledgerState as? LedgerState.Showing)?.accounts?.firstOrNull { it.id == accountId }
-            if (account == null) {
-                LaunchedEffect(accountId) { navController.popBackStack() }
-                return@composable
-            }
-            val viewModel: EntryViewModel = viewModel(factory = viewModelFactory { initializer { EntryViewModel(ledger, account) } })
-            EntryScreen(viewModel = viewModel, onClose = { navController.popBackStack() })
+            // The route always carries the id; a missing one reads as an account that is gone.
+            val accountId = entry.arguments?.getString(Route.ACCOUNT_ID).orEmpty()
+            val viewModel: EntryViewModel = viewModel(factory = viewModelFactory { initializer { EntryViewModel(ledger, accountId) } })
+            EntryScreen(viewModel = viewModel, onClose = { navController.backToLedger() })
         }
     }
+}
+
+/**
+ * Closes whatever is open by returning to the ledger, by name rather than by one step.
+ * A second close — a double tap, or a close landing as a save finishes — finds the ledger
+ * already on top and does nothing, where a second plain pop would remove the ledger itself.
+ */
+private fun NavHostController.backToLedger() {
+    popBackStack(Route.LEDGER, inclusive = false)
 }

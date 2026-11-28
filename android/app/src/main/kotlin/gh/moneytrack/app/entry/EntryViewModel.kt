@@ -39,16 +39,28 @@ data class EntryState(
     val suggestion: CategorySuggestion? = null,
     /** Something about suggestions worth saying: rules skipped, or suggesting failed. */
     val suggestionNotice: String? = null,
+    /** The account being added to, once read. Nothing can be saved before it is here. */
+    val account: AccountDto? = null,
+    /** The account could not be read; the screen says so instead of showing a form. */
+    val accountFailure: String? = null,
+    /** The account is not in the ledger any more, so there is nothing to add to. */
+    val isAccountGone: Boolean = false,
 ) {
     /** The line above the chips, shown only while the chosen category is the suggested one. */
     val suggestionReason: String?
         get() = suggestion?.takeIf { it.categoryId == fields.categoryId }?.reason
 }
 
-/** Records one row into [account]. */
+/**
+ * Records one row into the account [accountId].
+ *
+ * The account is read here rather than handed in, so the form does not depend on what
+ * another screen happens to be showing: it survives that screen failing a read, and the
+ * process being recreated with only the route to go on.
+ */
 class EntryViewModel(
     private val ledger: Ledger,
-    val account: AccountDto,
+    private val accountId: String,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
@@ -56,6 +68,7 @@ class EntryViewModel(
     val state: StateFlow<EntryState> = mutableState.asStateFlow()
 
     init {
+        viewModelScope.launch { loadAccount() }
         viewModelScope.launch {
             try {
                 val categories = ledger.categories()
@@ -69,6 +82,19 @@ class EntryViewModel(
             }
         }
         viewModelScope.launch { suggestAsTyped() }
+    }
+
+    private suspend fun loadAccount() {
+        try {
+            val account = ledger.accounts().firstOrNull { it.id == accountId }
+            mutableState.update { if (account == null) it.copy(isAccountGone = true) else it.copy(account = account) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            mutableState.update {
+                it.copy(accountFailure = "The account $accountId could not be read, so nothing can be added to it. ${failure.message}")
+            }
+        }
     }
 
     /**
@@ -126,19 +152,23 @@ class EntryViewModel(
 
     fun setExpected(isExpected: Boolean) = edit { copy(isExpected = isExpected) }
 
-    /** Checks the form and, if it passes, writes the row. Ignored while a write is running. */
+    /**
+     * Checks the form and, if it passes, writes the row. Ignored while a write is running,
+     * and before the account has been read: the screen offers no Save until it has.
+     */
     fun save() {
         val current = mutableState.value
+        val account = current.account ?: return
         if (current.isSaving || current.isSaved) return
 
         val categoryName = current.categories.firstOrNull { it.id == current.fields.categoryId }?.name
         when (val check = checkEntry(current.fields, account.currency, categoryName, clock.instant(), clock.zone)) {
             is EntryCheck.Refused -> mutableState.update { it.copy(problems = check.problems) }
-            is EntryCheck.Ready -> write(check.entry)
+            is EntryCheck.Ready -> write(account, check.entry)
         }
     }
 
-    private fun write(entry: CheckedEntry) {
+    private fun write(account: AccountDto, entry: CheckedEntry) {
         mutableState.update { it.copy(problems = emptyMap(), isSaving = true, saveFailure = null) }
         viewModelScope.launch {
             try {

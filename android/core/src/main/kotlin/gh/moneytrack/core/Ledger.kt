@@ -38,7 +38,7 @@ import uniffi.mt_ffi.walkBalance
  * is here is what is genuinely the platform's — where the file lives, how the key is kept,
  * and turning a stream of changes into a [Flow] the screens can collect.
  */
-class Ledger private constructor(private val store: Store) {
+class Ledger private constructor(private val store: Store) : AutoCloseable {
 
     /** This installation's id, as carried on every row it writes. */
     val deviceId: String get() = store.deviceId()
@@ -158,7 +158,7 @@ class Ledger private constructor(private val store: Store) {
             }
         }
         val subscription = store.subscribe(observer)
-        awaitClose { store.unsubscribe(subscription) }
+        awaitClose { unsubscribe(subscription) }
     }
 
     /**
@@ -177,8 +177,27 @@ class Ledger private constructor(private val store: Store) {
         }
         val subscription = store.subscribe(observer)
         send(Unit)
-        awaitClose { store.unsubscribe(subscription) }
+        awaitClose { unsubscribe(subscription) }
     }.conflate()
+
+    /**
+     * Closes the ledger. Every later call throws [IllegalStateException]; a flow from
+     * [touches] or [changes] that is still collected ends quietly when it is cancelled.
+     */
+    override fun close() = store.close()
+
+    /**
+     * Removes an observer on the way out of a flow. A closed store has already dropped its
+     * observers, so its refusal is the one thing here that is expected and not a fault;
+     * anything else — a poisoned lock — still propagates.
+     */
+    private fun unsubscribe(subscription: ULong) {
+        try {
+            store.unsubscribe(subscription)
+        } catch (closed: IllegalStateException) {
+            return
+        }
+    }
 
     companion object {
         /** The wire spelling of an instant: RFC 3339, UTC, which is what the store reads. */

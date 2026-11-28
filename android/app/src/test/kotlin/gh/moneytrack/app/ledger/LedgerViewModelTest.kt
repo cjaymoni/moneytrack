@@ -95,6 +95,30 @@ class LedgerViewModelTest {
         assertEquals(null, viewModel.notice.value)
     }
 
+    @Test
+    fun `a ledger that cannot be watched says so instead of crashing`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.close()
+        val viewModel = LedgerViewModel(ledger)
+
+        val failed = viewModel.next { it is LedgerState.Failed } as LedgerState.Failed
+        assertTrue(failed.reason.startsWith("The ledger could not be watched"), failed.reason)
+    }
+
+    @Test
+    fun `a read that fails shows the failure, not an empty ledger`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = LedgerViewModel(ledger)
+        viewModel.next { it is LedgerState.Showing }
+
+        ledger.close()
+        viewModel.choose(account.id)
+
+        val failed = viewModel.next { it is LedgerState.Failed } as LedgerState.Failed
+        assertTrue(failed.reason.startsWith("The ledger could not be read (account ${account.id})"), failed.reason)
+    }
+
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L
     }

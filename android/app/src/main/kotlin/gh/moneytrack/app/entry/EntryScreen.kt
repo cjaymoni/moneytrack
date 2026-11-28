@@ -79,9 +79,10 @@ import uniffi.mt_ffi.Direction
 @Composable
 fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val account = viewModel.account
+    val account = state.account
 
-    LaunchedEffect(state.isSaved) { if (state.isSaved) onClose() }
+    // Saved, or nothing left to save into: either way this screen is done.
+    LaunchedEffect(state.isSaved, state.isAccountGone) { if (state.isSaved || state.isAccountGone) onClose() }
 
     Scaffold(
         topBar = {
@@ -89,11 +90,13 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
                 title = {
                     Column {
                         Text("New entry")
-                        Text(
-                            "${account.name} · ${account.currency}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MoneytrackTheme.palette.inkSecondary,
-                        )
+                        if (account != null) {
+                            Text(
+                                "${account.name} · ${account.currency}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MoneytrackTheme.palette.inkSecondary,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -105,6 +108,18 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
             )
         },
     ) { padding ->
+        // Reading the account takes milliseconds, so until then the form is simply not drawn.
+        if (account == null) {
+            state.accountFailure?.let { failure ->
+                Text(
+                    failure,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(padding).padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4),
+                )
+            }
+            return@Scaffold
+        }
         Column(
             Modifier
                 .padding(padding)
