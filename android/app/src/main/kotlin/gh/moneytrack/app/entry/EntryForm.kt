@@ -31,6 +31,11 @@ data class EntryFields(
     val isCategoryByHand: Boolean = false,
     /** The day it happened, or is expected to, on the reader's calendar. */
     val date: LocalDate,
+    /**
+     * The person picked [date]. Until they do it means "today", whichever day that is when
+     * the entry is saved — not the day the form happened to open.
+     */
+    val isDateByHand: Boolean = false,
     /** Still to happen: written as pending, so the forecast counts it and the balance does not. */
     val isExpected: Boolean = false,
 ) {
@@ -39,7 +44,14 @@ data class EntryFields(
      * here makes it settled. The switch stays the person's to change afterwards.
      */
     fun dated(day: LocalDate, today: LocalDate): EntryFields =
-        copy(date = day, isExpected = day.isAfter(today))
+        copy(date = day, isDateByHand = true, isExpected = day.isAfter(today))
+
+    /**
+     * The form as of [today]. A date the person never touched follows the calendar, so a
+     * form opened before midnight and saved after is booked now, not at midday yesterday;
+     * a picked date stays exactly as picked.
+     */
+    fun asOf(today: LocalDate): EntryFields = if (isDateByHand) this else copy(date = today)
 
     /**
      * Turns the entry the other way. A spending category does not carry over to money in,

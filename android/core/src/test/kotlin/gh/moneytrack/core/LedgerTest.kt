@@ -7,6 +7,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
 import uniffi.mt_ffi.BridgeException
@@ -227,11 +229,16 @@ class LedgerTest {
 
         // The first signal means the subscription is live, so nothing written after it can be missed.
         withTimeout(5_000) { signals.receive() }
-        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
-        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Fare")
+
+        // Checked on its own, before any write that should signal: signals conflate, so a
+        // stray one from the account would otherwise merge into the row's and go unseen.
+        // The window is generous next to a signal's few microseconds of delivery.
+        ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0).also { account ->
+            assertNull(withTimeoutOrNull(QUIET_MILLIS) { signals.receive() }, "opening an account signalled a transactions reader")
+            ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Fare")
+        }
 
         withTimeout(5_000) { signals.receive() }
-        assertTrue(signals.tryReceive().isFailure, "opening an account signalled a transactions reader")
         watching.cancel()
     }
 
@@ -327,5 +334,10 @@ class LedgerTest {
 
         assertFailsWith<IllegalStateException> { touches.first() }
         Unit
+    }
+
+    private companion object {
+        /** How long to wait to be sure a signal is not coming. */
+        const val QUIET_MILLIS = 300L
     }
 }

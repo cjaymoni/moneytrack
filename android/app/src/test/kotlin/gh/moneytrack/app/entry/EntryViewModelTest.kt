@@ -2,6 +2,11 @@ package gh.moneytrack.app.entry
 
 import gh.moneytrack.app.MainDispatcherRule
 import gh.moneytrack.app.TestLedger
+import gh.moneytrack.app.TestViewModels
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,9 +25,13 @@ class EntryViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
     private val testLedger = TestLedger()
+    private val viewModels = TestViewModels()
 
     @AfterTest
-    fun cleanUp() = testLedger.delete()
+    fun cleanUp() {
+        viewModels.clear()
+        testLedger.delete()
+    }
 
     /** Waits for the account to be read, which is what the screen waits for before showing a form. */
     private suspend fun EntryViewModel.loaded(): EntryViewModel = apply {
@@ -33,7 +42,7 @@ class EntryViewModelTest {
     fun `a saved entry is in the ledger as typed`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("MTN MoMo", AccountKind.MOMO, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
 
         viewModel.setDirection(Direction.IN)
         viewModel.setAmount("250")
@@ -54,7 +63,7 @@ class EntryViewModelTest {
     fun `a refused form writes nothing, and fixing a field clears its problem`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
 
         viewModel.setAmount("5")
         viewModel.save()
@@ -72,7 +81,7 @@ class EntryViewModelTest {
     fun `a later date makes a planned entry`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("GCB", AccountKind.BANK, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
 
         viewModel.setAmount("1400")
         viewModel.setLabel("Rent")
@@ -88,7 +97,7 @@ class EntryViewModelTest {
         val ledger = testLedger.open()
         ledger.seedCategories()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
         val transport = categories.first { it.name == "Transport" }
 
@@ -107,7 +116,7 @@ class EntryViewModelTest {
         val ledger = testLedger.open()
         ledger.seedCategories()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
 
         viewModel.setAmount("5")
@@ -128,7 +137,7 @@ class EntryViewModelTest {
         val transport = ledger.categories().first { it.name == "Transport" }
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         viewModel.until { it.categories.isNotEmpty() }
 
         viewModel.setLabel("Trotro")
@@ -151,7 +160,7 @@ class EntryViewModelTest {
         val food = categories.first { it.name == "Food & groceries" }
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         viewModel.until { it.categories.isNotEmpty() }
 
         viewModel.setCategory(food.id)
@@ -167,7 +176,7 @@ class EntryViewModelTest {
     @Test
     fun `an account that is not there closes the form, and saves nothing`() = runBlocking {
         val ledger = testLedger.open()
-        val viewModel = EntryViewModel(ledger, "00000000-0000-0000-0000-000000000000")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, "00000000-0000-0000-0000-000000000000") }
 
         withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isAccountGone } }
         viewModel.setAmount("5")
@@ -184,10 +193,13 @@ class EntryViewModelTest {
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         ledger.close()
 
-        val viewModel = EntryViewModel(ledger, account.id)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }
 
         val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.accountFailure != null && it.categoryFailure != null } }
-        assertTrue(failed.accountFailure!!.startsWith("The account ${account.id} could not be read"), failed.accountFailure)
+        assertEquals(
+            "This account could not be read, so nothing can be added to it. Close this and try again.",
+            failed.accountFailure,
+        )
         assertTrue(failed.categoryFailure!!.startsWith("Categories could not be read"), failed.categoryFailure)
         assertFalse(failed.isAccountGone)
     }
@@ -197,7 +209,7 @@ class EntryViewModelTest {
         val ledger = testLedger.open()
         ledger.seedCategories()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.categories.isNotEmpty() } }
         ledger.close()
 
@@ -205,7 +217,7 @@ class EntryViewModelTest {
         viewModel.setLabel("Trotro")
         val told = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.suggestionNotice != null } }
 
-        assertTrue(told.suggestionNotice!!.startsWith("No category could be suggested."), told.suggestionNotice)
+        assertTrue(told.suggestionNotice!!.startsWith("No category could be suggested"), told.suggestionNotice)
         assertNull(told.suggestion)
         assertEquals("Trotro", told.fields.label)
         assertEquals("5", told.fields.amount)
@@ -216,7 +228,7 @@ class EntryViewModelTest {
     fun `an entry that fails to save keeps what was typed and says why`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
         viewModel.setAmount("5")
         viewModel.setLabel("Trotro")
         val typed = viewModel.state.value.fields
@@ -229,6 +241,52 @@ class EntryViewModelTest {
         assertEquals(typed, failed.fields)
         assertFalse(failed.isSaving)
         assertFalse(failed.isSaved)
+    }
+
+    @Test
+    fun `an entry left open past midnight is booked on the day it is saved`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val zone = ZoneId.of("Africa/Accra")
+        val clock = MovableClock(Instant.parse("2026-11-28T23:58:00Z"), zone)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, clock) }.loaded()
+        viewModel.setAmount("5")
+        viewModel.setLabel("Kelewele")
+
+        clock.now = Instant.parse("2026-11-29T00:03:00Z")
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        assertEquals("2026-11-29T00:03:00Z", ledger.transactions(account.id).single().bookedAt)
+        assertEquals(LocalDate.of(2026, 11, 29), viewModel.state.value.today)
+    }
+
+    @Test
+    fun `a date picked by hand stays picked across midnight`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val zone = ZoneId.of("Africa/Accra")
+        val clock = MovableClock(Instant.parse("2026-11-28T23:58:00Z"), zone)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, clock) }.loaded()
+        viewModel.setAmount("5")
+        viewModel.setLabel("Kelewele")
+        viewModel.setDate(LocalDate.of(2026, 11, 28))
+
+        clock.now = Instant.parse("2026-11-29T00:03:00Z")
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        // Not "now": the 28th was chosen, and it is no longer today, so it is midday there.
+        assertEquals("2026-11-28T12:00:00Z", ledger.transactions(account.id).single().bookedAt)
+    }
+
+    /** A clock a test can move on, for crossing midnight without waiting for it. */
+    private class MovableClock(@Volatile var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun instant(): Instant = now
+
+        override fun getZone(): ZoneId = zone
+
+        override fun withZone(zone: ZoneId): Clock = MovableClock(now, zone)
     }
 
     private companion object {

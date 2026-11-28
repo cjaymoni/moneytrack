@@ -210,4 +210,15 @@ class EntryFormTest {
             EntryFields(direction = Direction.IN, counterparty = "MTN", date = today).suggestionQuery,
         )
     }
+
+    @Test
+    fun `an untouched date follows the calendar, and a picked one stays`() {
+        val yesterday = today.minusDays(1)
+        val untouched = EntryFields(date = yesterday)
+        assertEquals(today, untouched.asOf(today).date)
+
+        val picked = EntryFields(date = today).dated(yesterday, today)
+        assertTrue(picked.isDateByHand)
+        assertEquals(yesterday, picked.asOf(today.plusDays(1)).date)
+    }
 }

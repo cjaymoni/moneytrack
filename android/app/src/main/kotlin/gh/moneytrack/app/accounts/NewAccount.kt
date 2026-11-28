@@ -3,6 +3,7 @@ package gh.moneytrack.app.accounts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gh.moneytrack.app.ui.amountProblem
+import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
 import gh.moneytrack.core.parseMoney
 import java.util.Locale
@@ -110,7 +111,14 @@ class NewAccountViewModel(private val ledger: Ledger) : ViewModel() {
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.update {
-                    it.copy(isSaving = false, saveFailure = "The account was not opened. ${failure.message}")
+                    it.copy(
+                        isSaving = false,
+                        saveFailure = reported(
+                            "The account was not opened. What you typed is still here; try again.",
+                            "open a ${account.kind} account in ${account.currency}",
+                            failure,
+                        ),
+                    )
                 }
             }
         }

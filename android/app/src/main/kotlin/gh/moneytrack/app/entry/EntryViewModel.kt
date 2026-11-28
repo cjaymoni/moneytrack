@@ -2,6 +2,7 @@ package gh.moneytrack.app.entry
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
 import java.time.Clock
 import java.time.LocalDate
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.CategoryDto
@@ -77,7 +79,13 @@ class EntryViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.update {
-                    it.copy(categoryFailure = "Categories could not be read, so this entry will have none. ${failure.message}")
+                    it.copy(
+                        categoryFailure = reported(
+                            "Categories could not be read, so this entry will be saved without one.",
+                            "read categories for an entry into account $accountId",
+                            failure,
+                        ),
+                    )
                 }
             }
         }
@@ -92,7 +100,13 @@ class EntryViewModel(
             throw cancelled
         } catch (failure: Exception) {
             mutableState.update {
-                it.copy(accountFailure = "The account $accountId could not be read, so nothing can be added to it. ${failure.message}")
+                it.copy(
+                    accountFailure = reported(
+                        "This account could not be read, so nothing can be added to it. Close this and try again.",
+                        "read account $accountId for a new entry",
+                        failure,
+                    ),
+                )
             }
         }
     }
@@ -133,7 +147,14 @@ class EntryViewModel(
             throw cancelled
         } catch (failure: Exception) {
             // The entry is still whole without a suggestion, so this is said, not raised.
-            Looked(null, "No category could be suggested. ${failure.message}")
+            Looked(
+                null,
+                reported(
+                    "No category could be suggested this time. Pick one, or save without.",
+                    "suggest a category in account $accountId",
+                    failure,
+                ),
+            )
         }
     }
 
@@ -157,7 +178,8 @@ class EntryViewModel(
      * and before the account has been read: the screen offers no Save until it has.
      */
     fun save() {
-        val current = mutableState.value
+        val today = today()
+        val current = mutableState.updateAndGet { it.copy(today = today, fields = it.fields.asOf(today)) }
         val account = current.account ?: return
         if (current.isSaving || current.isSaved) return
 
@@ -188,7 +210,14 @@ class EntryViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.update {
-                    it.copy(isSaving = false, saveFailure = "This entry was not saved. ${failure.message}")
+                    it.copy(
+                        isSaving = false,
+                        saveFailure = reported(
+                            "This entry was not saved. What you typed is still here; try again.",
+                            "record an entry into account ${account.id}",
+                            failure,
+                        ),
+                    )
                 }
             }
         }

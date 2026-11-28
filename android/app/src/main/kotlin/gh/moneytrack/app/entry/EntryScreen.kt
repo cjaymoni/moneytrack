@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -71,6 +72,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import uniffi.mt_ffi.Direction
 
+/** Said when the route names an account the ledger no longer has. */
+const val ACCOUNT_GONE = "This account is no longer in the ledger, so there is nothing to add to it."
+
 /**
  * A full-screen destination for one entry. The fast path is the amount, what it was, done:
  * the account and the date are already set, and the keyboard opens on the figure.
@@ -81,8 +85,7 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val account = state.account
 
-    // Saved, or nothing left to save into: either way this screen is done.
-    LaunchedEffect(state.isSaved, state.isAccountGone) { if (state.isSaved || state.isAccountGone) onClose() }
+    LaunchedEffect(state.isSaved) { if (state.isSaved) onClose() }
 
     Scaffold(
         topBar = {
@@ -109,13 +112,18 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
         },
     ) { padding ->
         // Reading the account takes milliseconds, so until then the form is simply not drawn.
+        // If it is gone or unreadable, say so here and leave closing to the person: a screen
+        // that flashed and vanished would explain nothing.
         if (account == null) {
-            state.accountFailure?.let { failure ->
+            val why = if (state.isAccountGone) ACCOUNT_GONE else state.accountFailure
+            why?.let { message ->
                 Text(
-                    failure,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(padding).padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4),
+                    message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .padding(padding)
+                        .padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             return@Scaffold
@@ -168,7 +176,14 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
             )
             DateLine(state.fields, state.today, viewModel::setDate, viewModel::setExpected)
             state.saveFailure?.let { failure ->
-                Text(failure, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    failure,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    // Said aloud as it appears: the Save button a TalkBack user just pressed
+                    // gives no other sign that nothing was written.
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
             Button(
                 onClick = viewModel::save,
@@ -306,6 +321,7 @@ private fun DateLine(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = Spacing.TARGET)
                 .toggleable(value = fields.isExpected, role = Role.Switch, onValueChange = onExpected),
         ) {
             Text("Still to happen", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

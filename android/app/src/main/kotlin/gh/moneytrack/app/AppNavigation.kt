@@ -19,7 +19,7 @@ import gh.moneytrack.app.ledger.LedgerViewModel
 import gh.moneytrack.core.Ledger
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
-private object Route {
+internal object Route {
     const val LEDGER = "ledger"
     const val NEW_ACCOUNT = "accounts/new"
     const val ACCOUNT_ID = "accountId"
@@ -51,6 +51,7 @@ fun AppNavigation(ledger: Ledger) {
                 onRefile = ledgerViewModel::refile,
                 notice = notice,
                 onNoticeShown = ledgerViewModel::noticeShown,
+                onRetry = ledgerViewModel::retry,
             )
         }
         composable(Route.NEW_ACCOUNT) {
@@ -78,6 +79,6 @@ fun AppNavigation(ledger: Ledger) {
  * A second close — a double tap, or a close landing as a save finishes — finds the ledger
  * already on top and does nothing, where a second plain pop would remove the ledger itself.
  */
-private fun NavHostController.backToLedger() {
+internal fun NavHostController.backToLedger() {
     popBackStack(Route.LEDGER, inclusive = false)
 }

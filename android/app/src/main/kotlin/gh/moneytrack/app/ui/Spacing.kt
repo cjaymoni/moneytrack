@@ -18,6 +18,9 @@ object Spacing {
     /** The horizontal gutter, the same on every screen. */
     val GUTTER = C5
 
+    /** The floor for anything a finger presses: Android's 48dp, which also clears iOS's 44. */
+    val TARGET = 48.dp
+
     /** The least room between two adjacent touch targets. */
     val TARGET_GAP = C2
 }

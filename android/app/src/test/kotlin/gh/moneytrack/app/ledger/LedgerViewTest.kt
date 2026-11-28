@@ -1,10 +1,12 @@
 package gh.moneytrack.app.ledger
 
 import gh.moneytrack.app.TestLedger
+import gh.moneytrack.core.Ledger
 import gh.moneytrack.app.ui.MINUS
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
 import uniffi.mt_ffi.Direction
@@ -204,4 +207,46 @@ class LedgerViewTest {
         assertNull(row.category)
         assertNull(row.categoryId)
     }
+
+    @Test
+    fun `a row exactly now is past, and one exactly at the window's end is still ahead`() = runTest {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        // The store keeps whole milliseconds, so the edges are set on a whole millisecond.
+        val exact = now.truncatedTo(ChronoUnit.MILLIS)
+        for ((label, at) in listOf(
+            "Now" to exact,
+            "Window's end" to exact.plus(AHEAD),
+            "Just past it" to exact.plus(AHEAD).plusMillis(1),
+        )) {
+            ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = label, bookedAt = at, status = TxStatus.PENDING)
+        }
+
+        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), exact, zone)
+
+        assertEquals(listOf("Now"), view.past.map { it.label })
+        assertEquals(listOf("Window's end"), view.ahead.map { it.label })
+        assertEquals(1, view.beyond)
+    }
+
+    @Test
+    fun `dates are read on the reader's calendar, not in UTC`() = runTest {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        // Late on the 28th in UTC is already the 29th in Auckland and still the 28th in Lima.
+        val lateEvening = Instant.parse("2026-11-28T23:30:00Z")
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Late", bookedAt = lateEvening)
+        val after = lateEvening.plus(Duration.ofHours(1))
+
+        val auckland = viewAt(ledger, account, after, ZoneId.of("Pacific/Auckland"))
+        val lima = viewAt(ledger, account, after, ZoneId.of("America/Lima"))
+
+        assertEquals("29 NOV", auckland.past.single().gutter)
+        assertEquals("29 November", auckland.asOf)
+        assertEquals("28 NOV", lima.past.single().gutter)
+        assertEquals("28 November", lima.asOf)
+    }
+
+    private suspend fun viewAt(ledger: Ledger, account: AccountDto, at: Instant, zone: ZoneId) =
+        ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), at, zone)
 }

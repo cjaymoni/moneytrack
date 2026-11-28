@@ -95,7 +95,14 @@ data class LedgerView(
  *
  * The balance beside each row is the one `mt-core` walked; nothing here sums anything.
  * Which side of the TODAY rule a row falls on is a matter of when it is booked, read against
- * the reader's clock.
+ * the reader's clock: a row booked exactly at [now] is past, and one exactly at the end of
+ * [AHEAD] is still ahead.
+ *
+ * Two different balances appear, on purpose, as on the web. The headline is
+ * [confirmedBalance]: what the account holds, counting only what has happened. The figure
+ * beside each row is the projected walk, which counts planned rows too — that is what lets
+ * one list run on into the outlook. So a planned row dated in the past and still not
+ * settled makes the last past row's figure differ from the headline by its amount.
  *
  * @throws IllegalStateException if the walk does not cover the rows it came with — a walk
  *   and a read of the rows that disagree is a bug, and showing it would print wrong numbers.

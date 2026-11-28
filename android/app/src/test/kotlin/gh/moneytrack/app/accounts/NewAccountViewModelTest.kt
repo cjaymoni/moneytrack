@@ -2,6 +2,7 @@ package gh.moneytrack.app.accounts
 
 import gh.moneytrack.app.MainDispatcherRule
 import gh.moneytrack.app.TestLedger
+import gh.moneytrack.app.TestViewModels
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,14 +19,18 @@ class NewAccountViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
     private val testLedger = TestLedger()
+    private val viewModels = TestViewModels()
 
     @AfterTest
-    fun cleanUp() = testLedger.delete()
+    fun cleanUp() {
+        viewModels.clear()
+        testLedger.delete()
+    }
 
     @Test
     fun `an opened account is handed back and is in the ledger`() = runBlocking {
         val ledger = testLedger.open()
-        val viewModel = NewAccountViewModel(ledger)
+        val viewModel = viewModels.keep { NewAccountViewModel(ledger) }
 
         viewModel.setName("Telecel Cash")
         viewModel.setKind(AccountKind.MOMO)
@@ -41,7 +46,7 @@ class NewAccountViewModelTest {
     @Test
     fun `a refused form opens nothing`() = runBlocking {
         val ledger = testLedger.open()
-        val viewModel = NewAccountViewModel(ledger)
+        val viewModel = viewModels.keep { NewAccountViewModel(ledger) }
 
         viewModel.save()
 
@@ -53,7 +58,7 @@ class NewAccountViewModelTest {
     @Test
     fun `an account that fails to open keeps what was typed and says why`() = runBlocking {
         val ledger = testLedger.open()
-        val viewModel = NewAccountViewModel(ledger)
+        val viewModel = viewModels.keep { NewAccountViewModel(ledger) }
         viewModel.setName("Telecel Cash")
         viewModel.setOpening("80")
         ledger.close()

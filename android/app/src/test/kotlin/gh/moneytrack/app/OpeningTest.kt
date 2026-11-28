@@ -24,16 +24,9 @@ class OpeningTest {
     }
 
     @Test
-    fun `a ledger that will not open says why`() = runBlocking {
+    fun `a ledger that will not open is refused, not thrown`() = runBlocking {
         val opening = CompletableDeferred<Ledger>().apply { completeExceptionally(IllegalStateException("the key does not open this file")) }
 
-        assertEquals(Opened.Refused("the key does not open this file"), awaitOpened(opening))
-    }
-
-    @Test
-    fun `a failure with no message is still named`() = runBlocking {
-        val opening = CompletableDeferred<Ledger>().apply { completeExceptionally(IllegalStateException()) }
-
-        assertEquals(Opened.Refused("IllegalStateException"), awaitOpened(opening))
+        assertEquals(Opened.Refused, awaitOpened(opening))
     }
 }

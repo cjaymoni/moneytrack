@@ -3,6 +3,8 @@ package gh.moneytrack.core
 import java.io.File
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -11,6 +13,7 @@ import uniffi.mt_ffi.AccountBalanceDto
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangeDto
@@ -123,8 +126,10 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     /**
      * One account's rows with the balance after each, walked in Rust.
      *
-     * The rows are read and walked in one call so the screen never pairs a walk with a
-     * different read of the rows. [BalanceBasis.PROJECTED] admits pending rows, which is what
+     * The walk is made from exactly the rows returned beside it — one read, then a walk of
+     * that read — so the screen never pairs a walk with a different read of the rows. It is
+     * not one transaction with anything else the screen reads: the confirmed balance is a
+     * second call, and a write can land between the two. [BalanceBasis.PROJECTED] admits pending rows, which is what
      * lets one list run from history through today into the forecast.
      */
     suspend fun walk(
@@ -231,5 +236,17 @@ fun parseMoney(input: String, currency: String): MoneyDto = parseAmount(input, c
  * for the CFA franc — and the registry that knows it is in `mt-core`. A screen that divides
  * by a hundred in Kotlin is right until the first West African row arrives, and then quietly
  * wrong by a factor of a hundred.
+ *
+ * An amount Rust will not format — a currency this build does not know, which only a row
+ * from a newer client could carry — shows as a dash rather than a guessed figure, and the
+ * refusal is logged so the row can be found.
  */
-fun MoneyDto.plainText(): String = runCatching { formatAmount(this) }.getOrDefault("—")
+fun MoneyDto.plainText(): String = try {
+    formatAmount(this)
+} catch (refused: BridgeException) {
+    UNFORMATTED.log(Level.WARNING, "format $minorUnits minor units of $currency", refused)
+    "—"
+}
+
+/** Where [plainText]'s refusals are logged. */
+private val UNFORMATTED: Logger = Logger.getLogger("gh.moneytrack.core")

@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import gh.moneytrack.core.Ledger
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
+import gh.moneytrack.app.ui.reported
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,12 +40,15 @@ sealed interface LedgerState {
         val view: LedgerView,
     ) : LedgerState
 
-    /** A read failed. [reason] says which, for the person and for a bug report. */
+    /** A read failed. [reason] is for the person; the detail went to the log. */
     data class Failed(val reason: String) : LedgerState
 }
 
 /** The tables a ledger screen reads, and so the writes it has to re-read after. */
 private val READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS, ChangedTable.CATEGORIES)
+
+/** What the screen says when the ledger cannot be read or watched. */
+const val LEDGER_UNREADABLE = "The ledger could not be read just now. Nothing in it has changed."
 
 /**
  * Holds which account is open and re-reads it whenever a write it depends on commits.
@@ -54,7 +60,11 @@ private val READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS, Chan
  *
  * Reads run on [reading], off the main thread: the walk crosses into Rust and formats every
  * row, which on a long ledger is too slow for a frame.
+ *
+ * A failure is not final: [retry] starts again from subscribing, so a person need not wait
+ * for some unrelated write to find out whether the ledger reads now.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModel(
     private val ledger: Ledger,
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -63,14 +73,11 @@ class LedgerViewModel(
 
     private val chosen = MutableStateFlow<String?>(null)
 
-    private val written = ledger.touches(READS)
+    /** Bumped by [retry]; each value is a fresh attempt, subscription and all. */
+    private val attempts = MutableStateFlow(0)
 
-    val state: StateFlow<LedgerState> = combine(chosen, written) { accountId, _ -> accountId }
-        .conflate()
-        .map(::read)
-        // Only subscribing can fail here — read() turns its own failures into state — and a
-        // ledger that cannot be watched is as unreadable as one that cannot be read.
-        .catch { failure -> emit(LedgerState.Failed("The ledger could not be watched for changes: ${failure.message}")) }
+    val state: StateFlow<LedgerState> = attempts
+        .flatMapLatest { watched() }
         .flowOn(reading)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), LedgerState.Loading)
 
@@ -95,10 +102,28 @@ class LedgerViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableNotice.value = "The category was not changed. ${failure.message}"
+                mutableNotice.value = reported(
+                    "The category was not changed. Try again.",
+                    "refile transaction $transactionId under ${categoryId ?: "no category"}",
+                    failure,
+                )
             }
         }
     }
+
+    /** Tries again after a failure: subscribes afresh and reads. */
+    fun retry() {
+        attempts.value += 1
+    }
+
+    /** One attempt: subscribe, then read on every signal until the screen goes. */
+    private fun watched() = combine(chosen, ledger.touches(READS)) { accountId, _ -> accountId }
+        .conflate()
+        .map(::read)
+        // read() turns its own exceptions into state, so what lands here is a failure to
+        // subscribe — or an Error from below, such as the native library failing to link.
+        // Either way the ledger cannot be shown, and the log says which it was.
+        .catch { failure -> emit(LedgerState.Failed(reported(LEDGER_UNREADABLE, "watch the ledger for changes", failure))) }
 
     /** Opens [accountId] in the ledger. An id that is no longer there falls back to the first. */
     fun choose(accountId: String) {
@@ -121,7 +146,7 @@ class LedgerViewModel(
         throw cancelled
     } catch (failure: Exception) {
         // Shown on the screen, so the person knows the figure is missing rather than zero.
-        LedgerState.Failed("The ledger could not be read (account ${accountId ?: "default"}): ${failure.message}")
+        LedgerState.Failed(reported(LEDGER_UNREADABLE, "read the ledger for account ${accountId ?: "(first)"}", failure))
     }
 
     private companion object {

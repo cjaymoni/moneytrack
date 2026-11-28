@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -69,6 +70,7 @@ fun LedgerScreen(
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
     notice: String?,
     onNoticeShown: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val showing = state as? LedgerState.Showing
     val snackbar = remember { SnackbarHostState() }
@@ -103,7 +105,7 @@ fun LedgerScreen(
             when (state) {
                 LedgerState.Loading -> Unit
                 LedgerState.NoAccounts -> FirstAccount(onNewAccount)
-                is LedgerState.Failed -> Message(title = "The ledger could not be read.", body = state.reason)
+                is LedgerState.Failed -> Unreadable(state.reason, onRetry)
                 is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile)
             }
         }
@@ -386,6 +388,15 @@ private fun FirstAccount(onNewAccount: () -> Unit) {
                 contentColor = MaterialTheme.colorScheme.onSecondary,
             ),
         ) { Text("Open an account") }
+    }
+}
+
+/** A failed read, and the way to try again without waiting for something to change. */
+@Composable
+private fun Unreadable(reason: String, onRetry: () -> Unit) {
+    Column(Modifier.padding(Spacing.GUTTER), verticalArrangement = Arrangement.spacedBy(Spacing.C4)) {
+        Text(reason, style = MaterialTheme.typography.bodyLarge)
+        OutlinedButton(onClick = onRetry) { Text("Try again") }
     }
 }
 
