@@ -68,7 +68,6 @@ internal suspend fun awaitOpened(opening: Deferred<Ledger>): Opened = try {
 /** What the person is told when the ledger will not open. */
 internal const val LEDGER_WOULD_NOT_OPEN = "The ledger on this phone would not open. Nothing in it has been changed."
 
-
 @Composable
 private fun Opening(app: MoneytrackApp) {
     var opened: Opened by remember { mutableStateOf(Opened.Waiting) }

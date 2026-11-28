@@ -133,6 +133,15 @@ counts rows sharing a column at write time. Cross-currency transfers are refused
 netting two legs of different currencies has no meaning without a rate, and inventing one
 would put an invented number into the walk.
 
+**A category matches its row's direction — on the device, for now.** Money in is filed under
+an income category and money out under spending; `Direction::category_kind` says which. The
+device store refuses anything else when it records or refiles a row. The server does not
+yet: its bulk refile files rows of both directions under one category, and whether that
+should refuse the batch or skip the rows that do not fit is still open. Until it is
+settled, a row can reach a phone filed against its kind, so sync's apply path must write
+pulled rows directly rather than through the device's category check — refusing a pulled
+row would stall the whole pull on it.
+
 **One level of category nesting.** SQL can refuse self-parenting; it cannot refuse a
 grandparent chain without recursion, so `Category::validate_under` carries that.
 

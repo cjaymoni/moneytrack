@@ -174,7 +174,7 @@ class EntryViewModelTest {
     }
 
     @Test
-    fun `an account that is not there closes the form, and saves nothing`() = runBlocking {
+    fun `an account that is not there is said, and saves nothing`() = runBlocking {
         val ledger = testLedger.open()
         val viewModel = viewModels.keep { EntryViewModel(ledger, "00000000-0000-0000-0000-000000000000") }
 
