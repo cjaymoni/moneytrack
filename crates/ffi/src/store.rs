@@ -22,7 +22,7 @@ use mt_core::ids::{AccountId, CategoryId, TxId};
 use mt_core::model::{Account, Category, Transaction};
 use mt_store::{NewAccount, NewTransaction, Store as DeviceStore, StoreError as DeviceError};
 
-use crate::api::AccountBalanceDto;
+use crate::api::{AccountBalanceDto, CategorisationDto, categorisation_out};
 use crate::dto::{AccountDto, CategoryDto, TransactionDto};
 use crate::enums::{AccountKind, BalanceBasis, Direction, TxSource, TxStatus};
 use crate::error::BridgeError;
@@ -468,6 +468,32 @@ impl Store {
         })
         .await?;
         transaction_out(&filed)
+    }
+
+    /// Proposes a category for a row being typed: rules first, then the person's most
+    /// recent row with the same counterparty or label. Only a category of the kind
+    /// `direction` wants is proposed; otherwise the verdict is unmatched. Nothing is written.
+    ///
+    /// Rules that would not compile come back in `skipped_rules` rather than being dropped
+    /// quietly.
+    ///
+    /// # Errors
+    /// [`StoreError::Database`] if a query fails, or [`StoreError::UnreadableRow`].
+    pub async fn suggest_category(
+        &self,
+        label: String,
+        counterparty: Option<String>,
+        direction: Direction,
+    ) -> Result<CategorisationDto, StoreError> {
+        let store = Arc::clone(&self.inner);
+        let suggestion = blocking("suggest a category", move || {
+            store.suggest_category(&label, counterparty.as_deref(), direction.into())
+        })
+        .await?;
+        Ok(categorisation_out(
+            &suggestion.verdict,
+            suggestion.skipped_rules,
+        ))
     }
 
     /// Every live row in one account, oldest first.

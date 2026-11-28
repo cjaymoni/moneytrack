@@ -46,9 +46,12 @@ full-screen entry that defaults the account and date and reads the amount in Rus
 opening accounts. Categories followed: the starting set now lives in `mt-core`
 (`starters::CATEGORIES`) so the server and a phone seed the same list, a phone seeds it on
 first open, an entry can be filed with a chip — amount and category is a whole entry — and a
-row is refiled from the ledger. Nothing on the phone reaches the server yet, so a phone's
-ledger and the browser's are separate until phase 6b. iOS has not caught up, which is a
-parity gap to close.
+row is refiled from the ledger. Typing a label or counterparty runs the categorisation
+ladder on the device's own rules and history (`Store::suggest_category`) and pre-selects the
+category with a line saying why; a chip pressed by hand is never overridden. The browser's
+entry form does not suggest yet, which is a parity gap the other way. Nothing on the phone
+reaches the server yet, so a phone's ledger and the browser's are separate until phase 6b.
+iOS has not caught up, which is a parity gap to close.
 
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot

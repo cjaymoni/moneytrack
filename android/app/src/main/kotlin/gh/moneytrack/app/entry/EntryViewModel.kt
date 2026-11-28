@@ -6,9 +6,15 @@ import gh.moneytrack.core.Ledger
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
@@ -29,7 +35,15 @@ data class EntryState(
     val categories: List<CategoryDto> = emptyList(),
     /** The categories could not be read; the entry can still be saved without one. */
     val categoryFailure: String? = null,
-)
+    /** What the ladder proposes for what is typed so far, whether or not it is chosen. */
+    val suggestion: CategorySuggestion? = null,
+    /** Something about suggestions worth saying: rules skipped, or suggesting failed. */
+    val suggestionNotice: String? = null,
+) {
+    /** The line above the chips, shown only while the chosen category is the suggested one. */
+    val suggestionReason: String?
+        get() = suggestion?.takeIf { it.categoryId == fields.categoryId }?.reason
+}
 
 /** Records one row into [account]. */
 class EntryViewModel(
@@ -54,12 +68,53 @@ class EntryViewModel(
                 }
             }
         }
+        viewModelScope.launch { suggestAsTyped() }
+    }
+
+    /**
+     * Asks the ladder about what is typed, once typing pauses, and lets the answer fill the
+     * category unless the person has chosen one. A newer question cancels an older one in
+     * flight, and an answer that lands after the words have moved on is dropped.
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private suspend fun suggestAsTyped() {
+        mutableState
+            .map { it.fields.suggestionQuery to it.categories }
+            .distinctUntilChanged()
+            .debounce(SUGGEST_AFTER_MILLIS)
+            .mapLatest { (query, categories) -> query to lookUp(query, categories) }
+            .collect { (query, looked) ->
+                mutableState.update { state ->
+                    if (state.fields.suggestionQuery != query) return@update state
+                    state.copy(
+                        fields = state.fields.suggested(looked.suggestion),
+                        suggestion = looked.suggestion,
+                        suggestionNotice = looked.notice,
+                    )
+                }
+            }
+    }
+
+    /** What one question to the ladder came back with. */
+    private data class Looked(val suggestion: CategorySuggestion?, val notice: String?)
+
+    private suspend fun lookUp(query: SuggestionQuery?, categories: List<CategoryDto>): Looked {
+        if (query == null || categories.isEmpty()) return Looked(null, null)
+        return try {
+            val verdict = ledger.suggestCategory(query.label, query.counterparty, query.direction)
+            Looked(suggestionFrom(verdict, categories.associateBy { it.id }), skippedRulesNotice(verdict))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // The entry is still whole without a suggestion, so this is said, not raised.
+            Looked(null, "No category could be suggested. ${failure.message}")
+        }
     }
 
     fun setDirection(direction: Direction) = edit { directed(direction) }
 
-    /** Files the entry under [categoryId], or under none. */
-    fun setCategory(categoryId: String?) = edit(EntryField.LABEL) { copy(categoryId = categoryId) }
+    /** The person pressed a chip: files the entry under [categoryId], or under none. */
+    fun setCategory(categoryId: String?) = edit(EntryField.LABEL) { filedByHand(categoryId) }
 
     fun setAmount(amount: String) = edit(EntryField.AMOUNT) { copy(amount = amount) }
 
@@ -118,6 +173,11 @@ class EntryViewModel(
                 saveFailure = null,
             )
         }
+
+    private companion object {
+        /** How long typing has to pause before the ladder is asked: a beat, not a wait. */
+        const val SUGGEST_AFTER_MILLIS = 300L
+    }
 
     private fun today(): LocalDate = clock.instant().atZone(clock.zone).toLocalDate()
 }

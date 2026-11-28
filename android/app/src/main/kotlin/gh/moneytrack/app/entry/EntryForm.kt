@@ -7,8 +7,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import uniffi.mt_ffi.BridgeException
+import uniffi.mt_ffi.CategorisationDto
+import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.TxStatus
+import uniffi.mt_ffi.VerdictBasis
 
 /** A field on the entry form that can be refused. */
 enum class EntryField { AMOUNT, LABEL }
@@ -21,6 +24,11 @@ data class EntryFields(
     val counterparty: String = "",
     /** The category it is filed under, or null for none. */
     val categoryId: String? = null,
+    /**
+     * The person pressed a chip, so [categoryId] is theirs. Until they do, a suggestion may
+     * fill it and change it as they type; after, a suggestion is only ever shown.
+     */
+    val isCategoryByHand: Boolean = false,
     /** The day it happened, or is expected to, on the reader's calendar. */
     val date: LocalDate,
     /** Still to happen: written as pending, so the forecast counts it and the balance does not. */
@@ -38,7 +46,62 @@ data class EntryFields(
      * or the other way, so a change of direction clears it.
      */
     fun directed(direction: Direction): EntryFields =
-        if (direction == this.direction) this else copy(direction = direction, categoryId = null)
+        if (direction == this.direction) {
+            this
+        } else {
+            copy(direction = direction, categoryId = null, isCategoryByHand = false)
+        }
+
+    /** The person pressed a chip: [categoryId] is theirs from now on, even if it is none. */
+    fun filedByHand(categoryId: String?): EntryFields = copy(categoryId = categoryId, isCategoryByHand = true)
+
+    /**
+     * Lets a suggestion fill the category, unless the person has already chosen one. A
+     * suggestion of nothing clears a category only a suggestion put there.
+     */
+    fun suggested(suggestion: CategorySuggestion?): EntryFields =
+        if (isCategoryByHand) this else copy(categoryId = suggestion?.categoryId)
+
+    /** What a suggestion is asked about: nothing, until there are words to go on. */
+    val suggestionQuery: SuggestionQuery?
+        get() {
+            val words = label.trim()
+            val who = counterparty.trim().ifEmpty { null }
+            return if (words.isEmpty() && who == null) null else SuggestionQuery(words, who, direction)
+        }
+}
+
+/** The words a suggestion is read from, and which way the money went. */
+data class SuggestionQuery(val label: String, val counterparty: String?, val direction: Direction)
+
+/** A category the ladder proposed, and the line that says why. */
+data class CategorySuggestion(val categoryId: String, val reason: String)
+
+/**
+ * Turns the ladder's verdict into a suggestion a person can read, or null when there is
+ * nothing to propose. A verdict naming a category this screen does not have — deleted since
+ * the list was read — proposes nothing rather than a chip that is not there.
+ */
+fun suggestionFrom(verdict: CategorisationDto, categories: Map<String, CategoryDto>): CategorySuggestion? {
+    val category = verdict.categoryId?.let(categories::get) ?: return null
+    val why = when (verdict.basis) {
+        VerdictBasis.HISTORY -> "as you filed it last time."
+        VerdictBasis.RULE -> "from a rule you set."
+        // Neither reaches a row being typed: nothing states a category outright, and an
+        // unmatched verdict has no category to get this far with.
+        VerdictBasis.EXPLICIT, VerdictBasis.UNMATCHED -> return null
+    }
+    return CategorySuggestion(category.id, "${category.name}, $why")
+}
+
+/**
+ * What to say about stored rules that would not compile, or null when every rule did. Said
+ * on the screen because a rule that silently stops firing changes how rows are filed.
+ */
+fun skippedRulesNotice(verdict: CategorisationDto): String? = when (val count = verdict.skippedRules.size) {
+    0 -> null
+    1 -> "One saved rule could not be read, so suggestions skip it."
+    else -> "$count saved rules could not be read, so suggestions skip them."
 }
 
 /** A checked entry, ready to write. */

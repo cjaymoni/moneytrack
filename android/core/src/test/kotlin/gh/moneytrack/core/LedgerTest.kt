@@ -276,4 +276,28 @@ class LedgerTest {
         }
         assertEquals("category", refused.entity)
     }
+
+    @Test
+    fun `a label filed before is proposed again, from history`() = runTest {
+        val ledger = Ledger.open(file, key)
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 500,
+            currency = "GHS",
+            label = "Trotro",
+            categoryId = transport.id,
+        )
+
+        val seen = ledger.suggestCategory("trotro", null, Direction.OUT)
+        val unseen = ledger.suggestCategory("Waakye", null, Direction.OUT)
+
+        assertEquals(transport.id, seen.categoryId)
+        assertEquals(uniffi.mt_ffi.VerdictBasis.HISTORY, seen.basis)
+        assertEquals(null, unseen.categoryId)
+        assertEquals(uniffi.mt_ffi.VerdictBasis.UNMATCHED, unseen.basis)
+    }
 }

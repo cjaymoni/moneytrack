@@ -128,4 +128,86 @@ class EntryFormTest {
         assertNull(spending.directed(Direction.IN).categoryId)
         assertEquals("transport-id", spending.directed(Direction.OUT).categoryId)
     }
+
+    private val transport = uniffi.mt_ffi.CategoryDto(
+        id = "transport-id",
+        name = "Transport",
+        parentId = null,
+        kind = uniffi.mt_ffi.CategoryKind.EXPENSE,
+        icon = null,
+        isSystem = false,
+        sortOrder = 2,
+        sync = uniffi.mt_ffi.SyncMetaDto("2026-11-28T09:00:00Z", "2026-11-28T09:00:00Z", null, "00000000-0000-0000-0000-000000000001"),
+    )
+    private val byId = mapOf(transport.id to transport)
+
+    private fun verdict(categoryId: String?, basis: uniffi.mt_ffi.VerdictBasis, skipped: List<String> = emptyList()) =
+        uniffi.mt_ffi.CategorisationDto(
+            categoryId = categoryId,
+            basis = basis,
+            sourceId = null,
+            confidenceBps = 9_000u,
+            skippedRules = skipped,
+        )
+
+    @Test
+    fun `a verdict from history or a rule says where it came from`() {
+        assertEquals(
+            CategorySuggestion("transport-id", "Transport, as you filed it last time."),
+            suggestionFrom(verdict("transport-id", uniffi.mt_ffi.VerdictBasis.HISTORY), byId),
+        )
+        assertEquals(
+            "Transport, from a rule you set.",
+            suggestionFrom(verdict("transport-id", uniffi.mt_ffi.VerdictBasis.RULE), byId)?.reason,
+        )
+    }
+
+    @Test
+    fun `nothing is suggested for no match, or for a category this screen does not have`() {
+        assertNull(suggestionFrom(verdict(null, uniffi.mt_ffi.VerdictBasis.UNMATCHED), byId))
+        assertNull(suggestionFrom(verdict("deleted-id", uniffi.mt_ffi.VerdictBasis.HISTORY), byId))
+    }
+
+    @Test
+    fun `skipped rules are counted out loud`() {
+        val history = uniffi.mt_ffi.VerdictBasis.HISTORY
+        assertNull(skippedRulesNotice(verdict(null, history)))
+        assertEquals("One saved rule could not be read, so suggestions skip it.", skippedRulesNotice(verdict(null, history, listOf("a"))))
+        assertEquals("2 saved rules could not be read, so suggestions skip them.", skippedRulesNotice(verdict(null, history, listOf("a", "b"))))
+    }
+
+    @Test
+    fun `a suggestion fills the category until the person chooses one`() {
+        val suggestion = CategorySuggestion("transport-id", "Transport, as you filed it last time.")
+        val fields = EntryFields(date = today)
+
+        assertEquals("transport-id", fields.suggested(suggestion).categoryId)
+        assertNull(fields.suggested(suggestion).suggested(null).categoryId, "a suggestion of nothing kept a suggested category")
+
+        val chosen = fields.filedByHand("food-id")
+        assertEquals("food-id", chosen.suggested(suggestion).categoryId)
+        val clearedByHand = fields.filedByHand(null)
+        assertNull(clearedByHand.suggested(suggestion).categoryId, "a suggestion overrode a category the person cleared")
+    }
+
+    @Test
+    fun `turning the entry the other way lets suggestions choose again`() {
+        val chosen = EntryFields(direction = Direction.OUT, date = today).filedByHand("food-id")
+        val turned = chosen.directed(Direction.IN)
+        assertFalse(turned.isCategoryByHand)
+        assertNull(turned.categoryId)
+    }
+
+    @Test
+    fun `there is nothing to ask about until something is typed`() {
+        assertNull(EntryFields(label = "  ", counterparty = " ", date = today).suggestionQuery)
+        assertEquals(
+            SuggestionQuery("Trotro", null, Direction.OUT),
+            EntryFields(label = " Trotro ", date = today).suggestionQuery,
+        )
+        assertEquals(
+            SuggestionQuery("", "MTN", Direction.IN),
+            EntryFields(direction = Direction.IN, counterparty = "MTN", date = today).suggestionQuery,
+        )
+    }
 }

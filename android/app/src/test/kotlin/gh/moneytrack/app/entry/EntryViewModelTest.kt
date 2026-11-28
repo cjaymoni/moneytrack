@@ -112,4 +112,50 @@ class EntryViewModelTest {
         viewModel.setCategory(categories.first().id)
         assertFalse(EntryField.LABEL in viewModel.state.value.problems)
     }
+
+    private suspend fun EntryViewModel.until(test: (EntryState) -> Boolean): EntryState =
+        withTimeout(5_000) { state.first(test) }
+
+    @Test
+    fun `typing a label filed before chooses its category and says why`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
+        val viewModel = EntryViewModel(ledger, account)
+        viewModel.until { it.categories.isNotEmpty() }
+
+        viewModel.setLabel("Trotro")
+
+        val suggested = viewModel.until { it.fields.categoryId == transport.id }
+        assertEquals("Transport, as you filed it last time.", suggested.suggestionReason)
+
+        // Typing on to something never seen takes back what only a suggestion chose.
+        viewModel.setLabel("Trotro to Kumasi")
+        val moved = viewModel.until { it.fields.label == "Trotro to Kumasi" && it.fields.categoryId == null }
+        assertNull(moved.suggestionReason)
+    }
+
+    @Test
+    fun `a category chosen by hand is never overridden by a suggestion`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val categories = ledger.categories()
+        val transport = categories.first { it.name == "Transport" }
+        val food = categories.first { it.name == "Food & groceries" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
+        val viewModel = EntryViewModel(ledger, account)
+        viewModel.until { it.categories.isNotEmpty() }
+
+        viewModel.setCategory(food.id)
+        viewModel.setLabel("Trotro")
+
+        // The suggestion still arrives, and is shown as known, but does not take the chip.
+        val settled = viewModel.until { it.suggestion != null }
+        assertEquals(transport.id, settled.suggestion?.categoryId)
+        assertEquals(food.id, settled.fields.categoryId)
+        assertNull(settled.suggestionReason)
+    }
 }

@@ -11,6 +11,7 @@ import uniffi.mt_ffi.AccountBalanceDto
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangeDto
 import uniffi.mt_ffi.ChangedTable
@@ -105,6 +106,14 @@ class Ledger private constructor(private val store: Store) {
     /** Files a row under [categoryId], or under none when it is null; returns the row as it stands. */
     suspend fun setCategory(transactionId: String, categoryId: String?): TransactionDto =
         store.setCategory(transactionId, categoryId)
+
+    /**
+     * Proposes a category for a row being typed: rules first, then the most recent row with
+     * the same counterparty or label. Only a category of [direction]'s kind is proposed.
+     * Nothing is written.
+     */
+    suspend fun suggestCategory(label: String, counterparty: String?, direction: Direction): CategorisationDto =
+        store.suggestCategory(label, counterparty, direction)
 
     /** Every live row in one account, oldest first. */
     suspend fun transactions(accountId: String): List<TransactionDto> =

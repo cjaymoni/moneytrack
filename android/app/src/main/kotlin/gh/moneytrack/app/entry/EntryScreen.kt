@@ -48,7 +48,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -223,6 +225,18 @@ private fun CategorySection(state: EntryState, onChoose: (String?) -> Unit) {
         Text("Category", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
         state.categoryFailure?.let { failure ->
             Text(failure, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        // Why the chip is already chosen, so a suggestion is never a silent filing.
+        state.suggestionReason?.let { reason ->
+            Text(
+                reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MoneytrackTheme.palette.inkSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        state.suggestionNotice?.let { notice ->
+            Text(notice, style = MaterialTheme.typography.bodyMedium, color = MoneytrackTheme.palette.inkSecondary)
         }
         if (ofKind.isNotEmpty()) {
             CategoryChips(ofKind, byId, state.fields.categoryId, onChoose)
