@@ -24,35 +24,8 @@ const COLUMNS: &str = "id, name, parent_id, kind, icon, is_system, sort_order,
      created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
      deleted_at, device_id";
 
-/// The categories a new ledger starts with.
-///
-/// Written for the person the product is built for first — a mobile-money wallet in Accra —
-/// so "Airtime & data" and "MoMo & bank fees" are here and a mortgage is not. They are
-/// ordinary rows: renamed, deleted or added to like any other. They are not `is_system`,
-/// which means "shipped by a rule pack and not deletable"; a pack can claim that later.
-///
-/// Flat on purpose. One level of nesting is allowed, but a new ledger with subcategories
-/// asks someone to understand a tree before they have recorded a single cedi.
-pub const STARTERS: &[(CategoryKind, &str)] = &[
-    (CategoryKind::Expense, "Food & groceries"),
-    (CategoryKind::Expense, "Eating out"),
-    (CategoryKind::Expense, "Transport"),
-    (CategoryKind::Expense, "Airtime & data"),
-    (CategoryKind::Expense, "Utilities"),
-    (CategoryKind::Expense, "Rent & housing"),
-    (CategoryKind::Expense, "Health"),
-    (CategoryKind::Expense, "School fees"),
-    (CategoryKind::Expense, "Family & support"),
-    (CategoryKind::Expense, "Giving"),
-    (CategoryKind::Expense, "Clothing"),
-    (CategoryKind::Expense, "MoMo & bank fees"),
-    (CategoryKind::Expense, "Other spending"),
-    (CategoryKind::Income, "Salary"),
-    (CategoryKind::Income, "Business"),
-    (CategoryKind::Income, "Gifts & support received"),
-    (CategoryKind::Income, "Refunds"),
-    (CategoryKind::Income, "Other income"),
-];
+/// The categories a new ledger starts with: `mt-core`'s list, which a phone seeds from too.
+pub use mt_core::starters::CATEGORIES as STARTERS;
 
 /// What a caller supplies to add a category.
 #[derive(Debug, Clone)]

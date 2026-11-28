@@ -5,6 +5,7 @@ import gh.moneytrack.app.TestLedger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -61,6 +62,37 @@ class LedgerViewModelTest {
 
         viewModel.choose("00000000-0000-0000-0000-000000000000")
         assertEquals(cash.id, (viewModel.next { (it as? LedgerState.Showing)?.account?.id == cash.id } as LedgerState.Showing).account.id)
+    }
+
+    @Test
+    fun `refiling a row shows it under the new category`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        val viewModel = LedgerViewModel(ledger)
+        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 }
+
+        viewModel.refile(row.id, transport.id)
+
+        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.single()?.category == "Transport" }
+        assertEquals(transport.id, ledger.transactions(account.id).single().categoryId)
+    }
+
+    @Test
+    fun `a refiling that fails is told, not swallowed`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        val viewModel = LedgerViewModel(ledger)
+
+        viewModel.refile(row.id, "00000000-0000-0000-0000-000000000000")
+
+        val notice = withTimeout(TIMEOUT_MILLIS) { viewModel.notice.first { it != null } }!!
+        assertTrue(notice.startsWith("The category was not changed."), notice)
+        viewModel.noticeShown()
+        assertEquals(null, viewModel.notice.value)
     }
 
     private companion object {

@@ -9,11 +9,14 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangedTable
 
 /** What the ledger screen can be showing. */
@@ -26,6 +29,7 @@ sealed interface LedgerState {
     data class Showing(
         val accounts: List<AccountDto>,
         val account: AccountDto,
+        val categories: List<CategoryDto>,
         val view: LedgerView,
     ) : LedgerState
 
@@ -34,7 +38,7 @@ sealed interface LedgerState {
 }
 
 /** The tables a ledger screen reads, and so the writes it has to re-read after. */
-private val READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS)
+private val READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS, ChangedTable.CATEGORIES)
 
 /**
  * Holds which account is open and re-reads it whenever a write it depends on commits.
@@ -56,6 +60,32 @@ class LedgerViewModel(
         .mapLatest(::read)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), LedgerState.Loading)
 
+    private val mutableNotice = MutableStateFlow<String?>(null)
+
+    /** Something the person should be told once, such as a refiling that did not save. */
+    val notice: StateFlow<String?> = mutableNotice.asStateFlow()
+
+    /** The [notice] has been shown. */
+    fun noticeShown() {
+        mutableNotice.value = null
+    }
+
+    /**
+     * Files a row under [categoryId], or under none. The ledger re-reads itself when the
+     * write commits, so nothing here touches the state; a failure becomes a [notice].
+     */
+    fun refile(transactionId: String, categoryId: String?) {
+        viewModelScope.launch {
+            try {
+                ledger.setCategory(transactionId, categoryId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableNotice.value = "The category was not changed. ${failure.message}"
+            }
+        }
+    }
+
     /** Opens [accountId] in the ledger. An id that is no longer there falls back to the first. */
     fun choose(accountId: String) {
         chosen.value = accountId
@@ -69,8 +99,9 @@ class LedgerViewModel(
         } else {
             val walked = ledger.walk(account)
             val balance = ledger.balance(account.id, BalanceBasis.CONFIRMED)
-            val view = ledgerView(account, walked, balance, clock.instant(), clock.zone)
-            LedgerState.Showing(accounts, account, view)
+            val categories = ledger.categories()
+            val view = ledgerView(account, walked, balance, categories, clock.instant(), clock.zone)
+            LedgerState.Showing(accounts, account, categories, view)
         }
     } catch (cancelled: CancellationException) {
         throw cancelled

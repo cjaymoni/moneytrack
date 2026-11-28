@@ -278,6 +278,23 @@ impl CategoryDto {
             .map_err(|reason| BridgeError::invalid_row("category", reason))?;
         Ok(category)
     }
+
+    /// Renders a core row back — the path a row read out of the store takes outward.
+    ///
+    /// # Errors
+    /// [`BridgeError::Unrepresentable`] for an instant RFC 3339 cannot spell.
+    pub fn from_core(category: &Category) -> Result<Self, BridgeError> {
+        Ok(Self {
+            id: category.id.to_string(),
+            name: category.name.clone(),
+            parent_id: category.parent_id.map(|id| id.to_string()),
+            kind: category.kind.into(),
+            icon: category.icon.clone(),
+            is_system: category.is_system,
+            sort_order: category.sort_order,
+            sync: SyncMetaDto::from_core(&category.sync)?,
+        })
+    }
 }
 
 /// A stored pattern that assigns a category.

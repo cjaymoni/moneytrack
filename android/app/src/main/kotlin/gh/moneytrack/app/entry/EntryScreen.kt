@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -56,7 +57,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
+import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.FieldProblem
+import gh.moneytrack.app.ui.kindFor
+import gh.moneytrack.app.ui.ordered
 import gh.moneytrack.app.ui.Spacing
 import java.time.Instant
 import java.time.LocalDate
@@ -115,11 +119,14 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
                 onAmount = viewModel::setAmount,
             )
             DirectionChoice(state.fields.direction, viewModel::setDirection)
+            CategorySection(state, viewModel::setCategory)
+            val chosenName = state.categories.firstOrNull { it.id == state.fields.categoryId }?.name
             Column {
                 TextField(
                     value = state.fields.label,
                     onValueChange = viewModel::setLabel,
-                    label = { Text("What it was") },
+                    label = { Text(if (chosenName == null) "What it was" else "What it was (optional)") },
+                    placeholder = chosenName?.let { name -> { Text(name) } },
                     isError = EntryField.LABEL in state.problems,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -202,6 +209,24 @@ private fun AmountFigure(currency: String, amount: String, problem: String?, onA
             color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
         )
         FieldProblem(problem)
+    }
+}
+
+/** The categories of the kind this entry is, under a plain label. */
+@Composable
+private fun CategorySection(state: EntryState, onChoose: (String?) -> Unit) {
+    val byId = remember(state.categories) { state.categories.associateBy { it.id } }
+    val ofKind = remember(state.categories, state.fields.direction) {
+        ordered(state.categories, kindFor(state.fields.direction))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+        Text("Category", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+        state.categoryFailure?.let { failure ->
+            Text(failure, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        if (ofKind.isNotEmpty()) {
+            CategoryChips(ofKind, byId, state.fields.categoryId, onChoose)
+        }
     }
 }
 

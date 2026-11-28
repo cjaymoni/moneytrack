@@ -2,6 +2,7 @@ package gh.moneytrack.app.ledger
 
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.dayMonth
+import gh.moneytrack.app.ui.fullName
 import gh.moneytrack.app.ui.gutterDate
 import gh.moneytrack.app.ui.isNegative
 import gh.moneytrack.app.ui.longDate
@@ -12,6 +13,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import uniffi.mt_ffi.AccountDto
+import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
 import uniffi.mt_ffi.TransactionDto
@@ -54,6 +56,11 @@ data class LedgerRow(
     val spokenDate: String,
     val label: String,
     val counterparty: String?,
+    /** The category it is filed under, as a chip names it; null when it is filed nowhere. */
+    val category: String?,
+    val categoryId: String?,
+    /** Which way it went, so refiling offers the categories of the matching kind. */
+    val direction: Direction,
     val amount: String,
     val isIncome: Boolean,
     val balanceAfter: String,
@@ -97,10 +104,12 @@ fun ledgerView(
     account: AccountDto,
     walked: Walked,
     confirmedBalance: MoneyDto,
+    categories: List<CategoryDto>,
     now: Instant,
     zone: ZoneId,
 ): LedgerView {
     val after = walked.walk.entries.associate { it.transactionId to it.balanceAfter }
+    val byId = categories.associateBy { it.id }
     val horizon = now.plus(AHEAD)
 
     val past = mutableListOf<LedgerRow>()
@@ -112,8 +121,8 @@ fun ledgerView(
             "the walk of account ${account.id} has no entry for transaction ${row.id}"
         }
         when {
-            !bookedAt.isAfter(now) -> past += row.toLedgerRow(bookedAt, balance, zone)
-            !bookedAt.isAfter(horizon) -> ahead += row.toLedgerRow(bookedAt, balance, zone)
+            !bookedAt.isAfter(now) -> past += row.toLedgerRow(bookedAt, balance, byId, zone)
+            !bookedAt.isAfter(horizon) -> ahead += row.toLedgerRow(bookedAt, balance, byId, zone)
             else -> beyond += 1
         }
     }
@@ -130,7 +139,12 @@ fun ledgerView(
     )
 }
 
-private fun TransactionDto.toLedgerRow(bookedAt: Instant, balance: MoneyDto, zone: ZoneId): LedgerRow {
+private fun TransactionDto.toLedgerRow(
+    bookedAt: Instant,
+    balance: MoneyDto,
+    categories: Map<String, CategoryDto>,
+    zone: ZoneId,
+): LedgerRow {
     val isPlanned = status == TxStatus.PENDING
     return LedgerRow(
         id = id,
@@ -138,6 +152,11 @@ private fun TransactionDto.toLedgerRow(bookedAt: Instant, balance: MoneyDto, zon
         spokenDate = longDate(bookedAt, zone),
         label = label,
         counterparty = counterparty?.takeIf { it.isNotBlank() },
+        // A row pointing at a category that has since been deleted reads as filed nowhere,
+        // which is what the store's `ON DELETE SET NULL` will make it once it is purged.
+        category = categoryId?.let(categories::get)?.let { fullName(it, categories) },
+        categoryId = categoryId?.takeIf(categories::containsKey),
+        direction = direction,
         amount = signedText(amount, direction),
         isIncome = direction == Direction.IN,
         balanceAfter = balanceText(balance),

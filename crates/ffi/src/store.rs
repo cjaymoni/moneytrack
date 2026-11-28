@@ -18,12 +18,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use mt_core::ids::AccountId;
-use mt_core::model::{Account, Transaction};
+use mt_core::ids::{AccountId, CategoryId, TxId};
+use mt_core::model::{Account, Category, Transaction};
 use mt_store::{NewAccount, NewTransaction, Store as DeviceStore, StoreError as DeviceError};
 
 use crate::api::AccountBalanceDto;
-use crate::dto::{AccountDto, TransactionDto};
+use crate::dto::{AccountDto, CategoryDto, TransactionDto};
 use crate::enums::{AccountKind, BalanceBasis, Direction, TxSource, TxStatus};
 use crate::error::BridgeError;
 use crate::scalar::{self, MoneyDto};
@@ -425,6 +425,51 @@ impl Store {
         transaction_out(&written)
     }
 
+    /// Gives a new ledger its starting categories, once. Returns whether it wrote any.
+    ///
+    /// Safe to call on every open: a ledger that has ever had a category is left alone,
+    /// so a person who deleted the starters does not get them back.
+    ///
+    /// # Errors
+    /// [`StoreError::Database`] if the inserts fail; none of them is kept if one does.
+    pub async fn seed_categories(&self) -> Result<bool, StoreError> {
+        let store = Arc::clone(&self.inner);
+        blocking("seed categories", move || store.seed_categories()).await
+    }
+
+    /// Every category that has not been deleted, in display order.
+    ///
+    /// # Errors
+    /// [`StoreError::Database`] if the query fails, or [`StoreError::UnreadableRow`].
+    pub async fn categories(&self) -> Result<Vec<CategoryDto>, StoreError> {
+        let store = Arc::clone(&self.inner);
+        let rows = blocking("list categories", move || store.categories()).await?;
+        rows.iter().map(category_out).collect()
+    }
+
+    /// Files a row under a category, or under none when `category_id` is absent, and
+    /// returns the row as it now stands.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for an id that is not a UUID, [`StoreError::NotFound`] if the
+    /// row or the category does not exist, [`StoreError::Invalid`] for a transfer leg, or
+    /// [`StoreError::Database`].
+    pub async fn set_category(
+        &self,
+        transaction_id: String,
+        category_id: Option<String>,
+    ) -> Result<TransactionDto, StoreError> {
+        let id: TxId = scalar::id("transaction_id", &transaction_id)?;
+        let category: Option<CategoryId> =
+            scalar::optional_id("category_id", category_id.as_ref())?;
+        let store = Arc::clone(&self.inner);
+        let filed = blocking("file a transaction", move || {
+            store.set_category(id, category)
+        })
+        .await?;
+        transaction_out(&filed)
+    }
+
     /// Every live row in one account, oldest first.
     ///
     /// Pending rows included: the basis a balance is asked on decides what counts, and a
@@ -508,6 +553,11 @@ where
 /// Renders an account row outward.
 fn account_out(account: &Account) -> Result<AccountDto, StoreError> {
     AccountDto::from_core(account).map_err(Into::into)
+}
+
+/// Renders a category row outward.
+fn category_out(category: &Category) -> Result<CategoryDto, StoreError> {
+    CategoryDto::from_core(category).map_err(Into::into)
 }
 
 /// Renders a transaction row outward.

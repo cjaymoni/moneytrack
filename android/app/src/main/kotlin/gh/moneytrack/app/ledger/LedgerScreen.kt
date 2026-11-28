@@ -1,5 +1,6 @@
 package gh.moneytrack.app.ledger
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +22,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,9 +47,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
+import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.kindName
+import gh.moneytrack.app.ui.ordered
 import uniffi.mt_ffi.AccountDto
+import uniffi.mt_ffi.CategoryDto
 
 /**
  * The ledger: what an account holds, then one list running through a ruled TODAY line into
@@ -58,9 +66,20 @@ fun LedgerScreen(
     onChooseAccount: (String) -> Unit,
     onNewAccount: () -> Unit,
     onNewEntry: (AccountDto) -> Unit,
+    onRefile: (transactionId: String, categoryId: String?) -> Unit,
+    notice: String?,
+    onNoticeShown: () -> Unit,
 ) {
     val showing = state as? LedgerState.Showing
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            snackbar.showSnackbar(notice)
+            onNoticeShown()
+        }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Ledger") },
@@ -85,7 +104,7 @@ fun LedgerScreen(
                 LedgerState.Loading -> Unit
                 LedgerState.NoAccounts -> FirstAccount(onNewAccount)
                 is LedgerState.Failed -> Message(title = "The ledger could not be read.", body = state.reason)
-                is LedgerState.Showing -> Ledger(state.account, state.view)
+                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile)
             }
         }
     }
@@ -132,8 +151,20 @@ private fun AccountPicker(
 }
 
 @Composable
-private fun Ledger(account: AccountDto, view: LedgerView) {
+private fun Ledger(
+    account: AccountDto,
+    categories: List<CategoryDto>,
+    view: LedgerView,
+    onRefile: (transactionId: String, categoryId: String?) -> Unit,
+) {
     val palette = MoneytrackTheme.palette
+    var refiling: LedgerRow? by remember { mutableStateOf(null) }
+    refiling?.let { row ->
+        RefileSheet(row, categories, onDismiss = { refiling = null }) { categoryId ->
+            refiling = null
+            if (categoryId != row.categoryId) onRefile(row.id, categoryId)
+        }
+    }
     Column(Modifier.padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -179,9 +210,9 @@ private fun Ledger(account: AccountDto, view: LedgerView) {
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "opening") { Opening(view) }
-        items(view.past, key = { it.id }) { row -> LedgerRowItem(row) }
+        items(view.past, key = { it.id }) { row -> LedgerRowItem(row) { refiling = row } }
         item(key = "today") { TodayRule() }
-        items(view.ahead, key = { it.id }) { row -> LedgerRowItem(row) }
+        items(view.ahead, key = { it.id }) { row -> LedgerRowItem(row) { refiling = row } }
         if (view.beyond > 0) {
             item(key = "beyond") {
                 val noun = if (view.beyond == 1) "entry" else "entries"
@@ -233,13 +264,14 @@ private fun TodayRule() {
  * A planned row sets in future ink — a colour of its own, never a fade.
  */
 @Composable
-private fun LedgerRowItem(row: LedgerRow) {
+private fun LedgerRowItem(row: LedgerRow, onOpen: () -> Unit) {
     val palette = MoneytrackTheme.palette
     val ink = if (row.isPlanned) palette.inkFuture else palette.ink
     val amountInk = if (row.isIncome && !row.isPlanned) palette.income else ink
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(onClickLabel = "Change category", onClick = onOpen)
             .padding(horizontal = Spacing.GUTTER, vertical = Spacing.C3)
             .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Spacing.C3),
@@ -267,12 +299,13 @@ private fun LedgerRowItem(row: LedgerRow) {
     HorizontalDivider(Modifier.padding(horizontal = Spacing.GUTTER), color = palette.rule)
 }
 
-/** Counterparty, then whether it is planned, then how it got here. */
+/** Counterparty, category, whether it is planned, then how it got here. */
 @Composable
 private fun SubLine(row: LedgerRow) {
     val palette = MoneytrackTheme.palette
     val parts = buildList {
         row.counterparty?.let(::add)
+        add(row.category ?: "No category")
         if (row.isPlanned) add("planned")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,6 +328,42 @@ private fun SubLine(row: LedgerRow) {
                 style = MaterialTheme.typography.labelSmall,
                 color = if (mark.isStamp) MaterialTheme.colorScheme.primary else palette.inkMuted,
             )
+        }
+    }
+}
+
+/**
+ * Files one row somewhere else: the categories of its kind, with the current one chosen.
+ * Pressing the chosen one again files it nowhere.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RefileSheet(
+    row: LedgerRow,
+    categories: List<CategoryDto>,
+    onDismiss: () -> Unit,
+    onChoose: (String?) -> Unit,
+) {
+    val byId = remember(categories) { categories.associateBy { it.id } }
+    val ofKind = remember(categories, row.direction) { ordered(categories, kindFor(row.direction)) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            Modifier.padding(start = Spacing.GUTTER, end = Spacing.GUTTER, bottom = Spacing.C8),
+            verticalArrangement = Arrangement.spacedBy(Spacing.C3),
+        ) {
+            Text(
+                "File \u201c${row.label}\u201d under",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (ofKind.isEmpty()) {
+                Text(
+                    "There are no categories for money ${if (row.isIncome) "in" else "out"} yet.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            } else {
+                CategoryChips(ofKind, byId, row.categoryId, onChoose)
+            }
         }
     }
 }

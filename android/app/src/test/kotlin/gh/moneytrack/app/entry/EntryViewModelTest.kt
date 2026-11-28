@@ -77,4 +77,39 @@ class EntryViewModelTest {
 
         assertEquals(TxStatus.PENDING, ledger.transactions(account.id).single().status)
     }
+
+    @Test
+    fun `amount and a category is enough, and the row is called by the category`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = EntryViewModel(ledger, account)
+        val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
+        val transport = categories.first { it.name == "Transport" }
+
+        viewModel.setAmount("5")
+        viewModel.setCategory(transport.id)
+        viewModel.save()
+        withTimeout(5_000) { viewModel.state.first { it.isSaved } }
+
+        val row = ledger.transactions(account.id).single()
+        assertEquals("Transport", row.label)
+        assertEquals(transport.id, row.categoryId)
+    }
+
+    @Test
+    fun `choosing a category clears the complaint about a missing label`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = EntryViewModel(ledger, account)
+        val categories = withTimeout(5_000) { viewModel.state.first { it.categories.isNotEmpty() } }.categories
+
+        viewModel.setAmount("5")
+        viewModel.save()
+        assertTrue(EntryField.LABEL in viewModel.state.value.problems)
+
+        viewModel.setCategory(categories.first().id)
+        assertFalse(EntryField.LABEL in viewModel.state.value.problems)
+    }
 }

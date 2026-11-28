@@ -21,10 +21,18 @@ class MoneytrackApp : Application() {
 
     /**
      * The ledger, opening in the background from first use. Reading the key touches the
-     * Keystore and opening runs the migrations, so neither happens on the main thread.
+     * Keystore and opening runs the migrations, so neither happens on the main thread. A
+     * ledger whose starting categories cannot be written does not open: the failure is
+     * shown rather than leaving an entry screen with nothing to pick.
      */
     val ledger: Deferred<Ledger> by lazy {
-        scope.async { Ledger.open(filesDir.resolve(LEDGER_FILE), LedgerKey.fromKeystore(this@MoneytrackApp)) }
+        scope.async {
+            val ledger = Ledger.open(filesDir.resolve(LEDGER_FILE), LedgerKey.fromKeystore(this@MoneytrackApp))
+            // Idempotent, so it runs on every open: a fresh ledger gets the starting
+            // categories, and one that has ever had any is left as the person keeps it.
+            ledger.seedCategories()
+            ledger
+        }
     }
 
     private companion object {

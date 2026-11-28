@@ -19,6 +19,8 @@ data class EntryFields(
     val amount: String = "",
     val label: String = "",
     val counterparty: String = "",
+    /** The category it is filed under, or null for none. */
+    val categoryId: String? = null,
     /** The day it happened, or is expected to, on the reader's calendar. */
     val date: LocalDate,
     /** Still to happen: written as pending, so the forecast counts it and the balance does not. */
@@ -30,6 +32,13 @@ data class EntryFields(
      */
     fun dated(day: LocalDate, today: LocalDate): EntryFields =
         copy(date = day, isExpected = day.isAfter(today))
+
+    /**
+     * Turns the entry the other way. A spending category does not carry over to money in,
+     * or the other way, so a change of direction clears it.
+     */
+    fun directed(direction: Direction): EntryFields =
+        if (direction == this.direction) this else copy(direction = direction, categoryId = null)
 }
 
 /** A checked entry, ready to write. */
@@ -38,6 +47,7 @@ data class CheckedEntry(
     val minorUnits: Long,
     val label: String,
     val counterparty: String?,
+    val categoryId: String?,
     val bookedAt: Instant,
     val status: TxStatus,
 )
@@ -53,8 +63,19 @@ sealed interface EntryCheck {
  *
  * The amount must be above zero because the direction carries the sign: a negative figure
  * under "Out" would be money in that looks like money out.
+ *
+ * The fast path is amount, category, done: with a category chosen and no words of its own,
+ * the row is labelled with the category's name, [categoryName]. Making someone type
+ * "Transport" under the Transport chip they just pressed is the slow path the plan warns
+ * about. The web labels such a row the same way.
  */
-fun checkEntry(fields: EntryFields, currency: String, now: Instant, zone: ZoneId): EntryCheck {
+fun checkEntry(
+    fields: EntryFields,
+    currency: String,
+    categoryName: String?,
+    now: Instant,
+    zone: ZoneId,
+): EntryCheck {
     val problems = mutableMapOf<EntryField, String>()
 
     val typed = fields.amount.trim()
@@ -73,8 +94,10 @@ fun checkEntry(fields: EntryFields, currency: String, now: Instant, zone: ZoneId
         problems[EntryField.AMOUNT] = "Enter an amount above zero. Out or In says which way it went."
     }
 
-    val label = fields.label.trim()
-    if (label.isEmpty()) problems[EntryField.LABEL] = "Say what it was, like “Trotro” or “Rent”."
+    val label = fields.label.trim().ifEmpty { categoryName.orEmpty() }
+    if (label.isEmpty()) {
+        problems[EntryField.LABEL] = "Say what it was, like “Trotro”, or pick a category."
+    }
 
     if (problems.isNotEmpty() || minorUnits == null) return EntryCheck.Refused(problems)
 
@@ -84,6 +107,7 @@ fun checkEntry(fields: EntryFields, currency: String, now: Instant, zone: ZoneId
             minorUnits = minorUnits,
             label = label,
             counterparty = fields.counterparty.trim().ifEmpty { null },
+            categoryId = fields.categoryId,
             bookedAt = bookedAt(fields.date, now, zone),
             status = if (fields.isExpected) TxStatus.PENDING else TxStatus.CONFIRMED,
         )

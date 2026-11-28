@@ -49,6 +49,7 @@ class LedgerViewTest {
             account,
             ledger.walk(account),
             ledger.balance(account.id, BalanceBasis.CONFIRMED),
+            emptyList(),
             now,
             zone,
         )
@@ -88,7 +89,7 @@ class LedgerViewTest {
             status = TxStatus.PENDING,
         )
 
-        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), now, zone)
+        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
 
         assertEquals(listOf("Water bill"), view.past.map { it.label })
         assertTrue(view.past.single().isPlanned)
@@ -111,7 +112,7 @@ class LedgerViewTest {
             )
         }
 
-        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), now, zone)
+        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
 
         assertEquals(
             listOf(RowMark.BY_HAND, RowMark.IMPORTED, RowMark.CHECKED, RowMark.CONFIRMED),
@@ -124,7 +125,7 @@ class LedgerViewTest {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 2_000)
 
-        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), now, zone)
+        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
 
         assertTrue(view.isEmpty)
         assertEquals("20.00", view.balance)
@@ -146,8 +147,61 @@ class LedgerViewTest {
         val mismatched = walked.copy(walk = walked.walk.copy(entries = emptyList()))
 
         val failure = assertFailsWith<IllegalStateException> {
-            ledgerView(account, mismatched, ledger.balance(account.id, BalanceBasis.CONFIRMED), now, zone)
+            ledgerView(account, mismatched, ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
         }
         assertTrue(failure.message!!.contains(walked.rows.single().id))
+    }
+
+    @Test
+    fun `a row names its category, and an unfiled one names none`() = runTest {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val categories = ledger.categories()
+        val transport = categories.first { it.name == "Transport" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        suspend fun spend(label: String, categoryId: String?) = ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 100,
+            currency = "GHS",
+            label = label,
+            bookedAt = now.minusSeconds(60),
+            categoryId = categoryId,
+        )
+        spend("Trotro", transport.id)
+        spend("Gift", null)
+
+        val view = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), categories, now, zone)
+
+        val (trotro, gift) = view.past
+        assertEquals("Transport", trotro.category)
+        assertEquals(transport.id, trotro.categoryId)
+        assertEquals(Direction.OUT, trotro.direction)
+        assertNull(gift.category)
+        assertNull(gift.categoryId)
+    }
+
+    @Test
+    fun `a row filed under a category that is no longer listed reads as filed nowhere`() = runTest {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val categories = ledger.categories()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 100,
+            currency = "GHS",
+            label = "Trotro",
+            bookedAt = now.minusSeconds(60),
+            categoryId = categories.first().id,
+        )
+
+        val withoutIt = categories.drop(1)
+        val row = ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), withoutIt, now, zone)
+            .past.single()
+
+        assertNull(row.category)
+        assertNull(row.categoryId)
     }
 }

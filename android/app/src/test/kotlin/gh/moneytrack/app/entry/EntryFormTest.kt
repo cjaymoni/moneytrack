@@ -21,6 +21,7 @@ class EntryFormTest {
         checkEntry(
             EntryFields(amount = amount, label = label, date = date, isExpected = isExpected),
             currency = "GHS",
+            categoryName = null,
             now = now,
             zone = zone,
         )
@@ -34,7 +35,8 @@ class EntryFormTest {
             checkEntry(
                 EntryFields(direction = Direction.IN, amount = " 12.5 ", label = "  Susu  ", counterparty = " ", date = today),
                 currency = "GHS",
-                    now = now,
+                categoryName = null,
+                now = now,
                 zone = zone,
             ),
         )
@@ -89,5 +91,41 @@ class EntryFormTest {
         assertTrue(later.isExpected)
         assertFalse(later.dated(today, today).isExpected)
         assertFalse(fields.dated(today.minusDays(1), today).isExpected)
+    }
+
+    @Test
+    fun `with a category and no words, the row is called by the category`() {
+        val ready = assertIs<EntryCheck.Ready>(
+            checkEntry(
+                EntryFields(amount = "5", label = "  ", categoryId = "transport-id", date = today),
+                currency = "GHS",
+                categoryName = "Transport",
+                now = now,
+                zone = zone,
+            ),
+        )
+        assertEquals("Transport", ready.entry.label)
+        assertEquals("transport-id", ready.entry.categoryId)
+    }
+
+    @Test
+    fun `words of its own win over the category's name`() {
+        val ready = assertIs<EntryCheck.Ready>(
+            checkEntry(
+                EntryFields(amount = "5", label = "Trotro to Circle", categoryId = "transport-id", date = today),
+                currency = "GHS",
+                categoryName = "Transport",
+                now = now,
+                zone = zone,
+            ),
+        )
+        assertEquals("Trotro to Circle", ready.entry.label)
+    }
+
+    @Test
+    fun `turning the entry the other way clears a category of the wrong kind`() {
+        val spending = EntryFields(direction = Direction.OUT, categoryId = "transport-id", date = today)
+        assertNull(spending.directed(Direction.IN).categoryId)
+        assertEquals("transport-id", spending.directed(Direction.OUT).categoryId)
     }
 }

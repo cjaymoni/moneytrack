@@ -11,6 +11,7 @@ import uniffi.mt_ffi.AccountBalanceDto
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangeDto
 import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.ChangeObserver
@@ -76,13 +77,14 @@ class Ledger private constructor(private val store: Store) {
         status: TxStatus = TxStatus.CONFIRMED,
         source: TxSource = TxSource.MANUAL,
         counterparty: String? = null,
+        categoryId: String? = null,
     ): TransactionDto = store.recordTransaction(
         NewTransactionDto(
             accountId = accountId,
             direction = direction,
             amount = MoneyDto(minorUnits = minorUnits, currency = currency),
             bookedAt = WIRE.format(bookedAt),
-            categoryId = null,
+            categoryId = categoryId,
             label = label,
             counterparty = counterparty,
             note = null,
@@ -90,6 +92,19 @@ class Ledger private constructor(private val store: Store) {
             source = source,
         )
     )
+
+    /**
+     * Gives a new ledger its starting categories. Safe on every open: a ledger that has ever
+     * had a category is left alone. Returns whether it wrote any.
+     */
+    suspend fun seedCategories(): Boolean = store.seedCategories()
+
+    /** Every category, in display order. */
+    suspend fun categories(): List<CategoryDto> = store.categories()
+
+    /** Files a row under [categoryId], or under none when it is null; returns the row as it stands. */
+    suspend fun setCategory(transactionId: String, categoryId: String?): TransactionDto =
+        store.setCategory(transactionId, categoryId)
 
     /** Every live row in one account, oldest first. */
     suspend fun transactions(accountId: String): List<TransactionDto> =

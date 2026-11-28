@@ -234,4 +234,46 @@ class LedgerTest {
         assertTrue(signals.tryReceive().isFailure, "opening an account signalled a transactions reader")
         watching.cancel()
     }
+
+    @Test
+    fun `a new ledger is seeded once, and a row can be filed and refiled`() = runTest {
+        val ledger = Ledger.open(file, key)
+        assertTrue(ledger.seedCategories())
+        assertFalse(ledger.seedCategories())
+        val categories = ledger.categories()
+        val transport = categories.first { it.name == "Transport" }
+        val food = categories.first { it.name == "Food & groceries" }
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+
+        val row = ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 500,
+            currency = "GHS",
+            label = "Trotro",
+            categoryId = transport.id,
+        )
+        assertEquals(transport.id, row.categoryId)
+
+        assertEquals(food.id, ledger.setCategory(row.id, food.id).categoryId)
+        assertEquals(null, ledger.setCategory(row.id, null).categoryId)
+    }
+
+    @Test
+    fun `a category that is not there is refused by name`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+
+        val refused = assertFailsWith<StoreException.NotFound> {
+            ledger.record(
+                accountId = account.id,
+                direction = Direction.OUT,
+                minorUnits = 500,
+                currency = "GHS",
+                label = "Trotro",
+                categoryId = "00000000-0000-0000-0000-000000000000",
+            )
+        }
+        assertEquals("category", refused.entity)
+    }
 }

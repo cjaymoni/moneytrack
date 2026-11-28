@@ -73,6 +73,16 @@ impl<'row, 'stmt> Reader<'row, 'stmt> {
         T::try_from(value).map_err(|_| self.fail(column, format_args!("{value} is out of range")))
     }
 
+    /// A 0-or-1 `INTEGER` column. Anything else is a row the schema should have refused,
+    /// and is reported rather than read as true.
+    pub(crate) fn flag(&self, column: &'static str) -> Result<bool, StoreError> {
+        match self.integer(column)? {
+            0 => Ok(false),
+            1 => Ok(true),
+            other => Err(self.fail(column, format_args!("{other} is not 0 or 1"))),
+        }
+    }
+
     /// A typed id in its canonical hyphenated form.
     pub(crate) fn id<T: From<Uuid>>(&self, column: &'static str) -> Result<T, StoreError> {
         let text = self.text(column)?;

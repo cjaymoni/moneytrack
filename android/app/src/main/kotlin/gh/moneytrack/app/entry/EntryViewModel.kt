@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
+import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.Direction
 
 /** The entry screen: what is typed, what is wrong with it, and whether it has been written. */
@@ -24,6 +25,10 @@ data class EntryState(
     /** The write failed; the form is kept as it was so nothing has to be typed again. */
     val saveFailure: String? = null,
     val isSaved: Boolean = false,
+    /** Every category; the screen shows the kind that matches the direction. */
+    val categories: List<CategoryDto> = emptyList(),
+    /** The categories could not be read; the entry can still be saved without one. */
+    val categoryFailure: String? = null,
 )
 
 /** Records one row into [account]. */
@@ -36,7 +41,25 @@ class EntryViewModel(
     private val mutableState = today().let { day -> MutableStateFlow(EntryState(today = day, fields = EntryFields(date = day))) }
     val state: StateFlow<EntryState> = mutableState.asStateFlow()
 
-    fun setDirection(direction: Direction) = edit { copy(direction = direction) }
+    init {
+        viewModelScope.launch {
+            try {
+                val categories = ledger.categories()
+                mutableState.update { it.copy(categories = categories) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.update {
+                    it.copy(categoryFailure = "Categories could not be read, so this entry will have none. ${failure.message}")
+                }
+            }
+        }
+    }
+
+    fun setDirection(direction: Direction) = edit { directed(direction) }
+
+    /** Files the entry under [categoryId], or under none. */
+    fun setCategory(categoryId: String?) = edit(EntryField.LABEL) { copy(categoryId = categoryId) }
 
     fun setAmount(amount: String) = edit(EntryField.AMOUNT) { copy(amount = amount) }
 
@@ -53,7 +76,8 @@ class EntryViewModel(
         val current = mutableState.value
         if (current.isSaving || current.isSaved) return
 
-        when (val check = checkEntry(current.fields, account.currency, clock.instant(), clock.zone)) {
+        val categoryName = current.categories.firstOrNull { it.id == current.fields.categoryId }?.name
+        when (val check = checkEntry(current.fields, account.currency, categoryName, clock.instant(), clock.zone)) {
             is EntryCheck.Refused -> mutableState.update { it.copy(problems = check.problems) }
             is EntryCheck.Ready -> write(check.entry)
         }
@@ -72,6 +96,7 @@ class EntryViewModel(
                     bookedAt = entry.bookedAt,
                     status = entry.status,
                     counterparty = entry.counterparty,
+                    categoryId = entry.categoryId,
                 )
                 mutableState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (cancelled: CancellationException) {

@@ -53,6 +53,7 @@ pub mod model;
 pub mod money;
 pub mod outlook;
 pub mod recurrence;
+pub mod starters;
 pub mod trend;
 pub mod zone;
 

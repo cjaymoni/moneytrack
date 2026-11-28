@@ -40,6 +40,7 @@ fun AppNavigation(ledger: Ledger) {
     // open is still open when they come back from adding to it.
     val ledgerViewModel: LedgerViewModel = viewModel(factory = viewModelFactory { initializer { LedgerViewModel(ledger) } })
     val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
+    val notice by ledgerViewModel.notice.collectAsStateWithLifecycle()
 
     NavHost(navController, startDestination = Route.LEDGER) {
         composable(Route.LEDGER) {
@@ -48,6 +49,9 @@ fun AppNavigation(ledger: Ledger) {
                 onChooseAccount = ledgerViewModel::choose,
                 onNewAccount = { navController.navigate(Route.NEW_ACCOUNT) },
                 onNewEntry = { account -> navController.navigate(Route.newEntry(account.id)) },
+                onRefile = ledgerViewModel::refile,
+                notice = notice,
+                onNoticeShown = ledgerViewModel::noticeShown,
             )
         }
         composable(Route.NEW_ACCOUNT) {
