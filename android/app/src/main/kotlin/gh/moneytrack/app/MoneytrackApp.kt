@@ -30,7 +30,13 @@ class MoneytrackApp : Application() {
             val ledger = Ledger.open(filesDir.resolve(LEDGER_FILE), LedgerKey.fromKeystore(this@MoneytrackApp))
             // Idempotent, so it runs on every open: a fresh ledger gets the starting
             // categories, and one that has ever had any is left as the person keeps it.
-            ledger.seedCategories()
+            try {
+                ledger.seedCategories()
+            } catch (failure: Exception) {
+                // The open is refused, so nothing will ever use this ledger: let the file go.
+                ledger.close()
+                throw failure
+            }
             ledger
         }
     }

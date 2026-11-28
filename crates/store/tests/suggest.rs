@@ -10,12 +10,28 @@
 
 mod common;
 
-use common::{NOW, spend, store, wallet};
+use common::{FixedClock, NOW, key, spend, store, wallet};
 use mt_core::categorise::Basis;
 use mt_core::enums::Direction;
 use mt_core::ids::CategoryId;
 use mt_store::{NewTransaction, Store};
+use tempfile::TempDir;
 use time::Duration;
+
+/// Writes to the file directly, for rows the device cannot make itself yet — rules and
+/// deletions arrive by sync — and hands back the store reopened over it.
+fn change_directly(store: Store, directory: &TempDir, sql: &str) -> Store {
+    drop(store);
+    let path = directory.path().join("ledger.db");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let hex: String = key().iter().map(|byte| format!("{byte:02x}")).collect();
+    connection
+        .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
+        .unwrap();
+    connection.execute_batch(sql).unwrap();
+    drop(connection);
+    Store::open_with(&path, &key(), FixedClock::at(NOW)).unwrap()
+}
 
 fn category(store: &Store, name: &str) -> CategoryId {
     store
@@ -121,7 +137,7 @@ fn the_most_recent_filing_wins() {
 }
 
 #[test]
-fn a_category_of_the_other_kind_is_not_proposed() {
+fn a_misfiled_row_teaches_neither_direction() {
     let (store, _directory) = store();
     store.seed_categories().unwrap();
     let family = category(&store, "Family & support");
@@ -145,5 +161,111 @@ fn a_category_of_the_other_kind_is_not_proposed() {
         money_in.verdict.category_id, None,
         "a spending category proposed for money in"
     );
+    // The only Kofi row went the other way, so it says nothing about money out either.
+    assert_eq!(money_out.verdict.category_id, None);
+}
+
+#[test]
+fn someone_paid_both_ways_is_proposed_the_filing_for_this_way() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let received = category(&store, "Gifts & support received");
+    let family = category(&store, "Family & support");
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    // Money in from Kofi last week; money out to Kofi yesterday, which is the newer row.
+    for (when, direction, filed) in [
+        (NOW - Duration::days(7), Direction::In, received),
+        (NOW - Duration::days(1), Direction::Out, family),
+    ] {
+        store
+            .record_transaction(&NewTransaction {
+                label: "Kofi".to_owned(),
+                counterparty: Some("Kofi".to_owned()),
+                direction,
+                booked_at: when,
+                category_id: Some(filed),
+                ..spend(account.id, 500)
+            })
+            .unwrap();
+    }
+
+    let money_in = store
+        .suggest_category("Kofi", Some("Kofi"), Direction::In)
+        .unwrap();
+    let money_out = store
+        .suggest_category("Kofi", Some("Kofi"), Direction::Out)
+        .unwrap();
+
+    assert_eq!(money_in.verdict.category_id, Some(received));
     assert_eq!(money_out.verdict.category_id, Some(family));
+}
+
+#[test]
+fn a_rule_of_the_other_kind_does_not_hide_the_history_beneath_it() {
+    let (store, directory) = store();
+    store.seed_categories().unwrap();
+    let airtime = category(&store, "Airtime & data");
+    let refunds = category(&store, "Refunds");
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    // A rule that files everything from MTN as airtime: right for money out, wrong for in.
+    let store = change_directly(
+        store,
+        &directory,
+        &format!(
+            "INSERT INTO category_rules
+                 (id, pattern, matched_field, category_id, created_at, updated_at, device_id)
+             VALUES ('6f1c0e6a-3a43-4a4e-9a1e-2b3c4d5e6f70', 'MTN', 'counterparty', '{airtime}',
+                     0, 0, '00000000-0000-0000-0000-000000000001');"
+        ),
+    );
+    let out = store
+        .suggest_category("Credit", Some("MTN"), Direction::Out)
+        .unwrap();
+    assert_eq!(
+        out.verdict.category_id,
+        Some(airtime),
+        "the rule did not fire"
+    );
+    store
+        .record_transaction(&NewTransaction {
+            label: "Refund".to_owned(),
+            counterparty: Some("MTN".to_owned()),
+            direction: Direction::In,
+            category_id: Some(refunds),
+            ..spend(account.id, 500)
+        })
+        .unwrap();
+
+    let money_in = store
+        .suggest_category("Refund", Some("MTN"), Direction::In)
+        .unwrap();
+
+    assert_eq!(money_in.verdict.category_id, Some(refunds));
+    assert!(matches!(money_in.verdict.basis, Basis::History(_)));
+}
+
+#[test]
+fn a_deleted_category_is_not_proposed() {
+    let (store, directory) = store();
+    store.seed_categories().unwrap();
+    let transport = category(&store, "Transport");
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    store
+        .record_transaction(&NewTransaction {
+            category_id: Some(transport),
+            ..spend(account.id, 500)
+        })
+        .unwrap();
+    let store = change_directly(
+        store,
+        &directory,
+        &format!("UPDATE categories SET deleted_at = updated_at WHERE id = '{transport}';"),
+    );
+
+    let suggestion = store
+        .suggest_category("trotro", None, Direction::Out)
+        .unwrap();
+
+    assert_eq!(suggestion.verdict.category_id, None);
+    assert_eq!(suggestion.verdict.basis, Basis::Unmatched);
 }

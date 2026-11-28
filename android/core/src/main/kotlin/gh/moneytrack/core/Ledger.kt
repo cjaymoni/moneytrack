@@ -108,8 +108,9 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         store.setCategory(transactionId, categoryId)
 
     /**
-     * Proposes a category for a row being typed: rules first, then the most recent row with
-     * the same counterparty or label. Only a category of [direction]'s kind is proposed.
+     * Proposes a category for a row being typed: rules first, then the most recent row that
+     * went the same way with the same counterparty or label. Only a category of
+     * [direction]'s kind is proposed.
      * Nothing is written.
      */
     suspend fun suggestCategory(label: String, counterparty: String?, direction: Direction): CategorisationDto =

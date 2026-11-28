@@ -186,9 +186,30 @@ class EntryViewModelTest {
 
         val viewModel = EntryViewModel(ledger, account.id)
 
-        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.accountFailure != null } }
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.accountFailure != null && it.categoryFailure != null } }
         assertTrue(failed.accountFailure!!.startsWith("The account ${account.id} could not be read"), failed.accountFailure)
+        assertTrue(failed.categoryFailure!!.startsWith("Categories could not be read"), failed.categoryFailure)
         assertFalse(failed.isAccountGone)
+    }
+
+    @Test
+    fun `a suggestion that fails is said, and the form is left as typed`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = EntryViewModel(ledger, account.id).loaded()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.categories.isNotEmpty() } }
+        ledger.close()
+
+        viewModel.setAmount("5")
+        viewModel.setLabel("Trotro")
+        val told = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.suggestionNotice != null } }
+
+        assertTrue(told.suggestionNotice!!.startsWith("No category could be suggested."), told.suggestionNotice)
+        assertNull(told.suggestion)
+        assertEquals("Trotro", told.fields.label)
+        assertEquals("5", told.fields.amount)
+        assertNull(told.fields.categoryId)
     }
 
     @Test

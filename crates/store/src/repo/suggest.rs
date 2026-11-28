@@ -2,9 +2,14 @@
 //! device's own rules and history.
 //!
 //! The ladder is the core's; what is here is reading its inputs and one rule of the
-//! store's own. A row's history can point at a category that has since been deleted, or at
-//! one of the other kind — money in once filed under spending — and proposing either would
-//! be proposing a mistake, so those verdicts are dropped rather than offered.
+//! store's own: only a live category of the kind the direction wants can be proposed.
+//!
+//! That rule narrows what the ladder is given, not what it answers. Kofi can be both
+//! someone money goes to and someone it comes from; if the ladder saw every Kofi row, the
+//! most recent — an expense — would be its answer for money in too, and dropping that answer
+//! afterwards would hide the income filing one step further down. So rules and history
+//! that point at a deleted category, or one of the other kind, never reach the ladder, and
+//! history is limited to rows that went the same way.
 
 use std::collections::HashMap;
 
@@ -56,8 +61,17 @@ impl Store {
         let kinds = category_kinds(&connection)?;
         drop(connection);
 
+        let fits = |id: &CategoryId| kinds.get(id) == Some(&wanted);
+        let rules: Vec<CategoryRule> = rules
+            .into_iter()
+            .filter(|rule| fits(&rule.category_id))
+            .collect();
+        let history = history
+            .iter()
+            .filter(|row| row.direction == direction && row.category_id.as_ref().is_some_and(fits));
+
         let (compiled, skipped) = RuleSet::compile_lenient(&rules);
-        let index = HistoryIndex::build(&history);
+        let index = HistoryIndex::build(history);
         let subject = Subject {
             label,
             counterparty,
@@ -66,11 +80,15 @@ impl Store {
         };
         let verdict = categorise::categorise(&subject, &compiled, &index);
 
-        let fits = verdict
-            .category_id
-            .is_some_and(|id| kinds.get(&id) == Some(&wanted));
+        // Both inputs are already narrowed, so this only holds the line if the ladder ever
+        // grows a step that proposes a category from somewhere else.
+        let verdict = if verdict.category_id.as_ref().is_some_and(fits) {
+            verdict
+        } else {
+            Verdict::unmatched()
+        };
         Ok(Suggestion {
-            verdict: if fits { verdict } else { Verdict::unmatched() },
+            verdict,
             skipped_rules: skipped.iter().map(ToString::to_string).collect(),
         })
     }
