@@ -756,3 +756,9 @@ fn an_unknown_enum_value_says_what_was_expected() {
     assert_eq!(error.type_name, "Direction");
     assert!(error.to_string().contains("in, out"));
 }
+
+#[test]
+fn money_in_is_filed_under_income_and_money_out_under_spending() {
+    assert_eq!(Direction::In.category_kind(), CategoryKind::Income);
+    assert_eq!(Direction::Out.category_kind(), CategoryKind::Expense);
+}

@@ -54,12 +54,14 @@ impl Store {
         let connection = self.connection()?;
         let rules = live_rules(&connection)?;
         let history = transactions::all(&connection)?;
-        let wanted = match direction {
-            Direction::In => CategoryKind::Income,
-            Direction::Out => CategoryKind::Expense,
-        };
+        let wanted = direction.category_kind();
         let kinds = category_kinds(&connection)?;
         drop(connection);
+
+        // A broken rule is reported whichever way this row goes and whatever it points at:
+        // the notice says a stored rule has stopped working, which is true of the ledger,
+        // not of this question. So the skipped list comes from every rule.
+        let (_, skipped) = RuleSet::compile_lenient(&rules);
 
         let fits = |id: &CategoryId| kinds.get(id) == Some(&wanted);
         let rules: Vec<CategoryRule> = rules
@@ -70,7 +72,7 @@ impl Store {
             .iter()
             .filter(|row| row.direction == direction && row.category_id.as_ref().is_some_and(fits));
 
-        let (compiled, skipped) = RuleSet::compile_lenient(&rules);
+        let (compiled, _) = RuleSet::compile_lenient(&rules);
         let index = HistoryIndex::build(history);
         let subject = Subject {
             label,

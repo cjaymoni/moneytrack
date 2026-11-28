@@ -1,5 +1,6 @@
 //! Categories: what a row was for.
 
+use mt_core::enums::{CategoryKind, Direction};
 use mt_core::ids::CategoryId;
 use mt_core::model::{Category, SyncMeta};
 use mt_core::starters;
@@ -114,21 +115,55 @@ impl Store {
     }
 }
 
-/// Fails unless the category exists and has not been deleted, on a connection the caller
-/// already holds — so the check and the write that depends on it share one lock.
-pub(crate) fn require(connection: &rusqlite::Connection, id: CategoryId) -> Result<(), StoreError> {
+/// Fails unless the category exists, has not been deleted, and is of the kind a row going
+/// `direction` is filed under — on a connection the caller already holds, so the check and
+/// the write that depends on it share one lock.
+///
+/// The kind is the store's to enforce, not only the screens': money in filed under "Rent &
+/// housing" would count as spending in every breakdown, whichever caller wrote it.
+pub(crate) fn require(
+    connection: &rusqlite::Connection,
+    id: CategoryId,
+    direction: Direction,
+) -> Result<(), StoreError> {
     let found = connection.query_row(
-        "SELECT 1 FROM categories WHERE id = ?1 AND deleted_at IS NULL",
+        "SELECT id, name, kind FROM categories WHERE id = ?1 AND deleted_at IS NULL",
         [id.to_string()],
-        |_| Ok(()),
+        |row| Ok(read_name_and_kind(row)),
     );
-    match found {
-        Ok(()) => Ok(()),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Err(StoreError::NotFound {
+    let (name, kind) = match found {
+        Ok(read) => read?,
+        Err(rusqlite::Error::QueryReturnedNoRows) => {
+            return Err(StoreError::NotFound {
+                entity: ENTITY,
+                id: id.to_string(),
+            });
+        }
+        Err(error) => return Err(StoreError::database("read a category", &error)),
+    };
+    if kind != direction.category_kind() {
+        return Err(StoreError::Invalid {
             entity: ENTITY,
-            id: id.to_string(),
-        }),
-        Err(error) => Err(StoreError::database("read a category", &error)),
+            reason: format!(
+                "“{name}” is for money {}, and this row is money {direction}",
+                way_of(kind)
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Reads the two columns [`require`] needs.
+fn read_name_and_kind(row: &rusqlite::Row<'_>) -> Result<(String, CategoryKind), StoreError> {
+    let reader = Reader::new(ENTITY, row)?;
+    Ok((reader.text("name")?, reader.variant("kind")?))
+}
+
+/// Which way a kind of category's money goes, in the words a refusal uses.
+const fn way_of(kind: CategoryKind) -> &'static str {
+    match kind {
+        CategoryKind::Income => "in",
+        CategoryKind::Expense => "out",
     }
 }
 

@@ -53,8 +53,32 @@ impl Clock for FixedClock {
 pub fn store() -> (Store, TempDir) {
     let clock = FixedClock::at(NOW);
     let directory = TempDir::new().unwrap();
-    let store = Store::open_with(&directory.path().join("ledger.db"), &key(), clock).unwrap();
+    let store = Store::open_with(&ledger_file(&directory), &key(), clock).unwrap();
     (store, directory)
+}
+
+/// Where [`store`] keeps its database inside the directory.
+pub fn ledger_file(directory: &TempDir) -> std::path::PathBuf {
+    directory.path().join("ledger.db")
+}
+
+/// A raw connection to a store's file, unlocked with the test key, for what the store
+/// cannot write itself yet: rules, deletions and rows from other devices, which will
+/// arrive by sync. Close the [`Store`] first and reopen it after, so it reads fresh.
+pub fn raw_connection(directory: &TempDir) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(ledger_file(directory)).unwrap();
+    let hex: String = key().iter().map(|byte| format!("{byte:02x}")).collect();
+    connection
+        .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
+        .unwrap();
+    connection
+}
+
+/// Runs `sql` straight against the file under `store`, and hands back the store reopened.
+pub fn change_directly(store: Store, directory: &TempDir, sql: &str) -> Store {
+    drop(store);
+    raw_connection(directory).execute_batch(sql).unwrap();
+    Store::open_with(&ledger_file(directory), &key(), FixedClock::at(NOW)).unwrap()
 }
 
 /// The cedi, which every test here is denominated in.

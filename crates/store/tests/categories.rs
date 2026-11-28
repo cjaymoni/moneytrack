@@ -12,8 +12,8 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use common::{FixedClock, NOW, key, spend, store, wallet};
-use mt_core::enums::CategoryKind;
+use common::{FixedClock, NOW, change_directly, key, spend, store, wallet};
+use mt_core::enums::{CategoryKind, Direction};
 use mt_core::ids::{CategoryId, TxId};
 use mt_core::starters;
 use mt_store::{Change, ChangeObserver, Store, StoreError, Table};
@@ -211,4 +211,140 @@ fn refiling_stamps_the_row_and_never_backwards_in_time() {
     clock.advance(Duration::hours(-1));
     let stepped_back = store.set_category(row.id, None).unwrap();
     assert_eq!(stepped_back.sync.updated_at, later.sync.updated_at);
+}
+
+fn named(store: &Store, name: &str) -> CategoryId {
+    store
+        .categories()
+        .unwrap()
+        .into_iter()
+        .find(|category| category.name == name)
+        .unwrap_or_else(|| panic!("no starter called {name}"))
+        .id
+}
+
+#[test]
+fn money_in_is_refused_a_spending_category() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let rent = named(&store, "Rent & housing");
+    let account = store.create_account(&wallet(1_000)).unwrap();
+
+    let refused = store.record_transaction(&mt_store::NewTransaction {
+        direction: Direction::In,
+        category_id: Some(rent),
+        ..spend(account.id, 500)
+    });
+
+    match &refused {
+        Err(StoreError::Invalid {
+            entity: "category",
+            reason,
+        }) => assert_eq!(
+            reason,
+            "“Rent & housing” is for money out, and this row is money in"
+        ),
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        store
+            .transactions_for_account(account.id)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_row_is_not_refiled_under_the_other_kind() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let transport = named(&store, "Transport");
+    let salary = named(&store, "Salary");
+    let account = store.create_account(&wallet(1_000)).unwrap();
+    let row = store
+        .record_transaction(&mt_store::NewTransaction {
+            category_id: Some(transport),
+            ..spend(account.id, 500)
+        })
+        .unwrap();
+
+    let refused = store.set_category(row.id, Some(salary));
+
+    assert!(
+        matches!(
+            &refused,
+            Err(StoreError::Invalid {
+                entity: "category",
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(
+        store.transactions_for_account(account.id).unwrap()[0].category_id,
+        Some(transport)
+    );
+}
+
+#[test]
+fn refiling_marks_the_row_as_last_changed_here() {
+    let (store, directory) = store();
+    store.seed_categories().unwrap();
+    let transport = named(&store, "Transport");
+    let account = store.create_account(&wallet(1_000)).unwrap();
+    let row = store.record_transaction(&spend(account.id, 500)).unwrap();
+    // As if the row had come from the web: another device wrote it last.
+    let elsewhere = "00000000-0000-0000-0000-0000000000aa";
+    let store = change_directly(
+        store,
+        &directory,
+        &format!(
+            "UPDATE transactions SET device_id = '{elsewhere}' WHERE id = '{}';",
+            row.id
+        ),
+    );
+    assert_eq!(
+        store.transactions_for_account(account.id).unwrap()[0]
+            .sync
+            .device_id
+            .to_string(),
+        elsewhere
+    );
+
+    let filed = store.set_category(row.id, Some(transport)).unwrap();
+
+    assert_eq!(filed.sync.device_id, store.device_id());
+}
+
+#[test]
+fn a_transfer_leg_is_refused_a_category() {
+    let (store, directory) = store();
+    store.seed_categories().unwrap();
+    let transport = named(&store, "Transport");
+    let account = store.create_account(&wallet(1_000)).unwrap();
+    let row = store.record_transaction(&spend(account.id, 500)).unwrap();
+    // The device cannot make a transfer yet; mark the row as one leg of a pair directly.
+    let store = change_directly(
+        store,
+        &directory,
+        &format!(
+            "UPDATE transactions SET transfer_id = '{}' WHERE id = '{}';",
+            Uuid::now_v7(),
+            row.id
+        ),
+    );
+
+    let refused = store.set_category(row.id, Some(transport));
+
+    match &refused {
+        Err(StoreError::Invalid { reason, .. }) => assert_eq!(
+            reason,
+            "a transfer between your own accounts is not filed under a category"
+        ),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        store.transactions_for_account(account.id).unwrap()[0].category_id,
+        None
+    );
 }

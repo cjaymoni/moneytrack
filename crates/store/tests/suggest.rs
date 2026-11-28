@@ -10,28 +10,12 @@
 
 mod common;
 
-use common::{FixedClock, NOW, key, spend, store, wallet};
+use common::{NOW, change_directly, spend, store, wallet};
 use mt_core::categorise::Basis;
 use mt_core::enums::Direction;
 use mt_core::ids::CategoryId;
 use mt_store::{NewTransaction, Store};
-use tempfile::TempDir;
 use time::Duration;
-
-/// Writes to the file directly, for rows the device cannot make itself yet — rules and
-/// deletions arrive by sync — and hands back the store reopened over it.
-fn change_directly(store: Store, directory: &TempDir, sql: &str) -> Store {
-    drop(store);
-    let path = directory.path().join("ledger.db");
-    let connection = rusqlite::Connection::open(&path).unwrap();
-    let hex: String = key().iter().map(|byte| format!("{byte:02x}")).collect();
-    connection
-        .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
-        .unwrap();
-    connection.execute_batch(sql).unwrap();
-    drop(connection);
-    Store::open_with(&path, &key(), FixedClock::at(NOW)).unwrap()
-}
 
 fn category(store: &Store, name: &str) -> CategoryId {
     store
@@ -138,19 +122,27 @@ fn the_most_recent_filing_wins() {
 
 #[test]
 fn a_misfiled_row_teaches_neither_direction() {
-    let (store, _directory) = store();
+    let (store, directory) = store();
     store.seed_categories().unwrap();
     let family = category(&store, "Family & support");
     let account = store.create_account(&wallet(10_000)).unwrap();
-    // Money in that someone once filed under a spending category.
-    store
+    // Money in filed under a spending category. This store refuses to write one, but a
+    // row synced from an older client could arrive like it, so it is planted directly.
+    let row = store
         .record_transaction(&NewTransaction {
             label: "Kofi".to_owned(),
-            direction: Direction::In,
             category_id: Some(family),
             ..spend(account.id, 500)
         })
         .unwrap();
+    let store = change_directly(
+        store,
+        &directory,
+        &format!(
+            "UPDATE transactions SET direction = 'in' WHERE id = '{}';",
+            row.id
+        ),
+    );
 
     let money_in = store.suggest_category("Kofi", None, Direction::In).unwrap();
     let money_out = store
@@ -268,4 +260,45 @@ fn a_deleted_category_is_not_proposed() {
 
     assert_eq!(suggestion.verdict.category_id, None);
     assert_eq!(suggestion.verdict.basis, Basis::Unmatched);
+}
+
+#[test]
+fn a_broken_rule_is_reported_whichever_way_the_row_goes() {
+    let (store, directory) = store();
+    store.seed_categories().unwrap();
+    let airtime = category(&store, "Airtime & data");
+    let salary = category(&store, "Salary");
+    let refunds = category(&store, "Refunds");
+    // One broken rule of each kind, and one pointing at a category since deleted.
+    let store = change_directly(
+        store,
+        &directory,
+        &format!(
+            "INSERT INTO category_rules
+                 (id, pattern, matched_field, category_id, is_regex, created_at, updated_at, device_id)
+             VALUES
+                 ('6f1c0e6a-3a43-4a4e-9a1e-2b3c4d5e6f71', '(', 'label', '{airtime}', 1, 0, 0,
+                  '00000000-0000-0000-0000-000000000001'),
+                 ('6f1c0e6a-3a43-4a4e-9a1e-2b3c4d5e6f72', '[', 'label', '{salary}', 1, 0, 0,
+                  '00000000-0000-0000-0000-000000000001'),
+                 ('6f1c0e6a-3a43-4a4e-9a1e-2b3c4d5e6f73', '*', 'label', '{refunds}', 1, 0, 0,
+                  '00000000-0000-0000-0000-000000000001');
+             UPDATE categories SET deleted_at = updated_at WHERE id = '{refunds}';"
+        ),
+    );
+
+    let money_out = store
+        .suggest_category("Credit", None, Direction::Out)
+        .unwrap();
+    let money_in = store
+        .suggest_category("Credit", None, Direction::In)
+        .unwrap();
+
+    assert_eq!(
+        money_out.skipped_rules.len(),
+        3,
+        "{:?}",
+        money_out.skipped_rules
+    );
+    assert_eq!(money_in.skipped_rules, money_out.skipped_rules);
 }

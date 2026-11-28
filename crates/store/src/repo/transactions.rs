@@ -53,8 +53,8 @@ impl Store {
     ///
     /// # Errors
     /// [`StoreError::NotFound`] if the account or the category does not exist,
-    /// [`StoreError::Invalid`] for a currency that does not match or a row the model
-    /// refuses, or [`StoreError::Database`] if the insert fails.
+    /// [`StoreError::Invalid`] for a currency that does not match, a category of the other
+    /// kind, or a row the model refuses, or [`StoreError::Database`] if the insert fails.
     pub fn record_transaction(&self, new: &NewTransaction) -> Result<Transaction, StoreError> {
         // The account is read and the row written under one lock. Two would be a
         // check-then-act: the account could be archived, or its currency changed, between
@@ -74,7 +74,7 @@ impl Store {
         // Read under the same lock as the insert: a category deleted in between would leave
         // the row filed under nothing, which the foreign key would quietly allow.
         if let Some(category) = new.category_id {
-            categories::require(&connection, category)?;
+            categories::require(&connection, category, new.direction)?;
         }
 
         let now = sql::to_stored_precision(ENTITY, self.now())?;
@@ -155,7 +155,8 @@ impl Store {
     ///
     /// # Errors
     /// [`StoreError::NotFound`] if the row or the category does not exist,
-    /// [`StoreError::Invalid`] for a transfer leg, or [`StoreError::Database`].
+    /// [`StoreError::Invalid`] for a transfer leg or a category of the other kind, or
+    /// [`StoreError::Database`].
     pub fn set_category(
         &self,
         id: TxId,
@@ -171,7 +172,7 @@ impl Store {
                         .to_owned(),
                 });
             }
-            categories::require(&connection, category)?;
+            categories::require(&connection, category, row.direction)?;
         }
 
         // Never earlier than the row's own `updated_at`: a clock stepped back on the handset
@@ -180,13 +181,16 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now)?;
         connection
             .execute(
+                // The device moves to this one, as on the server: sync settles two edits of
+                // one row by when they were made and where, so the row must say it was here.
                 "UPDATE transactions
-                 SET category_id = ?2, updated_at = ?3, dirty = 1
+                 SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![
                     id.to_string(),
                     category.map(|category| category.to_string()),
-                    stamped
+                    stamped,
+                    self.device_id().to_string()
                 ],
             )
             .map_err(|error| StoreError::database("file a transaction", &error))?;
