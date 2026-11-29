@@ -151,8 +151,15 @@ private fun SeriesFormView(viewModel: RecurringViewModel, data: RecurringData, c
             Picker("Repeats every", INTERVAL_CHOICES, form.interval, name = { it.toString() }, onChoose = viewModel::setInterval, modifier = Modifier.weight(1f))
             Picker("Unit", RecurrenceFreq.entries, form.freq, name = { unitName(it, form.interval) }, onChoose = viewModel::setFreq, modifier = Modifier.weight(1.4f))
         }
-        DateField("First date", form.startsOn, words = { LONG_DATE.format(it) }, onDay = viewModel::setStartsOn)
-        DateField("Until (optional)", form.endsOn, words = { LONG_DATE.format(it) }, onDay = viewModel::setEndsOn, onClear = { viewModel.setEndsOn(null) })
+                DateField("First date", form.startsOn, words = { LONG_DATE.format(it) }, onDay = viewModel::setStartsOn, earliest = viewModel.earliestStart())
+                DateField(
+            "Until (optional)",
+            form.endsOn,
+            words = { LONG_DATE.format(it) },
+            onDay = viewModel::setEndsOn,
+            onClear = { viewModel.setEndsOn(null) },
+            earliest = form.startsOn,
+        )
         Text(
             seriesSummary(form.freq, form.interval, form.startsOn, form.endsOn, today) { LONG_DATE.format(it) },
             style = MaterialTheme.typography.bodyMedium,
@@ -175,7 +182,8 @@ private fun SeriesFormView(viewModel: RecurringViewModel, data: RecurringData, c
 private fun SeriesRow(viewModel: RecurringViewModel, view: RecurringViewDto) {
     val palette = MoneytrackTheme.palette
     val stopping by viewModel.stopping.collectAsStateWithLifecycle()
-    val stopProblem by viewModel.stopProblem.collectAsStateWithLifecycle()
+        val stopProblem by viewModel.stopProblem.collectAsStateWithLifecycle()
+    val isStopping by viewModel.isStopping.collectAsStateWithLifecycle()
     val rule = view.rule
     val isIncome = rule.direction == Direction.IN
     Column(Modifier.padding(vertical = Spacing.C3), verticalArrangement = Arrangement.spacedBy(Spacing.C1)) {
@@ -201,7 +209,9 @@ private fun SeriesRow(viewModel: RecurringViewModel, view: RecurringViewDto) {
             Help("Its future planned payments will be removed. Past ones stay.")
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
                 TextButton(onClick = { viewModel.askToStop(null) }) { Text("Keep it") }
-                OutlinedButton(onClick = viewModel::stop) { Text("Stop it", color = palette.grade) }
+                                OutlinedButton(onClick = viewModel::stop, enabled = !isStopping) {
+                    Text(if (isStopping) "Stopping" else "Stop it", color = palette.grade)
+                }
             }
             stopProblem?.let { Problem(it) }
         } else {

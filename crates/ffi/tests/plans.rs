@@ -134,11 +134,11 @@ async fn a_series_writes_its_rows_and_says_when_it_next_falls() {
         interval: 1,
         starts_on: "2026-12-01".to_owned(),
         ends_on: None,
-        timezone: "Africa/Accra".to_owned(),
+        offset_seconds: 0,
     };
 
     let rule = store
-        .create_recurring(series, "2026-11-10".to_owned(), ZoneDto::fixed(0))
+        .create_recurring(series, "2026-11-10".to_owned())
         .await
         .unwrap();
     let views = store
@@ -155,10 +155,7 @@ async fn a_series_writes_its_rows_and_says_when_it_next_falls() {
     assert_eq!(views[0].next_on.as_deref(), Some("2026-12-01"));
     assert_eq!(rows.len(), 12);
     assert_eq!(
-        store
-            .top_up("2026-11-10".to_owned(), ZoneDto::fixed(0))
-            .await
-            .unwrap(),
+        store.top_up("2026-11-10".to_owned()).await.unwrap().written,
         0
     );
 
@@ -170,20 +167,60 @@ async fn a_series_writes_its_rows_and_says_when_it_next_falls() {
     assert_eq!(store.stop_recurring(rule.id).await.unwrap(), 11);
 }
 
+fn rent(account_id: &str, starts_on: &str, offset_seconds: i32) -> NewRecurringDto {
+    NewRecurringDto {
+        account_id: account_id.to_owned(),
+        direction: Direction::Out,
+        amount: money(150_000),
+        category_id: None,
+        label: "Rent".to_owned(),
+        counterparty: None,
+        freq: RecurrenceFreq::Monthly,
+        interval: 1,
+        starts_on: starts_on.to_owned(),
+        ends_on: None,
+        offset_seconds,
+    }
+}
+
 #[tokio::test]
-async fn a_zone_table_too_short_for_the_year_ahead_is_refused() {
+async fn a_first_date_more_than_a_year_back_says_why() {
     let (store, _directory) = store().await;
-    let short = ZoneDto {
-        base_offset_seconds: 0,
-        transitions: Vec::new(),
-        covers_from: Some("2026-11-01T00:00:00Z".to_owned()),
-        covers_through: Some("2026-12-31T00:00:00Z".to_owned()),
-    };
+    let account = store.create_account(account_input(0)).await.unwrap();
 
-    let refused = store.top_up("2026-11-10".to_owned(), short).await;
+    let refused = store
+        .create_recurring(
+            rent(&account.id, "2025-11-01", 3_600),
+            "2026-11-29".to_owned(),
+        )
+        .await;
 
-    assert!(
-        matches!(refused, Err(StoreError::Value { .. })),
-        "{refused:?}"
-    );
+    match refused {
+        Err(StoreError::Invalid { reason, .. }) => {
+            assert!(reason.contains("more than a year ago"), "{reason}")
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_series_made_an_hour_east_keeps_that_zone() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(0)).await.unwrap();
+
+    let rule = store
+        .create_recurring(
+            rent(&account.id, "2026-12-01", 3_600),
+            "2026-11-10".to_owned(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(rule.timezone, "UTC+01:00");
+    let first = store
+        .transactions_for_account(account.id)
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(first.booked_at, "2026-11-30T23:00:00Z");
 }

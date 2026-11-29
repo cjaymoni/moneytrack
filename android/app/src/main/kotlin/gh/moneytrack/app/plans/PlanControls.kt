@@ -3,6 +3,7 @@ package gh.moneytrack.app.plans
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -10,6 +11,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -59,7 +61,14 @@ internal fun <T> Picker(label: String, options: List<T>, chosen: T, name: (T) ->
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateField(label: String, day: LocalDate?, words: (LocalDate) -> String, onDay: (LocalDate) -> Unit, onClear: (() -> Unit)? = null) {
+internal fun DateField(
+    label: String,
+    day: LocalDate?,
+    words: (LocalDate) -> String,
+    onDay: (LocalDate) -> Unit,
+    onClear: (() -> Unit)? = null,
+    earliest: LocalDate? = null,
+) {
     var isPicking by rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("$label: ${day?.let(words) ?: "none"}", modifier = Modifier.weight(1f))
@@ -68,7 +77,10 @@ internal fun DateField(label: String, day: LocalDate?, words: (LocalDate) -> Str
     }
     if (!isPicking) return
     // The picker speaks in UTC midnights; the day it means is read back in UTC.
-    val picker = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        val picker = rememberDatePickerState(
+        initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = earliest?.let(::OnOrAfter) ?: DatePickerDefaults.AllDates,
+    )
     DatePickerDialog(
         onDismissRequest = { isPicking = false },
         confirmButton = {
@@ -80,3 +92,14 @@ internal fun DateField(label: String, day: LocalDate?, words: (LocalDate) -> Str
         dismissButton = { TextButton(onClick = { isPicking = false }) { Text("Cancel") } },
     ) { DatePicker(state = picker) }
 }
+
+/** The picker offers only days on or after [earliest]; the store refuses the rest anyway. */
+@OptIn(ExperimentalMaterial3Api::class)
+private class OnOrAfter(private val earliest: LocalDate) : SelectableDates {
+    private val first = earliest.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= first
+
+    override fun isSelectableYear(year: Int): Boolean = year >= earliest.year
+}
+

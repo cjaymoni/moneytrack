@@ -215,6 +215,15 @@ impl Store {
         if row.status == TxStatus::Confirmed {
             return Ok(row);
         }
+        // Settling one leg of a transfer would leave the pair half planned, half happened,
+        // and the walk nets the two only as a pair. The server refuses it the same way.
+        if row.transfer_id.is_some() {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: "a transfer between your own accounts is settled as a pair, not one side"
+                    .to_owned(),
+            });
+        }
         // Never earlier than the row's own `updated_at`, for the reason `set_category` gives.
         let now = sql::to_stored_precision(ENTITY, self.now())?.max(row.sync.updated_at);
         let stamped = sql::millis_from_instant(ENTITY, now)?;

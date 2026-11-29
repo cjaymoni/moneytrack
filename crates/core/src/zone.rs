@@ -120,3 +120,49 @@ impl<Z: Zone + ?Sized> Zone for &Z {
         (**self).offset_for_date(date)
     }
 }
+
+/// The name a repeating series is stored with when made at `offset`: `Africa/Accra` for
+/// UTC, otherwise the offset itself, `UTC+01:00`.
+///
+/// Neither the server nor the core carries a zone database, so a series is reckoned at the
+/// fixed offset its maker was at. For Ghana that is exact. For a zone with daylight saving,
+/// a row can land on the neighbouring day for the part of the year the clocks have moved.
+/// Every client stores this spelling, so a series made anywhere reads back everywhere.
+#[must_use]
+pub fn series_zone_name(offset: UtcOffset) -> String {
+    if offset == UtcOffset::UTC {
+        return ACCRA.to_owned();
+    }
+    let (hours, minutes, _) = offset.as_hms();
+    let sign = if offset.is_negative() { '-' } else { '+' };
+    format!(
+        "UTC{sign}{:02}:{:02}",
+        hours.unsigned_abs(),
+        minutes.unsigned_abs()
+    )
+}
+
+/// The offset a repeating series is reckoned at, from the name [`series_zone_name`] wrote.
+/// `None` for any other name: one no client writes.
+#[must_use]
+pub fn series_zone(name: &str) -> Option<UtcOffset> {
+    if name == ACCRA {
+        return Some(UtcOffset::UTC);
+    }
+    let rest = name.strip_prefix("UTC")?;
+    let (sign, digits) = match rest.split_at_checked(1)? {
+        ("+", digits) => (1, digits),
+        ("-", digits) => (-1, digits),
+        _ => return None,
+    };
+    let (hours, minutes) = digits.split_once(':')?;
+    if hours.len() != 2 || minutes.len() != 2 {
+        return None;
+    }
+    let hours: i8 = hours.parse().ok()?;
+    let minutes: i8 = minutes.parse().ok()?;
+    UtcOffset::from_hms(sign * hours, sign * minutes, 0).ok()
+}
+
+/// The one named zone a series may carry: Ghana's, which never shifts.
+const ACCRA: &str = "Africa/Accra";

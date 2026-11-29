@@ -130,21 +130,7 @@ pub(crate) fn require(
     id: CategoryId,
     direction: Direction,
 ) -> Result<(), StoreError> {
-    let found = connection.query_row(
-        "SELECT id, name, kind FROM categories WHERE id = ?1 AND deleted_at IS NULL",
-        [id.to_string()],
-        |row| Ok(read_name_and_kind(row)),
-    );
-    let (name, kind) = match found {
-        Ok(read) => read?,
-        Err(rusqlite::Error::QueryReturnedNoRows) => {
-            return Err(StoreError::NotFound {
-                entity: ENTITY,
-                id: id.to_string(),
-            });
-        }
-        Err(error) => return Err(StoreError::database("read a category", &error)),
-    };
+    let (name, kind) = name_and_kind(connection, id)?;
     if kind != direction.category_kind() {
         return Err(StoreError::Invalid {
             entity: ENTITY,
@@ -157,7 +143,28 @@ pub(crate) fn require(
     Ok(())
 }
 
-/// Reads the two columns [`require`] needs.
+/// A live category's name and kind, or [`StoreError::NotFound`], on a connection the caller
+/// already holds.
+pub(crate) fn name_and_kind(
+    connection: &rusqlite::Connection,
+    id: CategoryId,
+) -> Result<(String, CategoryKind), StoreError> {
+    let found = connection.query_row(
+        "SELECT id, name, kind FROM categories WHERE id = ?1 AND deleted_at IS NULL",
+        [id.to_string()],
+        |row| Ok(read_name_and_kind(row)),
+    );
+    match found {
+        Ok(read) => read,
+        Err(rusqlite::Error::QueryReturnedNoRows) => Err(StoreError::NotFound {
+            entity: ENTITY,
+            id: id.to_string(),
+        }),
+        Err(error) => Err(StoreError::database("read a category", &error)),
+    }
+}
+
+/// Reads the two columns [`name_and_kind`] needs.
 fn read_name_and_kind(row: &rusqlite::Row<'_>) -> Result<(String, CategoryKind), StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     Ok((reader.text("name")?, reader.variant("kind")?))

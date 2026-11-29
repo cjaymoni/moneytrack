@@ -12,8 +12,9 @@ use mt_core::ids::{AccountId, BudgetId, RecurringId, TxId};
 use mt_core::ledger::BalanceBasis as CoreBasis;
 use mt_core::model::{Budget, Category, Transaction};
 use mt_core::recurrence;
+use mt_core::zone::series_zone_name;
 use mt_store::{NewBudget, NewRecurring};
-use time::{Date, Duration, OffsetDateTime, Time};
+use time::{Date, Duration, OffsetDateTime, Time, UtcOffset};
 
 use crate::api::{BudgetStatusDto, budget_status_out};
 use crate::dto::{BudgetDto, RecurringRuleDto, TransactionDto};
@@ -31,6 +32,9 @@ pub const REMOVED_CATEGORY: &str = "A removed category";
 
 /// How far ahead a series' next date is looked for, as on the server.
 const NEXT_WITHIN_DAYS: i64 = 366;
+
+/// The shorter look the server falls back to when a year holds too many rows to generate.
+const NEXT_FALLBACK_DAYS: i64 = 31;
 
 /// What a person supplies to set a budget.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -81,8 +85,19 @@ pub struct NewRecurringDto {
     pub starts_on: String,
     /// The last date it may fall on, `YYYY-MM-DD`.
     pub ends_on: Option<String>,
-    /// The IANA zone its dates are reckoned in.
-    pub timezone: String,
+    /// The offset the person is at now, in seconds east of UTC. The series is reckoned at
+    /// it for good, and stored in the spelling every client reads (`Africa/Accra` or
+    /// `UTC+01:00`), so its rows land on the same days wherever it is topped up.
+    pub offset_seconds: i32,
+}
+
+/// What one top-up did.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TopUpDto {
+    /// Rows written across every series that topped up.
+    pub written: u32,
+    /// One line per series that would not top up, naming it and why; the rest did.
+    pub failed: Vec<String>,
 }
 
 /// A series as its screen shows it.
@@ -197,8 +212,13 @@ impl Store {
         &self,
         series: NewRecurringDto,
         today: String,
-        zone: ZoneDto,
     ) -> Result<RecurringRuleDto, StoreError> {
+        let offset = UtcOffset::from_whole_seconds(series.offset_seconds).map_err(|_| {
+            BridgeError::OutOfRange {
+                field: "recurring.offset_seconds".to_owned(),
+                value: series.offset_seconds.to_string(),
+            }
+        })?;
         let new = NewRecurring {
             account_id: scalar::id("recurring.account_id", &series.account_id)?,
             direction: series.direction.into(),
@@ -210,31 +230,35 @@ impl Store {
             interval: series.interval,
             starts_on: scalar::date("recurring.starts_on", &series.starts_on)?,
             ends_on: scalar::optional_date("recurring.ends_on", series.ends_on.as_ref())?,
-            timezone: series.timezone,
+            timezone: series_zone_name(offset),
         };
         let today = scalar::date("today", &today)?;
-        let table = generation_table(zone, new.starts_on.min(today), today)?;
         let store = self.device();
         let written = blocking("start a series", move || {
-            store.create_recurring(&new, today, &table)
+            store.create_recurring(&new, today)
         })
         .await?;
         Ok(RecurringRuleDto::from_core(&written)?)
     }
 
-    /// Writes the next stretch of planned rows for every series that has fallen behind.
-    /// Returns how many rows it wrote; run it on opening and it is a no-op most days.
+    /// Writes the next stretch of planned rows for every series that has fallen behind,
+    /// each in its own zone. Run it on opening; most days it writes nothing. A series that
+    /// will not top up is named in [`TopUpDto::failed`] and the rest still do.
     ///
     /// # Errors
-    /// [`StoreError::Value`] for a date that will not read or a zone table that does not
-    /// cover the year ahead; or a store error from the generation.
-    pub async fn top_up(&self, today: String, zone: ZoneDto) -> Result<u32, StoreError> {
+    /// [`StoreError::Value`] for a date that will not read, or a database error.
+    pub async fn top_up(&self, today: String) -> Result<TopUpDto, StoreError> {
         let today = scalar::date("today", &today)?;
-        let earliest = today - Duration::days(mt_store::EARLIEST_START_DAYS);
-        let table = generation_table(zone, earliest, today)?;
         let store = self.device();
-        let written = blocking("top up the series", move || store.top_up(today, &table)).await?;
-        Ok(u32::try_from(written).unwrap_or(u32::MAX))
+        let topped = blocking("top up the series", move || store.top_up(today)).await?;
+        Ok(TopUpDto {
+            written: u32::try_from(topped.written).unwrap_or(u32::MAX),
+            failed: topped
+                .failed
+                .iter()
+                .map(|(id, reason)| format!("series {id}: {reason}"))
+                .collect(),
+        })
     }
 
     /// Stops a series: no more rows, and its planned rows still to come are removed.
@@ -270,10 +294,7 @@ impl Store {
         rules
             .iter()
             .map(|rule| {
-                let next =
-                    recurrence::occurrences(rule, today, today + Duration::days(NEXT_WITHIN_DAYS))
-                        .ok()
-                        .and_then(|dates| dates.first().copied());
+                let next = next_on(rule, today)?;
                 Ok(RecurringViewDto {
                     rule: RecurringRuleDto::from_core(rule)?,
                     account_name: names.get(&rule.account_id).cloned().unwrap_or_default(),
@@ -304,17 +325,18 @@ impl Store {
     }
 }
 
-/// A zone table that answers for every date a series can generate in from `earliest` on:
-/// up to a year and a day past `today`, with the margin the zone module asks for.
-fn generation_table(zone: ZoneDto, earliest: Date, today: Date) -> Result<ZoneTable, BridgeError> {
-    let table = zone.to_table()?;
-    let from = earliest.with_time(Time::MIDNIGHT).assume_utc() - COVERAGE_MARGIN;
-    let through = (today + Duration::days(mt_store::AHEAD_DAYS + 1))
-        .with_time(Time::MIDNIGHT)
-        .assume_utc()
-        + COVERAGE_MARGIN;
-    table.check_covers("the dates a series can fall on", from, through)?;
-    Ok(table)
+/// A series' next date from `today`, as the server finds it: within a year, or within a
+/// month when a year holds more rows than one call generates (a daily series). `None` means
+/// it has ended; anything that will not generate is an error, never a quiet "ended".
+fn next_on(rule: &mt_core::model::RecurringRule, today: Date) -> Result<Option<Date>, BridgeError> {
+    let within = |days: i64| recurrence::occurrences(rule, today, today + Duration::days(days));
+    let dates = match within(NEXT_WITHIN_DAYS) {
+        Ok(dates) => dates,
+        Err(_) => {
+            within(NEXT_FALLBACK_DAYS).map_err(|reason| BridgeError::rule("recurrence", reason))?
+        }
+    };
+    Ok(dates.first().copied())
 }
 
 /// The rows that can fall in any of `periods` on some calendar, after checking the zone
@@ -382,4 +404,60 @@ fn budget_view(
         now: standing(CoreBasis::Confirmed)?,
         expected: standing(CoreBasis::Projected)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use mt_core::enums::{Direction, RecurrenceFreq};
+    use mt_core::ids::{AccountId, DeviceId, RecurringId};
+    use mt_core::model::{RecurringRule, SyncMeta};
+    use mt_core::money::{Currency, Money};
+    use time::macros::{date, datetime};
+    use uuid::Uuid;
+
+    use super::next_on;
+
+    fn rule(interval: u16) -> RecurringRule {
+        RecurringRule {
+            id: RecurringId::from(Uuid::now_v7()),
+            name: "Rent".to_owned(),
+            account_id: AccountId::from(Uuid::now_v7()),
+            direction: Direction::Out,
+            amount: Money::new(100, Currency::parse("GHS").unwrap()),
+            category_id: None,
+            label: "Rent".to_owned(),
+            counterparty: None,
+            freq: RecurrenceFreq::Monthly,
+            interval,
+            by_month_day: Some(1),
+            by_weekday: None,
+            starts_on: date!(2026 - 12 - 01),
+            ends_on: Some(date!(2027 - 03 - 01)),
+            generated_through: None,
+            timezone: "Africa/Accra".to_owned(),
+            sync: SyncMeta {
+                created_at: datetime!(2026-11-10 09:00 UTC),
+                updated_at: datetime!(2026-11-10 09:00 UTC),
+                deleted_at: None,
+                device_id: DeviceId::from(Uuid::now_v7()),
+            },
+        }
+    }
+
+    #[test]
+    fn the_next_date_is_found_and_an_ended_series_has_none() {
+        assert_eq!(
+            next_on(&rule(1), date!(2026 - 11 - 10)).unwrap(),
+            Some(date!(2026 - 12 - 01))
+        );
+        assert_eq!(next_on(&rule(1), date!(2027 - 06 - 01)).unwrap(), None);
+    }
+
+    #[test]
+    fn a_series_that_will_not_generate_is_an_error_not_an_ending() {
+        // An interval of nothing fails the core's own checks, as a corrupt synced row would.
+        assert!(next_on(&rule(0), date!(2026 - 11 - 10)).is_err());
+    }
 }

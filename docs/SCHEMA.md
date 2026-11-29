@@ -141,6 +141,17 @@ should refuse the batch or skip the rows that do not fit is still open. Until it
 settled, a row can reach a phone filed against its kind, so sync's apply path must write
 pulled rows directly rather than through the device's category check — refusing a pulled
 row would stall the whole pull on it.
+The same rule holds for the plans made on a device: a budget may only cap a spending
+category, and a repeating series is filed under a category of its own direction's kind. The
+server accepts either today; it should refuse them too when it adopts the row rule.
+
+**A repeating series is reckoned at a fixed zone, spelled one way everywhere.** Neither the
+server nor the core carries a zone database, so a series stores `Africa/Accra` or a fixed
+offset like `UTC+01:00` (`mt_core::zone::series_zone_name`), taken from where its maker was,
+and every client generates its rows at that offset, never at wherever the generating device
+is now. A series made on a phone therefore lands on the same days on the server after sync.
+For Ghana that is exact; in a zone with daylight saving a row can land on the neighbouring
+day for part of the year, and a zone database is the fix when someone there needs it.
 
 **One level of category nesting.** SQL can refuse self-parenting; it cannot refuse a
 grandparent chain without recursion, so `Category::validate_under` carries that.

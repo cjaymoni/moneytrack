@@ -80,7 +80,7 @@ fun AppNavigation(ledger: Ledger) {
                     onNewAccount = { navController.navigate(Route.NEW_ACCOUNT) },
                     onNewEntry = { account -> navController.navigate(Route.newEntry(account.id)) },
                     onRefile = ledgerViewModel::refile,
-                onMarkHappened = ledgerViewModel::markHappened,
+                    onMarkHappened = ledgerViewModel::markHappened,
                     notice = notice,
                     onNoticeShown = ledgerViewModel::noticeShown,
                     onRetry = ledgerViewModel::retry,
@@ -93,14 +93,14 @@ fun AppNavigation(ledger: Ledger) {
                 InsightsScreen(spending, trends, forecast)
             }
             composable(Route.BUDGETS) {
-            val viewModel: BudgetsViewModel = viewModel(factory = viewModelFactory { initializer { BudgetsViewModel(ledger) } })
-            BudgetsScreen(viewModel)
-        }
-        composable(Route.REPEATING) {
-            val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
-            RecurringScreen(viewModel)
-        }
-        composable(Route.NEW_ACCOUNT) {
+                val viewModel: BudgetsViewModel = viewModel(factory = viewModelFactory { initializer { BudgetsViewModel(ledger) } })
+                BudgetsScreen(viewModel)
+            }
+            composable(Route.REPEATING) {
+                val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
+                RecurringScreen(viewModel)
+            }
+            composable(Route.NEW_ACCOUNT) {
                 val viewModel: NewAccountViewModel = viewModel(factory = viewModelFactory { initializer { NewAccountViewModel(ledger) } })
                 NewAccountScreen(
                     viewModel = viewModel,

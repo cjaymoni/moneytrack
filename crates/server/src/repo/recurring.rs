@@ -447,39 +447,17 @@ pub fn next_on(rule: &RecurringRule, today: Date) -> Result<Option<Date>, ApiErr
 /// The zone a template is reckoned in, from the name stored on it.
 ///
 /// # Errors
-/// [`ApiError::Internal`] for a name this server cannot resolve: one it did not write.
+/// [`ApiError::Internal`] for a name no client writes.
 pub fn zone_of(name: &str) -> Result<UtcOffset, ApiError> {
-    if name == "Africa/Accra" {
-        return Ok(UtcOffset::UTC);
-    }
-    let unreadable = || ApiError::Internal {
+    mt_core::zone::series_zone(name).ok_or_else(|| ApiError::Internal {
         operation: "resolve a repeating row's zone",
         reason: format!("{name} is not a zone this server can resolve"),
-    };
-    let rest = name.strip_prefix("UTC").ok_or_else(unreadable)?;
-    let (sign, digits) = match rest.split_at_checked(1) {
-        Some(("+", digits)) => (1, digits),
-        Some(("-", digits)) => (-1, digits),
-        _ => return Err(unreadable()),
-    };
-    let (hours, minutes) = digits.split_once(':').ok_or_else(unreadable)?;
-    let hours: i8 = hours.parse().map_err(|_| unreadable())?;
-    let minutes: i8 = minutes.parse().map_err(|_| unreadable())?;
-    UtcOffset::from_hms(sign * hours, sign * minutes, 0).map_err(|_| unreadable())
+    })
 }
 
 /// The name a template is stored with for a reader at `zone`.
 fn zone_name(zone: UtcOffset) -> String {
-    if zone == UtcOffset::UTC {
-        return "Africa/Accra".to_owned();
-    }
-    let (hours, minutes, _) = zone.as_hms();
-    let sign = if zone.is_negative() { '-' } else { '+' };
-    format!(
-        "UTC{sign}{:02}:{:02}",
-        hours.unsigned_abs(),
-        minutes.unsigned_abs()
-    )
+    mt_core::zone::series_zone_name(zone)
 }
 
 /// A template's own name, from its label, within the schema's 64 characters.

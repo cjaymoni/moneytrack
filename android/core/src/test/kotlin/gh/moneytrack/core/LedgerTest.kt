@@ -369,10 +369,9 @@ class LedgerTest {
             uniffi.mt_ffi.NewRecurringDto(
                 accountId = account.id, direction = Direction.OUT, amount = uniffi.mt_ffi.MoneyDto(10_000, "GHS"),
                 categoryId = null, label = "Rent", counterparty = null, freq = uniffi.mt_ffi.RecurrenceFreq.MONTHLY,
-                interval = 1u, startsOn = "2026-11-01", endsOn = null, timezone = zone.id,
+                interval = 1u, startsOn = "2026-11-01", endsOn = null, offsetSeconds = 0,
             ),
-            today,
-            zone,
+                        today,
         )
 
         val first = ledger.transactions(account.id).first()
@@ -381,7 +380,7 @@ class LedgerTest {
         val budget = ledger.budgetViews(today, zone).single()
         assertEquals(10_000L, budget.now!!.spent.minorUnits)
         assertEquals("2026-12-01", ledger.recurringViews(today).single().nextOn)
-        assertEquals(0, ledger.topUp(today, zone))
+        assertEquals(0u, ledger.topUp(today).written)
         assertTrue(ledger.stopRecurring(rule.id) > 0)
     }
 

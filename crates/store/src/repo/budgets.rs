@@ -1,7 +1,7 @@
 //! Budgets: a spending limit on a category, or on everything, per week, month or year.
 
 use mt_core::budget::period_containing;
-use mt_core::enums::{BudgetPeriod, Direction};
+use mt_core::enums::{BudgetPeriod, CategoryKind};
 use mt_core::ids::{BudgetId, CategoryId};
 use mt_core::model::{Budget, SyncMeta};
 use mt_core::money::Money;
@@ -64,7 +64,13 @@ impl Store {
         // Under the same lock as the insert: a budget set between the check and the write
         // would otherwise overlap this one unseen, and SQLite has no constraint to stop it.
         if let Some(category) = budget.category_id {
-            categories::require(&connection, category, Direction::Out)?;
+            let (name, kind) = categories::name_and_kind(&connection, category)?;
+            if kind != CategoryKind::Expense {
+                return Err(StoreError::Invalid {
+                    entity: ENTITY,
+                    reason: format!("“{name}” is money coming in, and a budget limits spending"),
+                });
+            }
         }
         let existing = all(&connection)?;
         refuse_overlap(&budget, &existing)?;
@@ -133,7 +139,8 @@ impl Store {
                     ],
                 )
                 .map_err(|error| StoreError::database("change a budget", &error))?;
-            edited
+            // Read back, so the row handed out carries the stamp and device just written.
+            one(&connection, id)?
         } else {
             let ends_on = period
                 .starts_on

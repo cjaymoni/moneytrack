@@ -11,7 +11,7 @@ use mt_core::ids::{AccountId, CategoryId, RecurringId, TxId};
 use mt_core::model::{RecurringRule, SyncMeta};
 use mt_core::money::Money;
 use mt_core::recurrence;
-use mt_core::zone::Zone;
+use mt_core::zone::series_zone;
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -38,6 +38,18 @@ pub const EARLIEST_START_DAYS: i64 = 366;
 /// The longest a series' name is kept to; the label itself may be longer.
 const NAME_CHARS: usize = 64;
 
+/// The most periods a series may skip between rows, as the server allows.
+pub const MOST_INTERVAL: u16 = 99;
+
+/// What one top-up did: how many rows it wrote, and each series that would not top up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopUp {
+    /// Rows written across every series that topped up.
+    pub written: usize,
+    /// Each series that failed, and why. The others topped up regardless.
+    pub failed: Vec<(RecurringId, String)>,
+}
+
 /// What a caller supplies to start a series.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewRecurring {
@@ -61,7 +73,8 @@ pub struct NewRecurring {
     pub starts_on: Date,
     /// The last date it may fall on, if it ends.
     pub ends_on: Option<Date>,
-    /// The IANA zone its dates are reckoned in, so a monthly bill lands on the local day.
+    /// The zone its dates are reckoned in, as `mt_core::zone::series_zone_name` spells it:
+    /// `Africa/Accra` or a fixed offset like `UTC+01:00`.
     pub timezone: String,
 }
 
@@ -80,8 +93,18 @@ impl Store {
         &self,
         new: &NewRecurring,
         today: Date,
-        zone: &impl Zone,
     ) -> Result<RecurringRule, StoreError> {
+        if !(1..=MOST_INTERVAL).contains(&new.interval) {
+            return Err(invalid(&format!(
+                "expected every 1 to {MOST_INTERVAL} periods"
+            )));
+        }
+        if series_zone(&new.timezone).is_none() {
+            return Err(invalid(&format!(
+                "{} is not a zone a series can be reckoned in",
+                new.timezone
+            )));
+        }
         if new.amount.minor() <= 0 {
             return Err(invalid("the amount must be more than nothing"));
         }
@@ -152,7 +175,7 @@ impl Store {
             .transaction()
             .map_err(|error| StoreError::database("begin a series", &error))?;
         insert(&transaction, &rule)?;
-        generate_ahead(&transaction, &rule, today, now, zone)?;
+        generate_ahead(&transaction, &rule, today, now)?;
         transaction
             .commit()
             .map_err(|error| StoreError::database("commit a series", &error))?;
@@ -163,15 +186,16 @@ impl Store {
     }
 
     /// Writes the next stretch of rows for every series that has fallen below
-    /// [`TOP_UP_BELOW_DAYS`] ahead, through to [`AHEAD_DAYS`]. Returns how many rows it
-    /// wrote. Safe to run as often as you like: a series already written that far is left
-    /// alone, and each one's rows and watermark are written together.
+    /// [`TOP_UP_BELOW_DAYS`] ahead, through to [`AHEAD_DAYS`]. Safe to run as often as you
+    /// like: a series already written that far is left alone.
+    ///
+    /// Each series tops up in its own transaction, its rows and watermark together, so one
+    /// that will not generate — too many rows after a long gap, a zone no client writes —
+    /// is reported in [`TopUp::failed`] while every other series still gets its rows.
     ///
     /// # Errors
-    /// [`StoreError::Rule`] if a series' dates cannot be generated, or
-    /// [`StoreError::Database`]. One series that fails stops the rest, rather than leaving
-    /// some topped up and others silently short.
-    pub fn top_up(&self, today: Date, zone: &impl Zone) -> Result<usize, StoreError> {
+    /// [`StoreError::Database`] if the series cannot be listed.
+    pub fn top_up(&self, today: Date) -> Result<TopUp, StoreError> {
         let now = sql::to_stored_precision(ENTITY, self.now())?;
         let below = today + Duration::days(TOP_UP_BELOW_DAYS);
         let mut connection = self.connection()?;
@@ -179,22 +203,21 @@ impl Store {
             .into_iter()
             .filter(|rule| needs_top_up(rule, below))
             .collect();
-        if due.is_empty() {
-            return Ok(0);
-        }
-        let transaction = connection
-            .transaction()
-            .map_err(|error| StoreError::database("begin a top-up", &error))?;
-        let mut written = 0;
+        let mut result = TopUp {
+            written: 0,
+            failed: Vec::new(),
+        };
         for rule in &due {
-            written += generate_ahead(&transaction, rule, today, now, zone)?;
+            match top_up_one(&mut connection, rule, today, now) {
+                Ok(written) => result.written += written,
+                Err(error) => result.failed.push((rule.id, error.to_string())),
+            }
         }
-        transaction
-            .commit()
-            .map_err(|error| StoreError::database("commit a top-up", &error))?;
         drop(connection);
-        self.published(&[Table::Recurring, Table::Transactions])?;
-        Ok(written)
+        if result.written > 0 {
+            self.published(&[Table::Recurring, Table::Transactions])?;
+        }
+        Ok(result)
     }
 
     /// Stops a series: it writes no more, and its planned rows still to come are removed.
@@ -254,6 +277,23 @@ fn invalid(reason: &str) -> StoreError {
     }
 }
 
+/// Tops up one series in a transaction of its own.
+fn top_up_one(
+    connection: &mut rusqlite::Connection,
+    rule: &RecurringRule,
+    today: Date,
+    now: time::OffsetDateTime,
+) -> Result<usize, StoreError> {
+    let transaction = connection
+        .transaction()
+        .map_err(|error| StoreError::database("begin a top-up", &error))?;
+    let written = generate_ahead(&transaction, rule, today, now)?;
+    transaction
+        .commit()
+        .map_err(|error| StoreError::database("commit a top-up", &error))?;
+    Ok(written)
+}
+
 /// Whether a series has fallen below the line and still has dates to write.
 fn needs_top_up(rule: &RecurringRule, below: Date) -> bool {
     match rule.generated_through {
@@ -269,8 +309,16 @@ fn generate_ahead(
     rule: &RecurringRule,
     today: Date,
     now: time::OffsetDateTime,
-    zone: &impl Zone,
 ) -> Result<usize, StoreError> {
+    // Reckoned in the series' own stored zone, not wherever the phone is now, so a series
+    // lands on the same days on every device and on the server.
+    let zone = series_zone(&rule.timezone).ok_or_else(|| StoreError::Rule {
+        rule: "repeating",
+        reason: format!(
+            "{} is not a zone a series can be reckoned in",
+            rule.timezone
+        ),
+    })?;
     let through = today + Duration::days(AHEAD_DAYS);
     let generation = recurrence::generate(rule, through, now, zone, || TxId::from(Uuid::now_v7()))
         .map_err(|reason| StoreError::Rule {

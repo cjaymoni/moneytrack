@@ -86,7 +86,7 @@ fn a_second_limit_on_the_same_scope_is_refused_in_plain_words() {
 }
 
 #[test]
-fn a_limit_on_money_in_is_refused() {
+fn a_limit_on_money_in_is_refused_by_the_store() {
     let (store, _directory) = store();
     store.seed_categories().unwrap();
     let salary = named(&store, "Salary");
@@ -100,7 +100,7 @@ fn a_limit_on_money_in_is_refused() {
         matches!(
             refused,
             Err(StoreError::Invalid {
-                entity: "category",
+                entity: "budget",
                 ..
             })
         ),
@@ -214,4 +214,95 @@ fn a_budget_reads_back_after_reopening() {
     let reopened = Store::open_with(&path, &key(), FixedClock::at(NOW)).unwrap();
 
     assert_eq!(reopened.budgets().unwrap(), vec![budget]);
+}
+
+#[test]
+fn two_weekly_limits_starting_on_different_days_of_the_same_week_overlap() {
+    let (store, _directory) = store();
+    store
+        .create_budget(
+            &limit(None, BudgetPeriod::Weekly, 10_000),
+            date!(2026 - 11 - 15),
+        )
+        .unwrap();
+
+    // A different start day, so the unique index on the start date cannot see it; only
+    // the overlap check under the lock can.
+    let refused = store.create_budget(
+        &limit(None, BudgetPeriod::Weekly, 12_000),
+        date!(2026 - 11 - 18),
+    );
+
+    assert!(
+        matches!(refused, Err(StoreError::Invalid { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(store.budgets().unwrap().len(), 1);
+}
+
+#[test]
+fn a_limit_on_money_in_says_why_in_a_budget_s_words() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let salary = named(&store, "Salary");
+
+    let refused = store.create_budget(
+        &limit(Some(salary), BudgetPeriod::Monthly, 50_000),
+        date!(2026 - 11 - 15),
+    );
+
+    match refused {
+        Err(StoreError::Invalid { reason, .. }) => assert_eq!(
+            reason,
+            "“Salary” is money coming in, and a budget limits spending"
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_limit_changed_into_another_currency_is_refused() {
+    let (store, _directory) = store();
+    let budget = store
+        .create_budget(
+            &limit(None, BudgetPeriod::Monthly, 50_000),
+            date!(2026 - 11 - 15),
+        )
+        .unwrap();
+    let dollars =
+        mt_core::money::Money::new(1_000, mt_core::money::Currency::parse("USD").unwrap());
+
+    let refused = store.change_budget(budget.id, dollars, DEFAULT_WARN_BPS, date!(2026 - 11 - 20));
+
+    assert!(
+        matches!(&refused, Err(StoreError::Invalid { reason, .. }) if reason.contains("budget is in GHS")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_changed_limit_carries_the_stamp_it_was_written_with() {
+    let clock = FixedClock::at(NOW);
+    let directory = TempDir::new().unwrap();
+    let store =
+        Store::open_with(&directory.path().join("ledger.db"), &key(), clock.clone()).unwrap();
+    let budget = store
+        .create_budget(
+            &limit(None, BudgetPeriod::Monthly, 50_000),
+            date!(2026 - 11 - 15),
+        )
+        .unwrap();
+    clock.advance(time::Duration::hours(2));
+
+    let changed = store
+        .change_budget(
+            budget.id,
+            cedis(70_000),
+            DEFAULT_WARN_BPS,
+            date!(2026 - 11 - 20),
+        )
+        .unwrap();
+
+    assert_eq!(changed.sync.updated_at, NOW + time::Duration::hours(2));
+    assert_eq!(store.budgets().unwrap(), vec![changed]);
 }

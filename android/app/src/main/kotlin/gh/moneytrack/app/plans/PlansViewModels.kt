@@ -258,8 +258,16 @@ class RecurringViewModel(
     /** The series whose "Stop it" question is open, if any. */
     val stopping: StateFlow<String?> = mutableStopping.asStateFlow()
 
-    private val mutableStopProblem = MutableStateFlow<String?>(null)
+        private val mutableStopProblem = MutableStateFlow<String?>(null)
     val stopProblem: StateFlow<String?> = mutableStopProblem.asStateFlow()
+
+    private val mutableIsStopping = MutableStateFlow(false)
+
+    /** A stop is being written; "Stop it" waits rather than sending it twice. */
+    val isStopping: StateFlow<Boolean> = mutableIsStopping.asStateFlow()
+
+    /** The earliest first date a series may have: a year back, as the store allows. */
+    fun earliestStart(): LocalDate = today().minusYears(1).plusDays(1)
 
     fun today(): LocalDate = LocalDate.now(clock)
 
@@ -301,12 +309,13 @@ class RecurringViewModel(
             interval = current.interval.toUShort(),
             startsOn = current.startsOn.toString(),
             endsOn = current.endsOn?.toString(),
-            timezone = clock.zone.id,
+                        // Reckoned for good at the offset the person is at now, as on the web.
+            offsetSeconds = clock.zone.rules.getOffset(clock.instant()).totalSeconds,
         )
         mutableForm.update { it.copy(isSaving = true, problem = null) }
         viewModelScope.launch {
             try {
-                ledger.createRecurring(series, today(), clock.zone)
+                                ledger.createRecurring(series, today())
                 // The direction, account, cadence and first date stay for the next one.
                 mutableForm.update { it.copy(amount = "", label = "", categoryId = null, endsOn = null, isSaving = false) }
             } catch (cancelled: CancellationException) {
@@ -326,8 +335,10 @@ class RecurringViewModel(
     }
 
     /** Stops the series being asked about. */
-    fun stop() {
+        fun stop() {
         val id = mutableStopping.value ?: return
+        if (mutableIsStopping.value) return
+        mutableIsStopping.value = true
         viewModelScope.launch {
             try {
                 ledger.stopRecurring(id)
@@ -336,6 +347,8 @@ class RecurringViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 mutableStopProblem.value = reported("The regular payment was not stopped. Try again.", "stop series $id", failure)
+            } finally {
+                mutableIsStopping.value = false
             }
         }
     }
@@ -355,7 +368,8 @@ private fun positiveAmount(typed: String, currency: String, refuse: (String) -> 
 
 /**
  * The store's own refusal when it is one a person can act on — an overlapping budget, a
- * date more than a year back — and otherwise a plain sentence, the detail logged either way.
+ * first date more than a year back, an amount in another currency — and otherwise a plain
+ * sentence, the detail logged either way.
  */
 private fun refusalOr(failure: Exception, sentence: String, operation: String): String {
     val refusal = (failure as? uniffi.mt_ffi.StoreException.Invalid)?.reason

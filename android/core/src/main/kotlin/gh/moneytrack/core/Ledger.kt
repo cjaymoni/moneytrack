@@ -37,12 +37,12 @@ import uniffi.mt_ffi.OutlookDto
 import uniffi.mt_ffi.RecurringRuleDto
 import uniffi.mt_ffi.RecurringViewDto
 import uniffi.mt_ffi.Store
+import uniffi.mt_ffi.TopUpDto
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TrendDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
 import uniffi.mt_ffi.WalkDto
-import uniffi.mt_ffi.ZoneDto
 import uniffi.mt_ffi.formatAmount
 import uniffi.mt_ffi.openStore
 import uniffi.mt_ffi.parseAmount
@@ -237,16 +237,19 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         return store.budgetViews(today.toString(), table)
     }
 
-    /**
-     * Starts a series and writes its planned rows for the year ahead, its dates reckoned in
-     * [zone]. A first date in the past writes the dates already gone as planned rows too.
+        /**
+     * Starts a series and writes its planned rows for the year ahead. It is reckoned for good
+     * at the offset in [series], stored in the spelling every client reads. A first date in
+     * the past writes the dates already gone as planned rows too.
      */
-    suspend fun createRecurring(series: NewRecurringDto, today: LocalDate, zone: ZoneId): RecurringRuleDto =
-        store.createRecurring(series, today.toString(), generationTable(zone, today))
+    suspend fun createRecurring(series: NewRecurringDto, today: LocalDate): RecurringRuleDto =
+        store.createRecurring(series, today.toString())
 
-    /** Writes the next stretch of planned rows for any series that has fallen behind. */
-    suspend fun topUp(today: LocalDate, zone: ZoneId): Int =
-        store.topUp(today.toString(), generationTable(zone, today)).toInt()
+    /**
+     * Writes the next stretch of planned rows for any series that has fallen behind, each in
+     * its own zone. A series that will not top up is named in the result; the rest still do.
+     */
+    suspend fun topUp(today: LocalDate): TopUpDto = store.topUp(today.toString())
 
     /** Stops a series; its planned rows still to come are removed. Returns how many. */
     suspend fun stopRecurring(recurringId: String): Int = store.stopRecurring(recurringId).toInt()
@@ -257,9 +260,7 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     /** Marks a planned row as happened — paid, or received — and returns it as it stands. */
     suspend fun markHappened(transactionId: String): TransactionDto = store.markHappened(transactionId)
 
-    /** A zone table for every date a series can fall on: a year back to a year and a day ahead. */
-    private fun generationTable(zone: ZoneId, today: LocalDate): ZoneDto =
-        zoneTable(zone, today.minusDays(SERIES_REACH_DAYS), today.plusDays(SERIES_REACH_DAYS + 1))
+    
 
     /**
      * Writes, as they commit.
@@ -319,11 +320,8 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         /** A week either side of a budget year, for a weekly period that crosses New Year. */
         private const val WEEK = 7L
 
-        /**
-         * How far a series reaches either side of today, in days: as far back as one may
-         * start and as far ahead as its rows are written. Rust holds both at a year and a day.
-         */
-        private const val SERIES_REACH_DAYS = 367L
+        
+
 
         /** The wire spelling of an instant: RFC 3339, UTC, which is what the store reads. */
         private val WIRE: DateTimeFormatter =

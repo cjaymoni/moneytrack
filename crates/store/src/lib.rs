@@ -58,7 +58,9 @@ pub use migrate::SCHEMA_VERSION;
 pub use open::{KEY_LEN, Store};
 pub use repo::accounts::NewAccount;
 pub use repo::budgets::{DEFAULT_WARN_BPS, NewBudget};
-pub use repo::recurring::{AHEAD_DAYS, EARLIEST_START_DAYS, NewRecurring, TOP_UP_BELOW_DAYS};
+pub use repo::recurring::{
+    AHEAD_DAYS, EARLIEST_START_DAYS, MOST_INTERVAL, NewRecurring, TOP_UP_BELOW_DAYS, TopUp,
+};
 pub use repo::snapshot::Snapshot;
 pub use repo::suggest::Suggestion;
 pub use repo::transactions::NewTransaction;
