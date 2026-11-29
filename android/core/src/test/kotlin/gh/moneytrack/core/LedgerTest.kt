@@ -358,6 +358,32 @@ class LedgerTest {
         assertEquals(-1_500L, outlook.low.minorUnits)
     }
 
+    @Test
+    fun `budgets, a series and marking a row paid come back from rust`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val zone = java.time.ZoneId.of("Europe/London")
+        val today = java.time.LocalDate.of(2026, 11, 20)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.createBudget(null, uniffi.mt_ffi.BudgetPeriod.MONTHLY, 50_000, "GHS", 8_000, today)
+        val rule = ledger.createRecurring(
+            uniffi.mt_ffi.NewRecurringDto(
+                accountId = account.id, direction = Direction.OUT, amount = uniffi.mt_ffi.MoneyDto(10_000, "GHS"),
+                categoryId = null, label = "Rent", counterparty = null, freq = uniffi.mt_ffi.RecurrenceFreq.MONTHLY,
+                interval = 1u, startsOn = "2026-11-01", endsOn = null, offsetSeconds = 0,
+            ),
+                        today,
+        )
+
+        val first = ledger.transactions(account.id).first()
+        assertEquals(TxStatus.PENDING, first.status)
+        assertEquals(TxStatus.CONFIRMED, ledger.markHappened(first.id).status)
+        val budget = ledger.budgetViews(today, zone).single()
+        assertEquals(10_000L, budget.now!!.spent.minorUnits)
+        assertEquals("2026-12-01", ledger.recurringViews(today).single().nextOn)
+        assertEquals(0u, ledger.topUp(today).written)
+        assertTrue(ledger.stopRecurring(rule.id) > 0)
+    }
+
     private companion object {
         /** How long to wait to be sure a signal is not coming. */
         const val QUIET_MILLIS = 300L

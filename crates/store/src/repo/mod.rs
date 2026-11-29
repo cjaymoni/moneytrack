@@ -6,7 +6,9 @@
 //! which is what keeps the published surface above free of storage.
 
 pub mod accounts;
+pub mod budgets;
 pub mod categories;
+pub mod recurring;
 pub mod snapshot;
 pub mod suggest;
 pub mod transactions;

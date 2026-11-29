@@ -141,3 +141,25 @@ fn a_fixed_offset_ends_its_day_a_nanosecond_before_midnight() {
 
     assert_eq!(end, datetime!(2026-03-18 10:59:59.999999999 UTC));
 }
+
+#[test]
+fn a_series_zone_name_reads_back_as_its_offset() {
+    use mt_core::zone::{series_zone, series_zone_name};
+    use time::UtcOffset;
+    for offset in [
+        UtcOffset::UTC,
+        UtcOffset::from_hms(1, 0, 0).unwrap(),
+        UtcOffset::from_hms(-3, -30, 0).unwrap(),
+        UtcOffset::from_hms(14, 0, 0).unwrap(),
+    ] {
+        assert_eq!(series_zone(&series_zone_name(offset)), Some(offset));
+    }
+    assert_eq!(series_zone_name(UtcOffset::UTC), "Africa/Accra");
+    assert_eq!(
+        series_zone_name(UtcOffset::from_hms(-3, -30, 0).unwrap()),
+        "UTC-03:30"
+    );
+    assert_eq!(series_zone("Europe/London"), None);
+    assert_eq!(series_zone("UTC+1:00"), None);
+    assert_eq!(series_zone("UTC*01:00"), None);
+}

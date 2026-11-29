@@ -60,6 +60,7 @@ pub mod dto;
 pub mod enums;
 pub mod error;
 pub mod insights;
+pub mod plans;
 pub mod scalar;
 pub mod store;
 pub mod zone;

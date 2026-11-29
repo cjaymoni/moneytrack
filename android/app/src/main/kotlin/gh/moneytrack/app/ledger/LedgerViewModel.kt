@@ -102,6 +102,22 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * Marks a planned row as paid or received. Like [refile], the ledger re-reads itself
+     * when the write commits; a failure becomes a [notice].
+     */
+    fun markHappened(transactionId: String) {
+        viewModelScope.launch {
+            try {
+                ledger.markHappened(transactionId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableNotice.value = reported("That was not marked as happened. Try again.", "mark transaction $transactionId as happened", failure)
+            }
+        }
+    }
+
     /** Tries again after a failure: subscribes afresh and reads. */
     fun retry() = live.retry()
 

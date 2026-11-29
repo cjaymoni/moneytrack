@@ -310,21 +310,24 @@ pub fn evaluate_budgets(
     let statuses = budget::evaluate_all(&budgets, &categories, &rows, on, basis.into(), &table)
         .map_err(|reason| BridgeError::rule("budget", reason))?;
 
-    statuses
-        .into_iter()
-        .map(|status| {
-            Ok(BudgetStatusDto {
-                budget_id: status.budget.to_string(),
-                period_starts_on: scalar::format_date("period.starts_on", status.period.starts_on)?,
-                period_ends_on: scalar::format_date("period.ends_on", status.period.ends_on)?,
-                cap: status.cap.into(),
-                spent: status.spent.into(),
-                remaining: status.remaining.into(),
-                used_bps: status.used_bps,
-                level: status.level.into(),
-            })
-        })
-        .collect()
+    statuses.iter().map(budget_status_out).collect()
+}
+
+/// Renders where a budget stands.
+///
+/// # Errors
+/// [`BridgeError::Unrepresentable`] for a date the wire cannot spell.
+pub(crate) fn budget_status_out(status: &budget::Status) -> Result<BudgetStatusDto, BridgeError> {
+    Ok(BudgetStatusDto {
+        budget_id: status.budget.to_string(),
+        period_starts_on: scalar::format_date("period.starts_on", status.period.starts_on)?,
+        period_ends_on: scalar::format_date("period.ends_on", status.period.ends_on)?,
+        cap: status.cap.into(),
+        spent: status.spent.into(),
+        remaining: status.remaining.into(),
+        used_bps: status.used_bps,
+        level: status.level.into(),
+    })
 }
 
 /// Expands a recurring template into the concrete pending rows the balance walk then sees.

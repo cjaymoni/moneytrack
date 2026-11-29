@@ -10,6 +10,7 @@ import java.time.ZoneOffset
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -102,6 +103,36 @@ class LedgerViewModelTest {
         assertEquals("The category was not changed. Try again.", notice)
         viewModel.noticeShown()
         assertEquals(null, viewModel.notice.value)
+    }
+
+    @Test
+    fun `a planned row that is due can be marked as paid, and then counts`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 5_000)
+        val row = ledger.record(
+            accountId = account.id, direction = Direction.OUT, minorUnits = 1_000, currency = "GHS", label = "Rent",
+            bookedAt = java.time.Instant.now().minusSeconds(3_600), status = uniffi.mt_ffi.TxStatus.PENDING,
+        )
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+        val due = (viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 } as LedgerState.Showing).view.past.single()
+        assertTrue(due.isDue)
+        assertEquals("50.00", (viewModel.state.value as LedgerState.Showing).view.balance)
+
+        viewModel.markHappened(row.id)
+
+        val settled = viewModel.next { (it as? LedgerState.Showing)?.view?.balance == "40.00" } as LedgerState.Showing
+        assertFalse(settled.view.past.single().isDue)
+    }
+
+    @Test
+    fun `marking a row that is not there is told, not swallowed`() = runBlocking {
+        val ledger = testLedger.open()
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        viewModel.markHappened("00000000-0000-0000-0000-000000000000")
+
+        val notice = withTimeout(TIMEOUT_MILLIS) { viewModel.notice.first { it != null } }
+        assertEquals("That was not marked as happened. Try again.", notice)
     }
 
     @Test

@@ -1,8 +1,11 @@
 package gh.moneytrack.app
 
 import android.app.Application
+import gh.moneytrack.app.ui.logFailure
 import gh.moneytrack.core.Ledger
 import gh.moneytrack.core.LedgerKey
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,19 @@ class MoneytrackApp : Application() {
             // The open is refused, so nothing will ever use this ledger: let the file go.
             ledger.close()
             throw failure
+        }
+        // Writes the next stretch of planned rows for any series that has fallen behind
+        // while the app was closed; most days it writes nothing. A series that will not top
+        // up must not lock anyone out of their ledger: the rows already written stand, and
+        // the next open tries again.
+                try {
+            ledger.topUp(LocalDate.now()).failed.forEach { failure ->
+                logFailure("top up a repeating series on opening", IllegalStateException(failure))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            logFailure("top up the repeating series on opening", failure)
         }
         ledger
     }
