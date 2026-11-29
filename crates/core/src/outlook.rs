@@ -33,6 +33,10 @@ use crate::money::Money;
 /// higher of zero and the high.
 pub const FULL_BPS: u16 = 10_000;
 
+/// The furthest ahead a forecast looks, in days: a year and a day, so a yearly payment due
+/// on today's date next year is in it. Every client asking for a forecast holds to this.
+pub const MOST_DAYS: u16 = 366;
+
 /// Whether, and when, an account runs out over the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortfall<'a> {

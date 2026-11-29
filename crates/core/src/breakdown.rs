@@ -42,6 +42,33 @@ use crate::zone::Zone;
 /// Ten thousand basis points make the whole.
 pub const WHOLE_BPS: u16 = 10_000;
 
+/// A share in basis points as a whole percentage a person can read: `"34%"`.
+///
+/// Rounded down, as the basis points were, so a share shown as 100% is the whole side and
+/// nothing less. Anything above nothing but under one percent reads `"<1%"` rather than a
+/// `"0%"` that looks like nothing at all. The labels are a fixed table, so every client
+/// shows the same words for the same share without dividing anything itself.
+#[must_use]
+pub fn share_label(basis_points: u16) -> &'static str {
+    const PERCENT: [&str; 101] = [
+        "0%", "1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%",
+        "14%", "15%", "16%", "17%", "18%", "19%", "20%", "21%", "22%", "23%", "24%", "25%", "26%",
+        "27%", "28%", "29%", "30%", "31%", "32%", "33%", "34%", "35%", "36%", "37%", "38%", "39%",
+        "40%", "41%", "42%", "43%", "44%", "45%", "46%", "47%", "48%", "49%", "50%", "51%", "52%",
+        "53%", "54%", "55%", "56%", "57%", "58%", "59%", "60%", "61%", "62%", "63%", "64%", "65%",
+        "66%", "67%", "68%", "69%", "70%", "71%", "72%", "73%", "74%", "75%", "76%", "77%", "78%",
+        "79%", "80%", "81%", "82%", "83%", "84%", "85%", "86%", "87%", "88%", "89%", "90%", "91%",
+        "92%", "93%", "94%", "95%", "96%", "97%", "98%", "99%", "100%",
+    ];
+    if basis_points > 0 && basis_points < 100 {
+        return "<1%";
+    }
+    PERCENT
+        .get(usize::from(basis_points / 100))
+        .copied()
+        .unwrap_or("100%")
+}
+
 /// One period's earning and spending in one currency, by category.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Breakdown {

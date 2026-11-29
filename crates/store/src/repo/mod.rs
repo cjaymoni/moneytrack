@@ -7,5 +7,6 @@
 
 pub mod accounts;
 pub mod categories;
+pub mod snapshot;
 pub mod suggest;
 pub mod transactions;

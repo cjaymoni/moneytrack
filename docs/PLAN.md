@@ -53,6 +53,21 @@ entry form does not suggest yet, which is a parity gap the other way. Nothing on
 reaches the server yet, so a phone's ledger and the browser's are separate until phase 6b.
 iOS has not caught up, which is a parity gap to close.
 
+On 2026-11-29 the web's insights came to Android, the first of the web's later screens to
+reach the phone (budgets and repeating rows next, then counting, categories and rules, then
+home and settings; import and the inbox last, since SMS changes what the inbox is for):
+spending by category, trends (months side by side, the picked month by day and by category,
+balances ahead) and the forecast, as tabs behind a navigation bar. The figures are worked
+out on the phone from its own ledger by the same `mt-core` calls the server makes, through
+`mt_ffi::insights`, with the reader's zone handed over as a table built from `java.time` for
+just the months on screen.
+Two gaps go with it. A phone cannot yet settle a planned row: a later-dated entry is written
+as planned and stays that way, so it never counts as spending; "Mark as paid" comes with
+repeating rows. And the Trends tab reads the whole ledger once per figure on every write,
+all under the one connection lock; that is fine at today's sizes but must be narrowed (the
+booked_at window pushed into SQL, or one read per refresh) before SMS import multiplies the
+rows.
+
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot
 read is listed back with its line number rather than guessed at. Each line is fingerprinted

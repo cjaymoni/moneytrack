@@ -35,6 +35,13 @@ data class Palette(
     val await: Color,
     val awaitWash: Color,
     val awaitEdge: Color,
+    /**
+     * Chart marks for money in and money out, and nothing else: never text. Validated as a
+     * pair, and money out sits under 3:1 on light, so every chart drawn with them carries a
+     * key and its numbers as text.
+     */
+    val chartIn: Color,
+    val chartOut: Color,
 )
 
 val LightPalette = Palette(
@@ -52,6 +59,8 @@ val LightPalette = Palette(
     await = Color(0xFF854B0E),
     awaitWash = Color(0xFFEADBC2),
     awaitEdge = Color(0xFFC2762B),
+    chartIn = Color(0xFF16784A),
+    chartOut = Color(0xFFD58A3A),
 )
 
 /** The evening review: roasted and warm-black, re-graded rather than inverted. */
@@ -70,6 +79,8 @@ val DarkPalette = Palette(
     await = Color(0xFFE0A253),
     awaitWash = Color(0xFF2A2219),
     awaitEdge = Color(0xFFB4791F),
+    chartIn = Color(0xFF41A66F),
+    chartOut = Color(0xFFA85F24),
 )
 
 /**

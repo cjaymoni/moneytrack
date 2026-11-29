@@ -343,6 +343,13 @@ pub async fn open_store(path: String, key: Vec<u8>) -> Result<Arc<Store>, StoreE
     Ok(Arc::new(Store { inner }))
 }
 
+impl Store {
+    /// The device store underneath, for the other modules that add calls to this handle.
+    pub(crate) fn device(&self) -> Arc<DeviceStore> {
+        Arc::clone(&self.inner)
+    }
+}
+
 #[uniffi::export(async_runtime = "tokio")]
 impl Store {
     /// This installation's id, as carried on every row it writes.
@@ -563,7 +570,7 @@ impl Store {
 /// `async_runtime = "tokio"` above is what puts a Tokio context around the future the
 /// foreign side is polling, which is what makes this legal from a call that started in
 /// Swift or Kotlin.
-async fn blocking<T, F>(operation: &'static str, work: F) -> Result<T, StoreError>
+pub(crate) async fn blocking<T, F>(operation: &'static str, work: F) -> Result<T, StoreError>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, DeviceError> + Send + 'static,
@@ -577,7 +584,7 @@ where
 }
 
 /// Renders an account row outward.
-fn account_out(account: &Account) -> Result<AccountDto, StoreError> {
+pub(crate) fn account_out(account: &Account) -> Result<AccountDto, StoreError> {
     AccountDto::from_core(account).map_err(Into::into)
 }
 
@@ -587,6 +594,6 @@ fn category_out(category: &Category) -> Result<CategoryDto, StoreError> {
 }
 
 /// Renders a transaction row outward.
-fn transaction_out(transaction: &Transaction) -> Result<TransactionDto, StoreError> {
+pub(crate) fn transaction_out(transaction: &Transaction) -> Result<TransactionDto, StoreError> {
     TransactionDto::from_core(transaction).map_err(Into::into)
 }

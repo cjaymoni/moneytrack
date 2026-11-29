@@ -517,3 +517,26 @@ mod reconciling {
         ));
     }
 }
+
+#[test]
+fn each_currency_held_is_listed_once_in_account_order() {
+    let usd = Account {
+        id: id(),
+        currency: USD,
+        ..account()
+    };
+    let ghs = Account {
+        id: id(),
+        ..account()
+    };
+    let another_ghs = Account {
+        id: id(),
+        ..account()
+    };
+
+    assert_eq!(
+        mt_core::ledger::currencies_held(&[usd, ghs, another_ghs]),
+        vec![USD, GHS]
+    );
+    assert!(mt_core::ledger::currencies_held(&[]).is_empty());
+}

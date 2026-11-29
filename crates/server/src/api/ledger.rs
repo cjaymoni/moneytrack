@@ -246,10 +246,13 @@ pub async fn outlook(
 ) -> ApiResult<Json<Vec<dto::OutlookOut>>> {
     recurring::top_up(&state.pool, session.user).await?;
     let days = query.days.unwrap_or(90);
-    if !(1..=366).contains(&days) {
+    if !(1..=i64::from(mt_core::outlook::MOST_DAYS)).contains(&days) {
         return Err(ApiError::Invalid {
             field: "days".to_owned(),
-            reason: "expected a number of days from 1 to 366".to_owned(),
+            reason: format!(
+                "expected a number of days from 1 to {}",
+                mt_core::outlook::MOST_DAYS
+            ),
         });
     }
     let from = OffsetDateTime::now_utc();
@@ -320,7 +323,7 @@ pub async fn breakdown(
     let rows = transactions::all(&state.pool, session.user).await?;
     let filed = categories::list(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::breakdown::breakdown(currency, &rows, &filed, period, zone, basis)
@@ -345,9 +348,6 @@ pub struct TrendQuery {
     pub offset_minutes: Option<i32>,
 }
 
-/// The most months a trend covers: two years.
-const MOST_TREND_MONTHS: u8 = 24;
-
 /// Money in and out, month by month, for each currency the person holds.
 ///
 /// One trend per currency, never converted. Each month's figures, the scale they share and
@@ -363,10 +363,13 @@ pub async fn trend(
     Query(query): Query<TrendQuery>,
 ) -> ApiResult<Json<Vec<dto::TrendOut>>> {
     let count = query.months.unwrap_or(6);
-    if !(1..=MOST_TREND_MONTHS).contains(&count) {
+    if !(1..=mt_core::trend::MOST_MONTHS).contains(&count) {
         return Err(ApiError::Invalid {
             field: "months".to_owned(),
-            reason: format!("expected a number of months from 1 to {MOST_TREND_MONTHS}"),
+            reason: format!(
+                "expected a number of months from 1 to {}",
+                mt_core::trend::MOST_MONTHS
+            ),
         });
     }
     let last = month_period(&query.until).map_err(|_| ApiError::Invalid {
@@ -385,7 +388,7 @@ pub async fn trend(
     let held = accounts::list(&state.pool, session.user).await?;
     let rows = transactions::all(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::trend::trend(currency, &rows, &periods, zone, BalanceBasis::Confirmed)
@@ -428,7 +431,7 @@ pub async fn daily(
     let held = accounts::list(&state.pool, session.user).await?;
     let rows = transactions::all(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::trend::daily(currency, &rows, period, zone, BalanceBasis::Confirmed)
@@ -440,17 +443,6 @@ pub async fn daily(
         })
         .collect::<ApiResult<Vec<_>>>()
         .map(Json)
-}
-
-/// Each currency an account is held in, once, in the order the accounts come.
-fn currencies_held(held: &[mt_core::model::Account]) -> Vec<mt_core::money::Currency> {
-    let mut currencies: Vec<mt_core::money::Currency> = Vec::new();
-    for account in held {
-        if !currencies.contains(&account.currency) {
-            currencies.push(account.currency);
-        }
-    }
-    currencies
 }
 
 /// The first and last local dates of a `YYYY-MM` month.

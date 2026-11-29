@@ -95,24 +95,28 @@ impl Store {
     /// [`StoreError::Database`] if the query fails, or [`StoreError::UnreadableRow`] for a
     /// row that will not read back.
     pub fn categories(&self) -> Result<Vec<Category>, StoreError> {
-        let connection = self.connection()?;
-        let mut statement = connection
-            .prepare(
-                "SELECT * FROM categories
-                 WHERE deleted_at IS NULL
-                 ORDER BY sort_order, id",
-            )
-            .map_err(|error| StoreError::database("prepare the category list", &error))?;
-        let rows = statement
-            .query_map([], |row| Ok(read(row)))
-            .map_err(|error| StoreError::database("list categories", &error))?;
-
-        let mut categories = Vec::new();
-        for row in rows {
-            categories.push(row.map_err(|error| StoreError::database("read a category", &error))??);
-        }
-        Ok(categories)
+        all(&*self.connection()?)
     }
+}
+
+/// Every live category in display order, on a connection the caller already holds.
+pub(crate) fn all(connection: &rusqlite::Connection) -> Result<Vec<Category>, StoreError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT * FROM categories
+             WHERE deleted_at IS NULL
+             ORDER BY sort_order, id",
+        )
+        .map_err(|error| StoreError::database("prepare the category list", &error))?;
+    let rows = statement
+        .query_map([], |row| Ok(read(row)))
+        .map_err(|error| StoreError::database("list categories", &error))?;
+
+    let mut categories = Vec::new();
+    for row in rows {
+        categories.push(row.map_err(|error| StoreError::database("read a category", &error))??);
+    }
+    Ok(categories)
 }
 
 /// Fails unless the category exists, has not been deleted, and is of the kind a row going
