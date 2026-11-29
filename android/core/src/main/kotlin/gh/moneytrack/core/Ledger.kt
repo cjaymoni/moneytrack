@@ -23,17 +23,21 @@ import uniffi.mt_ffi.BudgetPeriod
 import uniffi.mt_ffi.BudgetViewDto
 import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
+import uniffi.mt_ffi.CategoryKind
 import uniffi.mt_ffi.ChangeDto
 import uniffi.mt_ffi.ChangeObserver
 import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.DailyDto
 import uniffi.mt_ffi.Direction
+import uniffi.mt_ffi.LessonDto
 import uniffi.mt_ffi.MoneyDto
 import uniffi.mt_ffi.NewAccountDto
 import uniffi.mt_ffi.NewBudgetDto
+import uniffi.mt_ffi.NewCategoryDto
 import uniffi.mt_ffi.NewRecurringDto
 import uniffi.mt_ffi.NewTransactionDto
 import uniffi.mt_ffi.OutlookDto
+import uniffi.mt_ffi.ReconciledDto
 import uniffi.mt_ffi.RecurringRuleDto
 import uniffi.mt_ffi.RecurringViewDto
 import uniffi.mt_ffi.Store
@@ -261,6 +265,39 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun markHappened(transactionId: String): TransactionDto = store.markHappened(transactionId)
 
     
+
+        /**
+     * Corrects an account to what was counted in it at [at]: one confirmed adjustment row if
+     * the count differs from the confirmed balance, nothing if it agrees.
+     */
+    suspend fun reconcile(accountId: String, counted: MoneyDto, at: Instant = Instant.now()): ReconciledDto =
+        store.reconcile(accountId, counted, WIRE.format(at))
+
+    /** Deletes a row, keeping a tombstone for sync. Undoes a count's adjustment. */
+    suspend fun deleteTransaction(transactionId: String) = store.deleteTransaction(transactionId)
+
+    /** Adds a category at the end of the list, optionally inside one of its kind. */
+    suspend fun createCategory(name: String, kind: CategoryKind, parentId: String?): CategoryDto =
+        store.createCategory(NewCategoryDto(name = name, kind = kind, parentId = parentId))
+
+    /** Renames a category; nothing else about it changes. */
+    suspend fun renameCategory(categoryId: String, name: String): CategoryDto = store.renameCategory(categoryId, name)
+
+    /**
+     * Deletes a category, moving its rows, regular payments and rules to [moveTo], or to no
+     * category, in which case its rules go too.
+     */
+    suspend fun deleteCategory(categoryId: String, moveTo: String?) = store.deleteCategory(categoryId, moveTo)
+
+    /**
+     * Files every row in [transactionIds] under [categoryId], and learns [remember] as a rule
+     * for future rows. Returns how many rows changed.
+     */
+    suspend fun fileMany(transactionIds: List<String>, categoryId: String?, remember: LessonDto?): Int =
+        store.fileMany(transactionIds, categoryId, remember).toInt()
+
+    /** Every row filed under no category, oldest first, transfers left out. */
+    suspend fun uncategorised(): List<TransactionDto> = store.uncategorised()
 
     /**
      * Writes, as they commit.

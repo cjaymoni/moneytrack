@@ -14,13 +14,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +50,7 @@ import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.inkButton
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.kindName
 import gh.moneytrack.app.ui.ordered
@@ -68,10 +69,13 @@ fun LedgerScreen(
     onNewAccount: () -> Unit,
     onNewEntry: (AccountDto) -> Unit,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
-    onMarkHappened: (transactionId: String) -> Unit,
+        onMarkHappened: (transactionId: String) -> Unit,
     notice: String?,
     onNoticeShown: () -> Unit,
-    onRetry: () -> Unit,
+        onRetry: () -> Unit,
+    countIt: @Composable (account: AccountDto, view: LedgerView) -> Unit = { _, _ -> },
+    onCategories: () -> Unit = {},
+    onSort: () -> Unit = {},
 ) {
     val showing = state as? LedgerState.Showing
     val snackbar = remember { SnackbarHostState() }
@@ -86,10 +90,11 @@ fun LedgerScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Ledger") },
-                actions = {
+                                actions = {
                     if (showing != null) {
                         AccountPicker(showing.accounts, showing.account, onChooseAccount, onNewAccount)
                     }
+                    MoreMenu(onCategories, onSort)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -107,7 +112,9 @@ fun LedgerScreen(
                 LedgerState.Loading -> Unit
                 LedgerState.NoAccounts -> FirstAccount(onNewAccount)
                 is LedgerState.Failed -> Unreadable(state.reason, onRetry)
-                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile, onMarkHappened)
+                                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile, onMarkHappened) {
+                    countIt(state.account, state.view)
+                }
             }
         }
     }
@@ -159,7 +166,8 @@ private fun Ledger(
     categories: List<CategoryDto>,
     view: LedgerView,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
-    onMarkHappened: (transactionId: String) -> Unit,
+        onMarkHappened: (transactionId: String) -> Unit,
+    countIt: @Composable () -> Unit,
 ) {
     val palette = MoneytrackTheme.palette
     var refiling: LedgerRow? by remember { mutableStateOf(null) }
@@ -185,10 +193,11 @@ private fun Ledger(
         }
         Spacer(Modifier.padding(top = Spacing.C2))
         Text(
-            "${account.name} · ${kindName(account.kind)} · ${view.asOf}",
+                        "${account.name} · ${kindName(account.kind)} · ${view.asOf}",
             style = MaterialTheme.typography.labelLarge,
             color = palette.inkSecondary,
         )
+        countIt()
     }
     HorizontalDivider(color = palette.ruleStrong)
 
@@ -391,11 +400,21 @@ private fun FirstAccount(onNewAccount: () -> Unit) {
         Button(
             onClick = onNewAccount,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
-            ),
+            colors = inkButton(),
         ) { Text("Open an account") }
+    }
+}
+
+/** The places a ledger reaches that are not on the bar: the category list and sorting. */
+@Composable
+private fun MoreMenu(onCategories: () -> Unit, onSort: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    IconButton(onClick = { isOpen = true }) {
+        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+    }
+    DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+        DropdownMenuItem(text = { Text("Categories") }, onClick = { isOpen = false; onCategories() })
+        DropdownMenuItem(text = { Text("Sort into categories") }, onClick = { isOpen = false; onSort() })
     }
 }
 

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.fullName
+import gh.moneytrack.app.ui.inkButton
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -111,7 +111,7 @@ private fun BudgetsBody(viewModel: BudgetsViewModel, data: BudgetsData) {
     if (showForm) {
         AddBudgetForm(viewModel, data, canClose = running.isNotEmpty(), onDone = { isAdding = false })
     } else {
-        Button(onClick = { isAdding = true }, modifier = Modifier.fillMaxWidth()) { Text("Add a budget") }
+        Button(onClick = { isAdding = true }, colors = inkButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a budget") }
     }
 
     if (running.isEmpty()) {
@@ -171,7 +171,7 @@ private fun AddBudgetForm(viewModel: BudgetsViewModel, data: BudgetsData, canClo
             Button(
                 onClick = { viewModel.add(data.currencies) },
                 enabled = !form.isSaving,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
+                colors = inkButton(),
                 modifier = Modifier.weight(1f),
             ) { Text(if (form.isSaving) "Setting" else "Set budget") }
         }
@@ -264,7 +264,7 @@ private fun ChangeForm(viewModel: BudgetsViewModel, edit: BudgetEdit, name: Stri
             Button(
                 onClick = viewModel::saveEdit,
                 enabled = !edit.isSaving,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
+                colors = inkButton(),
             ) { Text(if (edit.isSaving) "Saving" else "Save") }
         }
     }
