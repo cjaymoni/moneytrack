@@ -8,6 +8,7 @@ import gh.moneytrack.app.ui.LiveRead
 import gh.moneytrack.app.ui.TypedAmount
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.ordered
+import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.app.ui.reported
 import gh.moneytrack.app.ui.typedAmount
 import gh.moneytrack.core.Ledger
@@ -365,14 +366,3 @@ private fun positiveAmount(typed: String, currency: String, refuse: (String) -> 
         is TypedAmount.Refused -> null.also { refuse(amount.problem) }
         is TypedAmount.Read -> if (amount.minorUnits > 0) amount.minorUnits else null.also { refuse("Enter an amount above zero.") }
     }
-
-/**
- * The store's own refusal when it is one a person can act on — an overlapping budget, a
- * first date more than a year back, an amount in another currency — and otherwise a plain
- * sentence, the detail logged either way.
- */
-private fun refusalOr(failure: Exception, sentence: String, operation: String): String {
-    val refusal = (failure as? uniffi.mt_ffi.StoreException.Invalid)?.reason
-    val said = reported(sentence, operation, failure)
-    return refusal?.let { it.replaceFirstChar(Char::uppercaseChar) + "." } ?: said
-}

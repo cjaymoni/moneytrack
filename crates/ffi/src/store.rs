@@ -589,7 +589,7 @@ pub(crate) fn account_out(account: &Account) -> Result<AccountDto, StoreError> {
 }
 
 /// Renders a category row outward.
-fn category_out(category: &Category) -> Result<CategoryDto, StoreError> {
+pub(crate) fn category_out(category: &Category) -> Result<CategoryDto, StoreError> {
     CategoryDto::from_core(category).map_err(Into::into)
 }
 

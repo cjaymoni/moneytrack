@@ -99,6 +99,26 @@ impl Store {
     }
 }
 
+/// One live category, or [`StoreError::NotFound`], on a connection the caller holds.
+pub(crate) fn read_one(
+    connection: &rusqlite::Connection,
+    id: CategoryId,
+) -> Result<Category, StoreError> {
+    let found = connection.query_row(
+        "SELECT * FROM categories WHERE id = ?1 AND deleted_at IS NULL",
+        [id.to_string()],
+        |row| Ok(read(row)),
+    );
+    match found {
+        Ok(category) => category,
+        Err(rusqlite::Error::QueryReturnedNoRows) => Err(StoreError::NotFound {
+            entity: ENTITY,
+            id: id.to_string(),
+        }),
+        Err(error) => Err(StoreError::database("read a category", &error)),
+    }
+}
+
 /// Every live category in display order, on a connection the caller already holds.
 pub(crate) fn all(connection: &rusqlite::Connection) -> Result<Vec<Category>, StoreError> {
     let mut statement = connection

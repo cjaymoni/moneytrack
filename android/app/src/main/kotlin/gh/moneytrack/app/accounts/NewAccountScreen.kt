@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -28,10 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -41,6 +40,7 @@ import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.FieldProblem
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.inkButton
 import gh.moneytrack.app.ui.kindName
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
@@ -157,10 +157,7 @@ fun NewAccountScreen(viewModel: NewAccountViewModel, onOpened: (AccountDto) -> U
                 onClick = viewModel::save,
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary,
-                ),
+                colors = inkButton(),
             ) { Text(if (state.isSaving) "Opening" else "Open account") }
         }
     }

@@ -8,6 +8,7 @@ import gh.moneytrack.app.ui.isNegative
 import gh.moneytrack.app.ui.longDate
 import gh.moneytrack.app.ui.signedText
 import gh.moneytrack.core.Walked
+import gh.moneytrack.core.plainText
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -81,6 +82,8 @@ data class LedgerView(
     val currency: String,
     /** What the account holds now, counting only what has happened. */
     val balance: String,
+    /** The same balance as Rust rendered it, ungrouped — what a count is typed against. */
+    val balancePlain: String,
     val opening: String,
     /** The day the figures are read on, `10 November`. */
     val asOf: String,
@@ -142,6 +145,7 @@ fun ledgerView(
         accountName = account.name,
         currency = account.currency,
         balance = balanceText(confirmedBalance),
+        balancePlain = confirmedBalance.plainText(),
         opening = balanceText(account.openingBalance),
         asOf = dayMonth(now, zone),
         past = past,

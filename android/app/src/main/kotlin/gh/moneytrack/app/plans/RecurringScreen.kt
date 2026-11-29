@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +41,7 @@ import gh.moneytrack.app.insights.ReportOr
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.inkButton
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.ordered
 import gh.moneytrack.app.ui.signedText
@@ -97,7 +97,7 @@ private fun RecurringBody(viewModel: RecurringViewModel, data: RecurringData) {
     when {
         data.accounts.isEmpty() -> Help("Add an account first, so the payment has somewhere to go.")
         showForm -> SeriesFormView(viewModel, data, canClose = data.views.isNotEmpty(), onDone = { isAdding = false })
-        else -> Button(onClick = { isAdding = true }, modifier = Modifier.fillMaxWidth()) { Text("Add a regular payment") }
+        else -> Button(onClick = { isAdding = true }, colors = inkButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a regular payment") }
     }
     if (data.views.isEmpty()) {
         Help("No regular payments yet.")
@@ -171,7 +171,7 @@ private fun SeriesFormView(viewModel: RecurringViewModel, data: RecurringData, c
             Button(
                 onClick = { viewModel.add(data) },
                 enabled = !form.isSaving,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
+                colors = inkButton(),
                 modifier = Modifier.weight(1f),
             ) { Text(if (form.isSaving) "Adding" else "Add regular payment") }
         }

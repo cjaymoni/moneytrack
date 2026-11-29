@@ -2,6 +2,7 @@ package gh.moneytrack.app.ui
 
 import java.util.logging.Level
 import java.util.logging.Logger
+import uniffi.mt_ffi.StoreException
 
 /** Where failures are written for whoever debugs them. On a phone this lands in logcat. */
 private val failures: Logger = Logger.getLogger("gh.moneytrack.app")
@@ -23,3 +24,15 @@ fun reported(sentence: String, operation: String, failure: Throwable): String {
 fun logFailure(operation: String, failure: Throwable) {
     failures.log(Level.WARNING, operation, failure)
 }
+
+/**
+ * The store's own refusal when it is one a person can act on — "it has a budget; remove the
+ * budget first", an overlapping limit, a date too far back — and otherwise [sentence]. The
+ * detail is logged either way, with the [operation] it broke.
+ */
+fun refusalOr(failure: Exception, sentence: String, operation: String): String {
+    val said = reported(sentence, operation, failure)
+    val refusal = (failure as? StoreException.Invalid)?.reason ?: return said
+    return refusal.replaceFirstChar(Char::uppercaseChar) + "."
+}
+

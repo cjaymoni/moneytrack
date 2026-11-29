@@ -47,13 +47,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,9 +62,10 @@ import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.FieldProblem
+import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.inkButton
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.ordered
-import gh.moneytrack.app.ui.Spacing
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -189,10 +190,7 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
                 onClick = viewModel::save,
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary,
-                ),
+                colors = inkButton(),
             ) { Text(if (state.isSaving) "Saving" else "Save entry") }
         }
     }

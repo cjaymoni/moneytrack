@@ -71,6 +71,14 @@ every write, all under the one connection lock; that is fine at today's sizes bu
 narrowed (the booked_at window pushed into SQL, or one read per refresh) before SMS import
 multiplies the rows.
 
+Then counting, categories and sorting: "Balance wrong? Correct it" under each balance writes
+the one confirmed adjustment that makes the ledger agree with a count, with Undo; the
+category list can be added to, renamed, and pruned with somewhere for the rows to go; and
+Sort into categories files a payee's uncategorised rows at once and learns a rule for the
+next ones. The web has no screen for writing rules by hand and neither does the phone: rules
+are learned. Settings is not on the phone yet, so the category list and sorting are reached
+from the ledger's menu.
+
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot
 read is listed back with its line number rather than guessed at. Each line is fingerprinted

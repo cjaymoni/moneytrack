@@ -25,18 +25,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import gh.moneytrack.app.accounts.NewAccountScreen
 import gh.moneytrack.app.accounts.NewAccountViewModel
+import gh.moneytrack.app.categories.CategoriesScreen
+import gh.moneytrack.app.categories.CategoriesViewModel
 import gh.moneytrack.app.entry.EntryScreen
 import gh.moneytrack.app.entry.EntryViewModel
 import gh.moneytrack.app.insights.ForecastViewModel
 import gh.moneytrack.app.insights.InsightsScreen
 import gh.moneytrack.app.insights.SpendingViewModel
 import gh.moneytrack.app.insights.TrendsViewModel
+import gh.moneytrack.app.ledger.CountIt
+import gh.moneytrack.app.ledger.CountItViewModel
 import gh.moneytrack.app.ledger.LedgerScreen
 import gh.moneytrack.app.ledger.LedgerViewModel
 import gh.moneytrack.app.plans.BudgetsScreen
 import gh.moneytrack.app.plans.BudgetsViewModel
 import gh.moneytrack.app.plans.RecurringScreen
 import gh.moneytrack.app.plans.RecurringViewModel
+import gh.moneytrack.app.sorting.SortScreen
+import gh.moneytrack.app.sorting.SortViewModel
 import gh.moneytrack.core.Ledger
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
@@ -46,6 +52,8 @@ internal object Route {
     const val BUDGETS = "budgets"
     const val REPEATING = "repeating"
     const val NEW_ACCOUNT = "accounts/new"
+    const val CATEGORIES = "categories"
+    const val SORT = "sort"
     const val ACCOUNT_ID = "accountId"
     const val NEW_ENTRY = "entries/new/{$ACCOUNT_ID}"
 
@@ -84,6 +92,16 @@ fun AppNavigation(ledger: Ledger) {
                     notice = notice,
                     onNoticeShown = ledgerViewModel::noticeShown,
                     onRetry = ledgerViewModel::retry,
+                    countIt = { account, view ->
+                        // One per account, so switching accounts starts the count afresh.
+                        val counting: CountItViewModel = viewModel(
+                            key = "count-${account.id}",
+                            factory = viewModelFactory { initializer { CountItViewModel(ledger, account.id, account.currency) } },
+                        )
+                        CountIt(counting, account.name, account.currency, view.balancePlain)
+                    },
+                    onCategories = { navController.navigate(Route.CATEGORIES) },
+                    onSort = { navController.navigate(Route.SORT) },
                 )
             }
             composable(Route.INSIGHTS) {
@@ -99,6 +117,14 @@ fun AppNavigation(ledger: Ledger) {
             composable(Route.REPEATING) {
                 val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
                 RecurringScreen(viewModel)
+            }
+            composable(Route.CATEGORIES) {
+                val viewModel: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(ledger) } })
+                CategoriesScreen(viewModel, onBack = { navController.backToLedger() })
+            }
+            composable(Route.SORT) {
+                val viewModel: SortViewModel = viewModel(factory = viewModelFactory { initializer { SortViewModel(ledger) } })
+                SortScreen(viewModel, onBack = { navController.backToLedger() })
             }
             composable(Route.NEW_ACCOUNT) {
                 val viewModel: NewAccountViewModel = viewModel(factory = viewModelFactory { initializer { NewAccountViewModel(ledger) } })

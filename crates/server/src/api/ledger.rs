@@ -820,18 +820,9 @@ pub async fn reconcile(
                 amount: fix.amount,
                 booked_at: at,
                 category_id: None,
-                label: format!(
-                    "Balance updated to {} {}",
-                    fix.counted,
-                    account.currency.code()
-                ),
+                label: fix.label(),
                 counterparty: None,
-                note: Some(format!(
-                    "The balance here was {} {}; you entered {}.",
-                    fix.ledger,
-                    account.currency.code(),
-                    fix.counted
-                )),
+                note: Some(fix.note()),
                 status: TxStatus::Confirmed,
                 source: TxSource::Adjustment,
             };
