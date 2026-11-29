@@ -63,6 +63,7 @@ pub mod insights;
 pub mod plans;
 pub mod scalar;
 pub mod store;
+pub mod upkeep;
 pub mod zone;
 
 pub use error::BridgeError;

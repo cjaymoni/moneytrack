@@ -516,6 +516,22 @@ mod reconciling {
             Err(MoneyError::CurrencyMismatch { .. })
         ));
     }
+
+    #[test]
+    fn a_correction_says_what_the_balance_was_and_what_was_entered() {
+        let account = wallet(38_000);
+        let walked = walk(&account, &[], BalanceBasis::Confirmed).unwrap();
+
+        let fix = correction(&walked, Money::new(34_000, GHS), NOW)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(fix.label(), "Balance updated to 340.00 GHS");
+        assert_eq!(
+            fix.note(),
+            "The balance here was 380.00 GHS; you entered 340.00."
+        );
+    }
 }
 
 #[test]

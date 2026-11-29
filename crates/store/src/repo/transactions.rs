@@ -2,6 +2,7 @@
 
 use mt_core::enums::{Direction, TxSource, TxStatus};
 use mt_core::ids::{AccountId, CategoryId, TxId};
+use mt_core::ledger::{self, BalanceBasis};
 use mt_core::model::{SyncMeta, Transaction};
 use mt_core::money::Money;
 use time::OffsetDateTime;
@@ -44,6 +45,17 @@ pub struct NewTransaction {
     pub source: TxSource,
 }
 
+/// What correcting an account to a count found, and the row it wrote, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciled {
+    /// What the ledger said the account held at the moment of the count.
+    pub ledger: Money,
+    /// What was counted.
+    pub counted: Money,
+    /// The correcting row; `None` when the count agreed.
+    pub adjustment: Option<Transaction>,
+}
+
 impl Store {
     /// Writes a transaction and returns the row as written.
     ///
@@ -56,11 +68,26 @@ impl Store {
     /// [`StoreError::Invalid`] for a currency that does not match, a category of the other
     /// kind, or a row the model refuses, or [`StoreError::Database`] if the insert fails.
     pub fn record_transaction(&self, new: &NewTransaction) -> Result<Transaction, StoreError> {
-        // The account is read and the row written under one lock. Two would be a
-        // check-then-act: the account could be archived, or its currency changed, between
-        // the check passing and the insert landing.
         let connection = self.connection()?;
-        let account = accounts::one(&connection, new.account_id)?;
+        let transaction = self.write_new(&connection, new)?;
+        // Published after the lock is released, so an observer may query the store from
+        // inside the notification without deadlocking against itself.
+        drop(connection);
+        self.published(&[Table::Transactions])?;
+        Ok(transaction)
+    }
+
+    /// Checks and writes one new row on a connection the caller already holds.
+    ///
+    /// The account is read and the row written under that one lock. Two would be a
+    /// check-then-act: the account could be archived, or its currency changed, between the
+    /// check passing and the insert landing.
+    fn write_new(
+        &self,
+        connection: &rusqlite::Connection,
+        new: &NewTransaction,
+    ) -> Result<Transaction, StoreError> {
+        let account = accounts::one(connection, new.account_id)?;
         if new.amount.currency() != account.currency {
             return Err(StoreError::Invalid {
                 entity: ENTITY,
@@ -74,7 +101,7 @@ impl Store {
         // Read under the same lock as the insert: a category deleted in between would leave
         // the row filed under nothing, which the foreign key would quietly allow.
         if let Some(category) = new.category_id {
-            categories::require(&connection, category, new.direction)?;
+            categories::require(connection, category, new.direction)?;
         }
 
         let now = sql::to_stored_precision(ENTITY, self.now())?;
@@ -138,13 +165,108 @@ impl Store {
                 ],
             )
             .map_err(|error| StoreError::database("insert a transaction", &error))?;
+        Ok(transaction)
+    }
 
-        // Published after the lock is released, so an observer may query the store from
-        // inside the notification without deadlocking against itself.
+    /// Corrects an account to what was counted in it at `at`, and says what that took.
+    ///
+    /// The ledger's figure is the account's confirmed balance at the moment of the count —
+    /// planned rows are not what a count measures — read and corrected under one lock, so
+    /// no row can land between the reading and the correction. A count that agrees writes
+    /// nothing. A count that does not writes one confirmed adjustment row, in the direction
+    /// that closes the gap, in the words every client uses.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if the account does not exist, [`StoreError::Invalid`] for a
+    /// count in another currency, [`StoreError::Rule`] if the rows will not walk or the
+    /// difference overflows, or [`StoreError::Database`].
+    pub fn reconcile(
+        &self,
+        account_id: AccountId,
+        counted: Money,
+        at: OffsetDateTime,
+    ) -> Result<Reconciled, StoreError> {
+        let connection = self.connection()?;
+        let account = accounts::one(&connection, account_id)?;
+        if counted.currency() != account.currency {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: format!(
+                    "the count is in {} and the account holds {}",
+                    counted.currency().code(),
+                    account.currency.code()
+                ),
+            });
+        }
+        let rows = for_account(&connection, account_id)?;
+        let walked = ledger::walk(&account, &rows, BalanceBasis::Confirmed).map_err(|reason| {
+            StoreError::Rule {
+                rule: "walk",
+                reason: reason.to_string(),
+            }
+        })?;
+        let fix = ledger::correction(&walked, counted, at).map_err(|reason| StoreError::Rule {
+            rule: "correction",
+            reason: reason.to_string(),
+        })?;
+        let ledger_figure = walked.balance_as_of(at);
+        let Some(fix) = fix else {
+            return Ok(Reconciled {
+                ledger: ledger_figure,
+                counted,
+                adjustment: None,
+            });
+        };
+        let adjustment = self.write_new(
+            &connection,
+            &NewTransaction {
+                account_id,
+                direction: fix.direction,
+                amount: fix.amount,
+                booked_at: at,
+                category_id: None,
+                label: fix.label(),
+                counterparty: None,
+                note: Some(fix.note()),
+                status: TxStatus::Confirmed,
+                source: TxSource::Adjustment,
+            },
+        )?;
         drop(connection);
         self.published(&[Table::Transactions])?;
+        Ok(Reconciled {
+            ledger: ledger_figure,
+            counted,
+            adjustment: Some(adjustment),
+        })
+    }
 
-        Ok(transaction)
+    /// Deletes a row, keeping a tombstone for sync, as the server does.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if the row does not exist, [`StoreError::Invalid`] for one
+    /// leg of a transfer, which goes as a pair, or [`StoreError::Database`].
+    pub fn delete_transaction(&self, id: TxId) -> Result<(), StoreError> {
+        let connection = self.connection()?;
+        let row = one(&connection, id)?;
+        if row.transfer_id.is_some() {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: "a transfer between your own accounts is deleted as a pair, not one side"
+                    .to_owned(),
+            });
+        }
+        let now = sql::to_stored_precision(ENTITY, self.now())?.max(row.sync.updated_at);
+        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        connection
+            .execute(
+                "UPDATE transactions SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                rusqlite::params![id.to_string(), stamped, self.device_id().to_string()],
+            )
+            .map_err(|error| StoreError::database("delete a transaction", &error))?;
+        drop(connection);
+        self.published(&[Table::Transactions])
     }
 
     /// Files a row under a category, or under none, and returns the row as it now stands.

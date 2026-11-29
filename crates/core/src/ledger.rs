@@ -440,6 +440,30 @@ pub struct Correction {
     pub amount: Money,
 }
 
+impl Correction {
+    /// The correcting row's label: "Balance updated to 340.00 GHS". Every client writes
+    /// the same words, so a correction reads the same wherever it was made.
+    #[must_use]
+    pub fn label(&self) -> String {
+        format!(
+            "Balance updated to {} {}",
+            self.counted,
+            self.counted.currency().code()
+        )
+    }
+
+    /// The correcting row's note: "The balance here was 380.00 GHS; you entered 340.00."
+    #[must_use]
+    pub fn note(&self) -> String {
+        format!(
+            "The balance here was {} {}; you entered {}.",
+            self.ledger,
+            self.ledger.currency().code(),
+            self.counted
+        )
+    }
+}
+
 /// What correcting an account to a count would take, if anything.
 ///
 /// "I counted my wallet, it's GHS 340 as of now." The ledger's figure is read off a
