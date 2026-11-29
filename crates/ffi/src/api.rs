@@ -434,20 +434,32 @@ pub fn categorise_candidate(
     };
 
     let verdict = categorise::categorise(&subject, &compiled, &index);
+    Ok(categorisation_out(
+        &verdict,
+        skipped.iter().map(ToString::to_string).collect(),
+    ))
+}
+
+/// Renders a verdict outward, with the rules that had to be skipped to reach it. One
+/// spelling for the import path and the typing path, so they cannot report a verdict
+/// differently.
+pub(crate) fn categorisation_out(
+    verdict: &categorise::Verdict,
+    skipped_rules: Vec<String>,
+) -> CategorisationDto {
     let (basis, source_id) = match verdict.basis {
         categorise::Basis::Explicit => (VerdictBasis::Explicit, None),
         categorise::Basis::Rule(id) => (VerdictBasis::Rule, Some(id.to_string())),
         categorise::Basis::History(id) => (VerdictBasis::History, Some(id.to_string())),
         categorise::Basis::Unmatched => (VerdictBasis::Unmatched, None),
     };
-
-    Ok(CategorisationDto {
+    CategorisationDto {
         category_id: verdict.category_id.map(|id| id.to_string()),
         basis,
         source_id,
         confidence_bps: verdict.confidence_bps,
-        skipped_rules: skipped.iter().map(ToString::to_string).collect(),
-    })
+        skipped_rules,
+    }
 }
 
 /// Refuses a rule whose pattern will not compile.

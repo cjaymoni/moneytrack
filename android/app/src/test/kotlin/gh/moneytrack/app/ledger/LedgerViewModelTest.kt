@@ -1,0 +1,163 @@
+package gh.moneytrack.app.ledger
+
+import gh.moneytrack.app.MainDispatcherRule
+import gh.moneytrack.app.TestLedger
+import gh.moneytrack.app.TestViewModels
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import uniffi.mt_ffi.AccountKind
+import uniffi.mt_ffi.Direction
+
+class LedgerViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+    private val testLedger = TestLedger()
+    private val viewModels = TestViewModels()
+
+    @AfterTest
+    fun cleanUp() {
+        viewModels.clear()
+        testLedger.delete()
+    }
+
+    private suspend fun LedgerViewModel.next(test: (LedgerState) -> Boolean): LedgerState =
+        withTimeout(TIMEOUT_MILLIS) { state.first(test) }
+
+    @Test
+    fun `an empty ledger asks for an account, then shows it once one is opened`() = runBlocking {
+        val ledger = testLedger.open()
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        viewModel.next { it == LedgerState.NoAccounts }
+        ledger.openAccount("Cash", AccountKind.CASH, "GHS", 5_000)
+
+        val showing = viewModel.next { it is LedgerState.Showing } as LedgerState.Showing
+        assertEquals("Cash", showing.account.name)
+        assertEquals("50.00", showing.view.balance)
+    }
+
+    @Test
+    fun `a write re-reads the open account`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 5_000)
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+        viewModel.next { it is LedgerState.Showing }
+
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Kenkey")
+
+        val showing = viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 } as LedgerState.Showing
+        assertEquals("45.00", showing.view.balance)
+    }
+
+    @Test
+    fun `choosing an account opens it, and an unknown one falls back to the first`() = runBlocking {
+        val ledger = testLedger.open()
+        val cash = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val bank = ledger.openAccount("GCB", AccountKind.BANK, "GHS", 0)
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        viewModel.choose(bank.id)
+        assertEquals(bank.id, (viewModel.next { (it as? LedgerState.Showing)?.account?.id == bank.id } as LedgerState.Showing).account.id)
+
+        viewModel.choose("00000000-0000-0000-0000-000000000000")
+        assertEquals(cash.id, (viewModel.next { (it as? LedgerState.Showing)?.account?.id == cash.id } as LedgerState.Showing).account.id)
+    }
+
+    @Test
+    fun `refiling a row shows it under the new category`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 }
+
+        viewModel.refile(row.id, transport.id)
+
+        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.single()?.category == "Transport" }
+        assertEquals(transport.id, ledger.transactions(account.id).single().categoryId)
+    }
+
+    @Test
+    fun `a refiling that fails is told, not swallowed`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        viewModel.refile(row.id, "00000000-0000-0000-0000-000000000000")
+
+        val notice = withTimeout(TIMEOUT_MILLIS) { viewModel.notice.first { it != null } }!!
+        assertEquals("The category was not changed. Try again.", notice)
+        viewModel.noticeShown()
+        assertEquals(null, viewModel.notice.value)
+    }
+
+    @Test
+    fun `a ledger that cannot be watched says so instead of crashing`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.close()
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        assertEquals(LedgerState.Failed(LEDGER_UNREADABLE), viewModel.next { it is LedgerState.Failed })
+    }
+
+    @Test
+    fun `a read that fails shows the failure, not an empty ledger`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+        viewModel.next { it is LedgerState.Showing }
+
+        ledger.close()
+        viewModel.choose(account.id)
+
+        assertEquals(LedgerState.Failed(LEDGER_UNREADABLE), viewModel.next { it is LedgerState.Failed })
+    }
+
+    @Test
+    fun `trying again after a failed read shows the ledger without waiting for a write`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.openAccount("Cash", AccountKind.CASH, "GHS", 5_000)
+        val clock = BreakableClock()
+        clock.isBroken = true
+        val viewModel = viewModels.keep { LedgerViewModel(ledger, clock) }
+        viewModel.next { it is LedgerState.Failed }
+
+        clock.isBroken = false
+        viewModel.retry()
+
+        val showing = viewModel.next { it is LedgerState.Showing } as LedgerState.Showing
+        assertEquals("50.00", showing.view.balance)
+    }
+
+    /** A clock whose reading fails while [isBroken]: a read failure that can be cured. */
+    private class BreakableClock : Clock() {
+        @Volatile
+        var isBroken = false
+
+        override fun instant(): Instant {
+            check(!isBroken) { "the clock is broken for this test" }
+            return Instant.now()
+        }
+
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = throw UnsupportedOperationException("not needed here")
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 5_000L
+    }
+}

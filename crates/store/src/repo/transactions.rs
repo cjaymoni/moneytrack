@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::change::Table;
 use crate::error::StoreError;
 use crate::open::Store;
-use crate::repo::accounts;
+use crate::repo::{accounts, categories};
 use crate::sql::{self, Reader};
 
 /// The table, for error messages.
@@ -52,9 +52,9 @@ impl Store {
     /// told which two currencies disagreed rather than that a constraint failed.
     ///
     /// # Errors
-    /// [`StoreError::NotFound`] if the account does not exist, [`StoreError::Invalid`] for
-    /// a currency that does not match or a row the model refuses, or
-    /// [`StoreError::Database`] if the insert fails.
+    /// [`StoreError::NotFound`] if the account or the category does not exist,
+    /// [`StoreError::Invalid`] for a currency that does not match, a category of the other
+    /// kind, or a row the model refuses, or [`StoreError::Database`] if the insert fails.
     pub fn record_transaction(&self, new: &NewTransaction) -> Result<Transaction, StoreError> {
         // The account is read and the row written under one lock. Two would be a
         // check-then-act: the account could be archived, or its currency changed, between
@@ -70,6 +70,11 @@ impl Store {
                     account.currency.code()
                 ),
             });
+        }
+        // Read under the same lock as the insert: a category deleted in between would leave
+        // the row filed under nothing, which the foreign key would quietly allow.
+        if let Some(category) = new.category_id {
+            categories::require(&connection, category, new.direction)?;
         }
 
         let now = sql::to_stored_precision(ENTITY, self.now())?;
@@ -142,6 +147,60 @@ impl Store {
         Ok(transaction)
     }
 
+    /// Files a row under a category, or under none, and returns the row as it now stands.
+    ///
+    /// A transfer leg is refused a category: a move between a person's own accounts is
+    /// netted, not spent, and filing one leg would count it in the breakdown. The server
+    /// refuses the same thing in the same words.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if the row or the category does not exist,
+    /// [`StoreError::Invalid`] for a transfer leg or a category of the other kind, or
+    /// [`StoreError::Database`].
+    pub fn set_category(
+        &self,
+        id: TxId,
+        category: Option<CategoryId>,
+    ) -> Result<Transaction, StoreError> {
+        let connection = self.connection()?;
+        let row = one(&connection, id)?;
+        if let Some(category) = category {
+            if row.transfer_id.is_some() {
+                return Err(StoreError::Invalid {
+                    entity: ENTITY,
+                    reason: "a transfer between your own accounts is not filed under a category"
+                        .to_owned(),
+                });
+            }
+            categories::require(&connection, category, row.direction)?;
+        }
+
+        // Never earlier than the row's own `updated_at`: a clock stepped back on the handset
+        // would otherwise write a row the schema refuses and the sync would misorder.
+        let now = sql::to_stored_precision(ENTITY, self.now())?.max(row.sync.updated_at);
+        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        connection
+            .execute(
+                // The device moves to this one, as on the server: sync settles two edits of
+                // one row by when they were made and where, so the row must say it was here.
+                "UPDATE transactions
+                 SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                rusqlite::params![
+                    id.to_string(),
+                    category.map(|category| category.to_string()),
+                    stamped,
+                    self.device_id().to_string()
+                ],
+            )
+            .map_err(|error| StoreError::database("file a transaction", &error))?;
+        let filed = one(&connection, id)?;
+
+        drop(connection);
+        self.published(&[Table::Transactions])?;
+        Ok(filed)
+    }
+
     /// Every live row in one account, in the order the balance walk wants them.
     ///
     /// Pending rows included: the walk decides what a basis counts, and a query that
@@ -178,6 +237,20 @@ pub(crate) fn for_account(
          ORDER BY booked_at, id",
         rusqlite::params![account_id.to_string()],
     )
+}
+
+/// One live row, on a connection the caller already holds.
+pub(crate) fn one(connection: &rusqlite::Connection, id: TxId) -> Result<Transaction, StoreError> {
+    query(
+        connection,
+        "SELECT * FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+        rusqlite::params![id.to_string()],
+    )?
+    .pop()
+    .ok_or_else(|| StoreError::NotFound {
+        entity: ENTITY,
+        id: id.to_string(),
+    })
 }
 
 /// Every live row, on a connection the caller already holds.

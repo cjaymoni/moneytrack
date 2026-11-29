@@ -7,16 +7,20 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.StoreException
@@ -148,5 +152,192 @@ class LedgerTest {
 
         assertContentEquals(listOf(written), ledger.transactions(account.id))
         assertEquals(ledger.deviceId, written.sync.deviceId)
+    }
+
+    @Test
+    fun `the walk carries the balance after every row, forecast included`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val now = java.time.Instant.now()
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 2_500,
+            currency = "GHS",
+            label = "Market",
+            bookedAt = now.minusSeconds(3_600),
+            counterparty = "Makola",
+        )
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.IN,
+            minorUnits = 40_000,
+            currency = "GHS",
+            label = "Salary",
+            bookedAt = now.plusSeconds(7 * 24 * 60 * 60),
+            status = TxStatus.PENDING,
+        )
+
+        val walked = ledger.walk(account)
+
+        assertEquals(listOf("Market", "Salary"), walked.rows.map { it.label })
+        assertEquals("Makola", walked.rows.first().counterparty)
+        assertEquals(listOf(7_500L, 47_500L), walked.walk.entries.map { it.balanceAfter.minorUnits })
+        assertEquals(walked.rows.map { it.id }, walked.walk.entries.map { it.transactionId })
+    }
+
+    @Test
+    fun `the confirmed walk leaves the forecast out`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.IN,
+            minorUnits = 40_000,
+            currency = "GHS",
+            label = "Salary",
+            bookedAt = java.time.Instant.now().plusSeconds(86_400),
+            status = TxStatus.PENDING,
+        )
+
+        val walked = ledger.walk(account, BalanceBasis.CONFIRMED)
+
+        assertEquals(10_000, walked.walk.closing.minorUnits)
+    }
+
+    @Test
+    fun `an amount is read in rust, to the currency's places`() {
+        assertEquals(1_250, parseMoney("12.50", "GHS").minorUnits)
+        assertEquals(700, parseMoney("7", "GHS").minorUnits)
+    }
+
+    @Test
+    fun `an amount rust will not read says why`() {
+        val thousands = assertFailsWith<BridgeException.InvalidAmount> { parseMoney("1,200", "GHS") }
+        assertTrue(thousands.reason.isNotBlank())
+        assertFailsWith<BridgeException.InvalidAmount> { parseMoney("1.234", "GHS") }
+        assertFailsWith<BridgeException.InvalidAmount> { parseMoney("", "GHS") }
+    }
+
+    @Test
+    fun `touches signals once live, then on writes to its tables only`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val signals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Default) {
+            ledger.touches(setOf(ChangedTable.TRANSACTIONS)).collect { signals.send(it) }
+        }
+
+        // The first signal means the subscription is live, so nothing written after it can be missed.
+        withTimeout(5_000) { signals.receive() }
+
+        // Checked on its own, before any write that should signal: signals conflate, so a
+        // stray one from the account would otherwise merge into the row's and go unseen.
+        // The window is generous next to a signal's few microseconds of delivery.
+        ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0).also { account ->
+            assertNull(withTimeoutOrNull(QUIET_MILLIS) { signals.receive() }, "opening an account signalled a transactions reader")
+            ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Fare")
+        }
+
+        withTimeout(5_000) { signals.receive() }
+        watching.cancel()
+    }
+
+    @Test
+    fun `a new ledger is seeded once, and a row can be filed and refiled`() = runTest {
+        val ledger = Ledger.open(file, key)
+        assertTrue(ledger.seedCategories())
+        assertFalse(ledger.seedCategories())
+        val categories = ledger.categories()
+        val transport = categories.first { it.name == "Transport" }
+        val food = categories.first { it.name == "Food & groceries" }
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+
+        val row = ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 500,
+            currency = "GHS",
+            label = "Trotro",
+            categoryId = transport.id,
+        )
+        assertEquals(transport.id, row.categoryId)
+
+        assertEquals(food.id, ledger.setCategory(row.id, food.id).categoryId)
+        assertEquals(null, ledger.setCategory(row.id, null).categoryId)
+    }
+
+    @Test
+    fun `a category that is not there is refused by name`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+
+        val refused = assertFailsWith<StoreException.NotFound> {
+            ledger.record(
+                accountId = account.id,
+                direction = Direction.OUT,
+                minorUnits = 500,
+                currency = "GHS",
+                label = "Trotro",
+                categoryId = "00000000-0000-0000-0000-000000000000",
+            )
+        }
+        assertEquals("category", refused.entity)
+    }
+
+    @Test
+    fun `a label filed before is proposed again, from history`() = runTest {
+        val ledger = Ledger.open(file, key)
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.record(
+            accountId = account.id,
+            direction = Direction.OUT,
+            minorUnits = 500,
+            currency = "GHS",
+            label = "Trotro",
+            categoryId = transport.id,
+        )
+
+        val seen = ledger.suggestCategory("trotro", null, Direction.OUT)
+        val unseen = ledger.suggestCategory("Waakye", null, Direction.OUT)
+
+        assertEquals(transport.id, seen.categoryId)
+        assertEquals(uniffi.mt_ffi.VerdictBasis.HISTORY, seen.basis)
+        assertEquals(null, unseen.categoryId)
+        assertEquals(uniffi.mt_ffi.VerdictBasis.UNMATCHED, unseen.basis)
+    }
+
+    @Test
+    fun `a closed ledger refuses reads, and a flow still watching it ends quietly`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val signals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Default) {
+            ledger.touches(setOf(ChangedTable.TRANSACTIONS)).collect { signals.send(it) }
+        }
+        withTimeout(5_000) { signals.receive() }
+
+        ledger.close()
+        assertFailsWith<IllegalStateException> { ledger.accounts() }
+
+        // Unsubscribing from a closed store is refused; the flow must not turn that into a crash.
+        watching.cancel()
+        watching.join()
+        assertTrue(watching.isCancelled)
+    }
+
+    @Test
+    fun `touching a closed ledger fails when collected, not when built`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        val touches = ledger.touches(setOf(ChangedTable.TRANSACTIONS))
+        ledger.close()
+
+        assertFailsWith<IllegalStateException> { touches.first() }
+        Unit
+    }
+
+    private companion object {
+        /** How long to wait to be sure a signal is not coming. */
+        const val QUIET_MILLIS = 300L
     }
 }

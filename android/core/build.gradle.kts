@@ -43,31 +43,3 @@ dependencies {
     // second rather than only on a handset.
     testImplementation("net.java.dev.jna:jna:5.19.1")
 }
-
-// The unit tests load the library through JNA, out of the workspace's own target
-// directory. Which directory depends on the JDK: Gradle's test worker is whatever JVM is
-// installed, and an x86_64 JDK running under Rosetta on an Apple silicon Mac needs an
-// x86_64 library. `tools/android-libs.sh` builds the matching one; both candidates are on
-// the path so neither arrangement needs a flag.
-tasks.withType<Test>().configureEach {
-    val target = when (System.getProperty("os.arch")) {
-        "aarch64" -> if (System.getProperty("os.name").startsWith("Mac")) {
-            "aarch64-apple-darwin"
-        } else {
-            "aarch64-unknown-linux-gnu"
-        }
-        "x86_64", "amd64" -> if (System.getProperty("os.name").startsWith("Mac")) {
-            "x86_64-apple-darwin"
-        } else {
-            "x86_64-unknown-linux-gnu"
-        }
-        else -> null
-    }
-    val candidates = listOfNotNull(target?.let { "../target/$it/debug" }, "../target/debug")
-    systemProperty(
-        "jna.library.path",
-        candidates.joinToString(File.pathSeparator) {
-            rootProject.layout.projectDirectory.dir(it).asFile.absolutePath
-        }
-    )
-}

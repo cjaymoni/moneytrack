@@ -28,8 +28,11 @@ Built so far:
   re-query on.
 - `crates/ffi` — the published surface, over UniFFI. One handle crosses, the store; everything
   else is values.
-- `ios/` and `android/` — an app on each platform that opens a real encrypted ledger and reads
-  a balance back out of Rust. Paused here while the web client is built.
+- `android/` — the Compose app: the ledger through a TODAY rule into the forecast, a
+  full-screen entry and opening accounts, all on the encrypted ledger on the phone. No sync
+  yet. `./gradlew test` runs its screens' logic on the JVM against the real Rust.
+- `ios/` — an app that opens a real encrypted ledger and reads a balance back out of Rust.
+  Still at phase 1a.
 
 - `crates/server` — the API: Axum over Postgres, with `mt-core` linked in. Sign-up, sign-in,
   sessions in `HttpOnly` cookies, CSRF, and the accounts, transactions and balance endpoints.

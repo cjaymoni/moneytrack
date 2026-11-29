@@ -139,6 +139,20 @@ db_enum! {
     }
 }
 
+impl Direction {
+    /// The kind of category a row going this way is filed under: money in under income,
+    /// money out under spending. One place, so the device store's write check and its
+    /// suggestions cannot disagree about it. The server does not apply it yet; see
+    /// `docs/SCHEMA.md`.
+    #[must_use]
+    pub const fn category_kind(self) -> CategoryKind {
+        match self {
+            Self::In => CategoryKind::Income,
+            Self::Out => CategoryKind::Expense,
+        }
+    }
+}
+
 db_enum! {
     /// Which field of a candidate a stored pattern is matched against.
     ///
