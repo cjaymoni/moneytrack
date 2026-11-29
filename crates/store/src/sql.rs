@@ -12,7 +12,7 @@
 
 use core::str::FromStr;
 use mt_core::money::{Currency, Money};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::error::StoreError;
@@ -83,6 +83,19 @@ impl<'row, 'stmt> Reader<'row, 'stmt> {
         }
     }
 
+    /// A nullable `INTEGER` column narrowed to the width its field wants.
+    pub(crate) fn optional_narrowed<T: TryFrom<i64>>(
+        &self,
+        column: &'static str,
+    ) -> Result<Option<T>, StoreError> {
+        match self.column::<Option<i64>>(column)? {
+            Some(value) => T::try_from(value)
+                .map(Some)
+                .map_err(|_| self.fail(column, format_args!("{value} is out of range"))),
+            None => Ok(None),
+        }
+    }
+
     /// A typed id in its canonical hyphenated form.
     pub(crate) fn id<T: From<Uuid>>(&self, column: &'static str) -> Result<T, StoreError> {
         let text = self.text(column)?;
@@ -130,6 +143,22 @@ impl<'row, 'stmt> Reader<'row, 'stmt> {
         Ok(Money::new(self.integer(column)?, currency))
     }
 
+    /// A local date, stored as `YYYY-MM-DD`.
+    pub(crate) fn date(&self, column: &'static str) -> Result<Date, StoreError> {
+        let text = self.text(column)?;
+        date_from_text(&text).map_err(|reason| self.fail(column, reason))
+    }
+
+    /// A nullable local date.
+    pub(crate) fn optional_date(&self, column: &'static str) -> Result<Option<Date>, StoreError> {
+        match self.optional_text(column)? {
+            Some(text) => date_from_text(&text)
+                .map(Some)
+                .map_err(|reason| self.fail(column, reason)),
+            None => Ok(None),
+        }
+    }
+
     /// An instant, stored as milliseconds since the epoch.
     pub(crate) fn instant(&self, column: &'static str) -> Result<OffsetDateTime, StoreError> {
         let millis = self.integer(column)?;
@@ -148,6 +177,27 @@ impl<'row, 'stmt> Reader<'row, 'stmt> {
             None => Ok(None),
         }
     }
+}
+
+/// The schema's spelling of a date.
+const DATE: &[time::format_description::FormatItem<'static>] =
+    time::macros::format_description!("[year]-[month]-[day]");
+
+/// Reads `YYYY-MM-DD`.
+fn date_from_text(text: &str) -> Result<Date, String> {
+    Date::parse(text, DATE).map_err(|_| format!("{text} is not a date"))
+}
+
+/// Writes a local date as `YYYY-MM-DD`, the one spelling the schema's `date()` checks accept.
+///
+/// # Errors
+/// [`StoreError::Invalid`] for a year the format cannot spell; `mt-core` bounds every
+/// stored date to 1900..2200, so a row cannot reach it.
+pub(crate) fn date_text(entity: &'static str, date: Date) -> Result<String, StoreError> {
+    date.format(DATE).map_err(|_| StoreError::Invalid {
+        entity,
+        reason: format!("{date} cannot be written as a date"),
+    })
 }
 
 /// Reads milliseconds since the epoch.

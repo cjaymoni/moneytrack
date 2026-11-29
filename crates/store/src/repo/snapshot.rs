@@ -1,12 +1,12 @@
 //! Everything a report reads, read once.
 
-use mt_core::model::{Account, Category, Transaction};
+use mt_core::model::{Account, Budget, Category, Transaction};
 
 use crate::error::StoreError;
 use crate::open::Store;
-use crate::repo::{accounts, categories, transactions};
+use crate::repo::{accounts, budgets, categories, transactions};
 
-/// The accounts, rows and categories as they stood at one moment.
+/// The accounts, rows, categories and budgets as they stood at one moment.
 ///
 /// A report that read the accounts, then the rows, then the categories in three calls could
 /// see a write land between them: a row in an account it never listed, or filed under a
@@ -19,6 +19,8 @@ pub struct Snapshot {
     pub transactions: Vec<Transaction>,
     /// Every live category, in display order.
     pub categories: Vec<Category>,
+    /// Every live budget, oldest first, so a limit is measured against rows read with it.
+    pub budgets: Vec<Budget>,
 }
 
 impl Store {
@@ -33,6 +35,7 @@ impl Store {
             accounts: accounts::all(&connection)?,
             transactions: transactions::all(&connection)?,
             categories: categories::all(&connection)?,
+            budgets: budgets::all(&connection)?,
         })
     }
 }

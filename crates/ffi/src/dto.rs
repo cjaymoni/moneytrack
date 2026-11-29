@@ -389,6 +389,38 @@ pub struct RecurringRuleDto {
 }
 
 impl RecurringRuleDto {
+    /// Renders a core row back — the path a series read out of the store takes outward.
+    ///
+    /// # Errors
+    /// [`BridgeError::Unrepresentable`] for a date or instant the wire cannot spell.
+    pub fn from_core(rule: &RecurringRule) -> Result<Self, BridgeError> {
+        Ok(Self {
+            id: rule.id.to_string(),
+            name: rule.name.clone(),
+            account_id: rule.account_id.to_string(),
+            direction: rule.direction.into(),
+            amount: rule.amount.into(),
+            category_id: rule.category_id.map(|id| id.to_string()),
+            label: rule.label.clone(),
+            counterparty: rule.counterparty.clone(),
+            freq: rule.freq.into(),
+            interval: rule.interval,
+            by_month_day: rule.by_month_day,
+            by_weekday: rule.by_weekday,
+            starts_on: scalar::format_date("recurring.starts_on", rule.starts_on)?,
+            ends_on: rule
+                .ends_on
+                .map(|day| scalar::format_date("recurring.ends_on", day))
+                .transpose()?,
+            generated_through: rule
+                .generated_through
+                .map(|day| scalar::format_date("recurring.generated_through", day))
+                .transpose()?,
+            timezone: rule.timezone.clone(),
+            sync: SyncMetaDto::from_core(&rule.sync)?,
+        })
+    }
+
     /// Converts and validates.
     ///
     /// # Errors
@@ -444,6 +476,26 @@ pub struct BudgetDto {
 }
 
 impl BudgetDto {
+    /// Renders a core row back — the path a budget read out of the store takes outward.
+    ///
+    /// # Errors
+    /// [`BridgeError::Unrepresentable`] for a date or instant the wire cannot spell.
+    pub fn from_core(budget: &Budget) -> Result<Self, BridgeError> {
+        Ok(Self {
+            id: budget.id.to_string(),
+            category_id: budget.category_id.map(|id| id.to_string()),
+            period: budget.period.into(),
+            cap: budget.cap.into(),
+            starts_on: scalar::format_date("budget.starts_on", budget.starts_on)?,
+            ends_on: budget
+                .ends_on
+                .map(|day| scalar::format_date("budget.ends_on", day))
+                .transpose()?,
+            warn_at_bps: budget.warn_at_bps,
+            sync: SyncMetaDto::from_core(&budget.sync)?,
+        })
+    }
+
     /// Converts and validates.
     ///
     /// # Errors

@@ -201,6 +201,37 @@ impl Store {
         Ok(filed)
     }
 
+    /// Marks a planned row as happened — paid, or received — and returns it as it stands.
+    ///
+    /// Only the status moves: the row keeps its date, amount, category and where it came
+    /// from, so a payment from a series still says it was one. A row already settled is
+    /// handed back as it is.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if the row does not exist, or [`StoreError::Database`].
+    pub fn mark_happened(&self, id: TxId) -> Result<Transaction, StoreError> {
+        let connection = self.connection()?;
+        let row = one(&connection, id)?;
+        if row.status == TxStatus::Confirmed {
+            return Ok(row);
+        }
+        // Never earlier than the row's own `updated_at`, for the reason `set_category` gives.
+        let now = sql::to_stored_precision(ENTITY, self.now())?.max(row.sync.updated_at);
+        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        connection
+            .execute(
+                "UPDATE transactions
+                 SET status = 'confirmed', updated_at = ?2, device_id = ?3, dirty = 1
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                rusqlite::params![id.to_string(), stamped, self.device_id().to_string()],
+            )
+            .map_err(|error| StoreError::database("mark a transaction as happened", &error))?;
+        let settled = one(&connection, id)?;
+        drop(connection);
+        self.published(&[Table::Transactions])?;
+        Ok(settled)
+    }
+
     /// Every live row in one account, in the order the balance walk wants them.
     ///
     /// Pending rows included: the walk decides what a basis counts, and a query that
@@ -285,6 +316,49 @@ fn query(
         }
         Ok(transactions)
     }
+}
+
+/// Writes a row a series generated, on a connection the caller holds inside its own
+/// transaction. A row the series already has on that date is skipped rather than refused:
+/// the unique index on `(recurring_id, booked_at)` is the backstop that keeps a repeated
+/// top-up from writing a payment twice. Returns whether the row was written.
+pub(crate) fn insert_generated(
+    connection: &rusqlite::Connection,
+    row: &Transaction,
+) -> Result<bool, StoreError> {
+    row.validate()
+        .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
+    let written = connection
+        .execute(
+            "INSERT INTO transactions (
+                 id, account_id, direction, amount_minor, currency, booked_at,
+                 category_id, label, counterparty, note, status, source,
+                 source_ref, external_id, recurring_id, transfer_id,
+                 created_at, updated_at, deleted_at, device_id
+             ) VALUES (
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?11,
+                 NULL, NULL, ?12, NULL, ?13, ?13, NULL, ?14
+             )
+             ON CONFLICT DO NOTHING",
+            rusqlite::params![
+                row.id.to_string(),
+                row.account_id.to_string(),
+                row.direction.as_str(),
+                row.amount.minor(),
+                row.amount.currency().code(),
+                sql::millis_from_instant(ENTITY, row.booked_at)?,
+                row.category_id.map(|id| id.to_string()),
+                row.label,
+                row.counterparty,
+                row.status.as_str(),
+                row.source.as_str(),
+                row.recurring_id.map(|id| id.to_string()),
+                sql::millis_from_instant(ENTITY, row.sync.created_at)?,
+                row.sync.device_id.to_string(),
+            ],
+        )
+        .map_err(|error| StoreError::database("insert a generated transaction", &error))?;
+    Ok(written == 1)
 }
 
 /// Reads one row.
