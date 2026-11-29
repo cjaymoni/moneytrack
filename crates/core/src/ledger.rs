@@ -304,6 +304,20 @@ pub fn balances_by_account(
     Ok(balances)
 }
 
+/// Each currency an account is held in, once, in the order the accounts come.
+///
+/// The currencies a report is drawn for: one chart per currency, never one converted total.
+#[must_use]
+pub fn currencies_held(accounts: &[Account]) -> Vec<Currency> {
+    let mut currencies: Vec<Currency> = Vec::new();
+    for account in accounts {
+        if !currencies.contains(&account.currency) {
+            currencies.push(account.currency);
+        }
+    }
+    currencies
+}
+
 /// Total held per currency across a set of accounts.
 ///
 /// Deliberately returns one figure per currency rather than one converted total: a single

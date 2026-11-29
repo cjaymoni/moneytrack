@@ -57,5 +57,6 @@ pub use error::StoreError;
 pub use migrate::SCHEMA_VERSION;
 pub use open::{KEY_LEN, Store};
 pub use repo::accounts::NewAccount;
+pub use repo::snapshot::Snapshot;
 pub use repo::suggest::Suggestion;
 pub use repo::transactions::NewTransaction;

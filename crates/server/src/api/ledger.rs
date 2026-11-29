@@ -320,7 +320,7 @@ pub async fn breakdown(
     let rows = transactions::all(&state.pool, session.user).await?;
     let filed = categories::list(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::breakdown::breakdown(currency, &rows, &filed, period, zone, basis)
@@ -385,7 +385,7 @@ pub async fn trend(
     let held = accounts::list(&state.pool, session.user).await?;
     let rows = transactions::all(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::trend::trend(currency, &rows, &periods, zone, BalanceBasis::Confirmed)
@@ -428,7 +428,7 @@ pub async fn daily(
     let held = accounts::list(&state.pool, session.user).await?;
     let rows = transactions::all(&state.pool, session.user).await?;
 
-    currencies_held(&held)
+    mt_core::ledger::currencies_held(&held)
         .into_iter()
         .map(|currency| {
             mt_core::trend::daily(currency, &rows, period, zone, BalanceBasis::Confirmed)
@@ -440,17 +440,6 @@ pub async fn daily(
         })
         .collect::<ApiResult<Vec<_>>>()
         .map(Json)
-}
-
-/// Each currency an account is held in, once, in the order the accounts come.
-fn currencies_held(held: &[mt_core::model::Account]) -> Vec<mt_core::money::Currency> {
-    let mut currencies: Vec<mt_core::money::Currency> = Vec::new();
-    for account in held {
-        if !currencies.contains(&account.currency) {
-            currencies.push(account.currency);
-        }
-    }
-    currencies
 }
 
 /// The first and last local dates of a `YYYY-MM` month.

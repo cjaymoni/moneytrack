@@ -342,3 +342,16 @@ fn equal_totals_keep_the_categories_own_order_and_put_uncategorised_last() {
         .collect();
     assert_eq!(order, [Some(first.id), Some(second.id), None]);
 }
+
+#[test]
+fn a_share_reads_as_a_whole_percent_rounded_down() {
+    use mt_core::breakdown::share_label;
+    assert_eq!(share_label(0), "0%");
+    assert_eq!(share_label(1), "<1%");
+    assert_eq!(share_label(99), "<1%");
+    assert_eq!(share_label(100), "1%");
+    assert_eq!(share_label(3_499), "34%");
+    assert_eq!(share_label(9_999), "99%");
+    assert_eq!(share_label(WHOLE_BPS), "100%");
+    assert_eq!(share_label(u16::MAX), "100%");
+}

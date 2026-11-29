@@ -348,3 +348,23 @@ fn a_transfer_leg_is_refused_a_category() {
         None
     );
 }
+
+#[test]
+fn a_snapshot_holds_the_accounts_rows_and_categories_together() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let transport = named(&store, "Transport");
+    let account = store.create_account(&wallet(1_000)).unwrap();
+    let row = store
+        .record_transaction(&mt_store::NewTransaction {
+            category_id: Some(transport),
+            ..spend(account.id, 500)
+        })
+        .unwrap();
+
+    let snapshot = store.snapshot().unwrap();
+
+    assert_eq!(snapshot.accounts, store.accounts().unwrap());
+    assert_eq!(snapshot.transactions, vec![row]);
+    assert_eq!(snapshot.categories, store.categories().unwrap());
+}
