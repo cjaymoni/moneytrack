@@ -264,9 +264,7 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     /** Marks a planned row as happened — paid, or received — and returns it as it stands. */
     suspend fun markHappened(transactionId: String): TransactionDto = store.markHappened(transactionId)
 
-    
-
-        /**
+    /**
      * Corrects an account to what was counted in it at [at]: one confirmed adjustment row if
      * the count differs from the confirmed balance, nothing if it agrees.
      */

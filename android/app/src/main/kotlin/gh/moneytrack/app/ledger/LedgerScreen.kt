@@ -69,10 +69,10 @@ fun LedgerScreen(
     onNewAccount: () -> Unit,
     onNewEntry: (AccountDto) -> Unit,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
-        onMarkHappened: (transactionId: String) -> Unit,
+    onMarkHappened: (transactionId: String) -> Unit,
     notice: String?,
     onNoticeShown: () -> Unit,
-        onRetry: () -> Unit,
+    onRetry: () -> Unit,
     countIt: @Composable (account: AccountDto, view: LedgerView) -> Unit = { _, _ -> },
     onCategories: () -> Unit = {},
     onSort: () -> Unit = {},
@@ -90,7 +90,7 @@ fun LedgerScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Ledger") },
-                                actions = {
+                actions = {
                     if (showing != null) {
                         AccountPicker(showing.accounts, showing.account, onChooseAccount, onNewAccount)
                     }
@@ -112,7 +112,7 @@ fun LedgerScreen(
                 LedgerState.Loading -> Unit
                 LedgerState.NoAccounts -> FirstAccount(onNewAccount)
                 is LedgerState.Failed -> Unreadable(state.reason, onRetry)
-                                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile, onMarkHappened) {
+                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile, onMarkHappened) {
                     countIt(state.account, state.view)
                 }
             }
@@ -166,7 +166,7 @@ private fun Ledger(
     categories: List<CategoryDto>,
     view: LedgerView,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
-        onMarkHappened: (transactionId: String) -> Unit,
+    onMarkHappened: (transactionId: String) -> Unit,
     countIt: @Composable () -> Unit,
 ) {
     val palette = MoneytrackTheme.palette
@@ -193,7 +193,7 @@ private fun Ledger(
         }
         Spacer(Modifier.padding(top = Spacing.C2))
         Text(
-                        "${account.name} · ${kindName(account.kind)} · ${view.asOf}",
+            "${account.name} · ${kindName(account.kind)} · ${view.asOf}",
             style = MaterialTheme.typography.labelLarge,
             color = palette.inkSecondary,
         )

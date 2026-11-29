@@ -100,7 +100,7 @@ class CountItViewModel(
 
     fun open() = mutableState.update { it.copy(isOpen = true) }
 
-    /** Folds the form away; the last result stays, as on the web. */
+        /** Folds the form away. The last result is kept, and shown again when it reopens, as on the web. */
     fun close() = mutableState.update { it.copy(isOpen = false, problem = null) }
 
     fun setTyped(typed: String) = mutableState.update { it.copy(typed = typed, problem = null) }
@@ -121,7 +121,7 @@ class CountItViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                                mutableState.update {
+                mutableState.update {
                     it.copy(isSaving = false, problem = refusalOr(failure, "The balance was not updated. Try again.", "count account $accountId"))
                 }
             }
@@ -186,8 +186,9 @@ fun CountIt(viewModel: CountItViewModel, accountName: String, currency: String, 
                 }
             }
         }
-        state.problem?.let { Problem(it) }
-        state.result?.let { result ->
+                state.problem?.let { Problem(it) }
+        // Only while the form is open, as on the web: folded away, it is just the link.
+        state.result?.takeIf { state.isOpen }?.let { result ->
             Text(countSentence(result), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (result is CountResult.Adjusted) {
                 TextButton(onClick = viewModel::undo, enabled = !state.isUndoing) { Text(if (state.isUndoing) "Taking it back" else "Undo") }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import gh.moneytrack.app.insights.Report
 import gh.moneytrack.app.insights.failedReport
 import gh.moneytrack.app.ui.LiveRead
+import gh.moneytrack.app.ui.logFailure
 import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.core.Ledger
 import java.time.Instant
@@ -23,7 +24,11 @@ import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.LessonDto
 import uniffi.mt_ffi.MatchedField
+import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.TransactionDto
+
+/** The most rows one filing may carry; Rust refuses more. */
+const val MOST_FILED = 500
 
 /** Rows filed under nothing, with one payee and one direction: sorted together. */
 data class PayeeGroup(
@@ -113,30 +118,46 @@ class SortViewModel(
     fun setRemember(group: PayeeGroup, remember: Boolean) =
         mutableForgetting.update { if (remember) it - group.key else it + group.key }
 
-    /** Files the whole group under [category], learning the payee unless told not to. */
+        /**
+     * Files the whole group under [category], learning the payee unless told not to. A group
+     * bigger than one filing allows goes in batches, the rule learned with the first.
+     */
     fun file(group: PayeeGroup, category: CategoryDto, categoryName: String) {
         if (mutableIsBusy.value) return
         val ids = group.rows.map { it.id }
         val lesson = if (group.key in mutableForgetting.value) null else LessonDto(group.field, group.payee)
         busy("file ${ids.size} rows from a payee", "Those were not filed. Try again.") {
-            ledger.fileMany(ids, category.id, lesson)
+            ids.chunked(MOST_FILED).forEachIndexed { index, batch ->
+                ledger.fileMany(batch, category.id, lesson.takeIf { index == 0 })
+            }
             mutableFiled.value = Filed(ids.size, group.payee, categoryName, ids)
         }
     }
 
-    /** Takes the last filing back. The rule it learned stays, as on the web. */
+    /**
+     * Takes the last filing back. The rule it learned stays, as on the web. If one of its
+     * rows has since been deleted the filing can no longer be undone as one, and the offer
+     * goes rather than failing every time it is tapped.
+     */
     fun undo() {
         val last = mutableFiled.value ?: return
         if (mutableIsBusy.value) return
-        busy("undo filing ${last.ids.size} rows", "That was not undone. Try again.") {
-            ledger.fileMany(last.ids, null, null)
+        busy("undo filing ${last.ids.size} rows", "That was not undone. Try again.", onGone = {
+            mutableFiled.value = null
+            "That filing can't be undone any more: one of its transactions has since been deleted."
+        }) {
+            last.ids.chunked(MOST_FILED).forEach { batch -> ledger.fileMany(batch, null, null) }
             mutableFiled.value = null
         }
     }
 
     fun retry() = live.retry()
 
-    private fun busy(operation: String, sentence: String, work: suspend () -> Unit) {
+        /**
+     * Runs one write, holding every other until it ends. [onGone], when given, answers a
+     * row that is no longer there with its own sentence.
+     */
+    private fun busy(operation: String, sentence: String, onGone: (() -> String)? = null, work: suspend () -> Unit) {
         mutableIsBusy.value = true
         mutableProblem.value = null
         viewModelScope.launch {
@@ -144,6 +165,8 @@ class SortViewModel(
                 work()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: StoreException.NotFound) {
+                mutableProblem.value = onGone?.invoke()?.also { logFailure(operation, failure) } ?: refusalOr(failure, sentence, operation)
             } catch (failure: Exception) {
                 mutableProblem.value = refusalOr(failure, sentence, operation)
             } finally {

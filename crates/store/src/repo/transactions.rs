@@ -426,6 +426,21 @@ pub(crate) fn all(connection: &rusqlite::Connection) -> Result<Vec<Transaction>,
     )
 }
 
+/// Every live row filed under no category and not a transfer leg, oldest first, on a
+/// connection the caller already holds. Filtered in SQL: it reruns on every write while
+/// the sorting screen is open.
+pub(crate) fn uncategorised(
+    connection: &rusqlite::Connection,
+) -> Result<Vec<Transaction>, StoreError> {
+    query(
+        connection,
+        "SELECT * FROM transactions
+         WHERE deleted_at IS NULL AND category_id IS NULL AND transfer_id IS NULL
+         ORDER BY booked_at, id",
+        rusqlite::params![],
+    )
+}
+
 /// One query, so the row mapping and the error wording are written once.
 fn query(
     connection: &rusqlite::Connection,

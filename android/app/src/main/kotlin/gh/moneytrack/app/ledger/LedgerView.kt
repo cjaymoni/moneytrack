@@ -81,7 +81,7 @@ data class LedgerView(
     val accountName: String,
     val currency: String,
     /** What the account holds now, counting only what has happened. */
-        val balance: String,
+    val balance: String,
     /** The same balance as Rust rendered it, ungrouped — what a count is typed against. */
     val balancePlain: String,
     val opening: String,
@@ -144,7 +144,7 @@ fun ledgerView(
     return LedgerView(
         accountName = account.name,
         currency = account.currency,
-                balance = balanceText(confirmedBalance),
+        balance = balanceText(confirmedBalance),
         balancePlain = confirmedBalance.plainText(),
         opening = balanceText(account.openingBalance),
         asOf = dayMonth(now, zone),

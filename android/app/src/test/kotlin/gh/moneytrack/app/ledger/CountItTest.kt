@@ -76,6 +76,24 @@ class CountItTest {
     }
 
     @Test
+    fun `an undo that fails says so and can be tried again`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 38_000)
+        val viewModel = viewModels.keep { CountItViewModel(ledger, account.id, "GHS") }
+        viewModel.open()
+        viewModel.setTyped("340")
+        viewModel.count()
+        viewModel.settles { it.result is CountResult.Adjusted }
+        ledger.close()
+
+        viewModel.undo()
+
+        val failed = viewModel.settles { it.problem != null && !it.isUndoing }
+        assertEquals("It was not taken back. Try again.", failed.problem)
+        assertTrue(failed.result is CountResult.Adjusted, "Undo is still offered")
+    }
+
+    @Test
     fun `a count against a ledger that cannot be written says so`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)

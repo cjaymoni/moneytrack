@@ -96,12 +96,14 @@ class CategoriesViewModel(
         mutableRenaming.update { it?.copy(isSaving = true, problem = null) }
         viewModelScope.launch {
             try {
-                ledger.renameCategory(open.categoryId, open.name.trim())
-                mutableRenaming.value = null
+                                ledger.renameCategory(open.categoryId, open.name.trim())
+                // Only the form this save came from: the person may have moved on to another.
+                mutableRenaming.update { if (it?.categoryId == open.categoryId) null else it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableRenaming.update { it?.copy(isSaving = false, problem = refusalOr(failure, "The category was not renamed. Try again.", "rename category ${open.categoryId}")) }
+                                val problem = refusalOr(failure, "The category was not renamed. Try again.", "rename category ${open.categoryId}")
+                mutableRenaming.update { if (it?.categoryId == open.categoryId) it.copy(isSaving = false, problem = problem) else it }
             }
         }
     }
@@ -119,12 +121,13 @@ class CategoriesViewModel(
         mutableDeleting.update { it?.copy(isSaving = true, problem = null) }
         viewModelScope.launch {
             try {
-                ledger.deleteCategory(open.categoryId, open.moveTo)
-                mutableDeleting.value = null
+                                ledger.deleteCategory(open.categoryId, open.moveTo)
+                mutableDeleting.update { if (it?.categoryId == open.categoryId) null else it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableDeleting.update { it?.copy(isSaving = false, problem = refusalOr(failure, "The category was not deleted. Try again.", "delete category ${open.categoryId}")) }
+                                val problem = refusalOr(failure, "The category was not deleted. Try again.", "delete category ${open.categoryId}")
+                mutableDeleting.update { if (it?.categoryId == open.categoryId) it.copy(isSaving = false, problem = problem) else it }
             }
         }
     }

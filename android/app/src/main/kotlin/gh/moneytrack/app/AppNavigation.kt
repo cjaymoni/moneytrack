@@ -51,7 +51,7 @@ internal object Route {
     const val INSIGHTS = "insights"
     const val BUDGETS = "budgets"
     const val REPEATING = "repeating"
-        const val NEW_ACCOUNT = "accounts/new"
+    const val NEW_ACCOUNT = "accounts/new"
     const val CATEGORIES = "categories"
     const val SORT = "sort"
     const val ACCOUNT_ID = "accountId"
@@ -91,17 +91,17 @@ fun AppNavigation(ledger: Ledger) {
                     onMarkHappened = ledgerViewModel::markHappened,
                     notice = notice,
                     onNoticeShown = ledgerViewModel::noticeShown,
-                                    onRetry = ledgerViewModel::retry,
-                countIt = { account, view ->
-                    // One per account, so switching accounts starts the count afresh.
-                    val counting: CountItViewModel = viewModel(
-                        key = "count-${account.id}",
-                        factory = viewModelFactory { initializer { CountItViewModel(ledger, account.id, account.currency) } },
-                    )
-                    CountIt(counting, account.name, account.currency, view.balancePlain)
-                },
-                onCategories = { navController.navigate(Route.CATEGORIES) },
-                onSort = { navController.navigate(Route.SORT) },
+                    onRetry = ledgerViewModel::retry,
+                    countIt = { account, view ->
+                        // One per account, so switching accounts starts the count afresh.
+                        val counting: CountItViewModel = viewModel(
+                            key = "count-${account.id}",
+                            factory = viewModelFactory { initializer { CountItViewModel(ledger, account.id, account.currency) } },
+                        )
+                        CountIt(counting, account.name, account.currency, view.balancePlain)
+                    },
+                    onCategories = { navController.navigate(Route.CATEGORIES) },
+                    onSort = { navController.navigate(Route.SORT) },
                 )
             }
             composable(Route.INSIGHTS) {
@@ -118,15 +118,15 @@ fun AppNavigation(ledger: Ledger) {
                 val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
                 RecurringScreen(viewModel)
             }
-                    composable(Route.CATEGORIES) {
-            val viewModel: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(ledger) } })
-            CategoriesScreen(viewModel, onBack = { navController.backToLedger() })
-        }
-        composable(Route.SORT) {
-            val viewModel: SortViewModel = viewModel(factory = viewModelFactory { initializer { SortViewModel(ledger) } })
-            SortScreen(viewModel, onBack = { navController.backToLedger() })
-        }
-        composable(Route.NEW_ACCOUNT) {
+            composable(Route.CATEGORIES) {
+                val viewModel: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(ledger) } })
+                CategoriesScreen(viewModel, onBack = { navController.backToLedger() })
+            }
+            composable(Route.SORT) {
+                val viewModel: SortViewModel = viewModel(factory = viewModelFactory { initializer { SortViewModel(ledger) } })
+                SortScreen(viewModel, onBack = { navController.backToLedger() })
+            }
+            composable(Route.NEW_ACCOUNT) {
                 val viewModel: NewAccountViewModel = viewModel(factory = viewModelFactory { initializer { NewAccountViewModel(ledger) } })
                 NewAccountScreen(
                     viewModel = viewModel,

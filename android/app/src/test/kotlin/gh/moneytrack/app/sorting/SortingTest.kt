@@ -97,6 +97,56 @@ class SortingTest {
     }
 
     @Test
+    fun `a filing that fails says so and leaves the chips usable`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 900, currency = "GHS", label = "Ride", counterparty = "Bolt")
+        val viewModel = viewModels.keep { SortViewModel(ledger) }
+        val data = (viewModel.report.reaches { it is Report.Ready && (it as Report.Ready).value.groups.isNotEmpty() } as Report.Ready).value
+        ledger.close()
+
+        viewModel.file(data.groups.single(), data.categories.first { it.name == "Transport" }, "Transport")
+
+        assertEquals("Those were not filed. Try again.", viewModel.problem.reaches { it != null })
+        assertEquals(false, viewModel.isBusy.reaches { !it })
+        assertNull(viewModel.filed.value)
+    }
+
+    @Test
+    fun `an undo whose rows have gone lets go instead of failing for ever`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        val ride = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 900, currency = "GHS", label = "Ride", counterparty = "Bolt")
+        val viewModel = viewModels.keep { SortViewModel(ledger) }
+        val data = (viewModel.report.reaches { it is Report.Ready && (it as Report.Ready).value.groups.isNotEmpty() } as Report.Ready).value
+        viewModel.file(data.groups.single(), data.categories.first { it.name == "Transport" }, "Transport")
+        viewModel.filed.reaches { it != null }
+        ledger.deleteTransaction(ride.id)
+
+        viewModel.undo()
+
+        assertEquals("That filing can't be undone any more: one of its transactions has since been deleted.", viewModel.problem.reaches { it != null })
+        assertNull(viewModel.filed.value)
+    }
+
+    @Test
+    fun `a group too big for one filing goes in batches`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        repeat(MOST_FILED + 3) { ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 100, currency = "GHS", label = "Fare", counterparty = "Trotro") }
+        val viewModel = viewModels.keep { SortViewModel(ledger) }
+        val data = (viewModel.report.reaches { it is Report.Ready && (it as Report.Ready).value.groups.isNotEmpty() } as Report.Ready).value
+
+        viewModel.file(data.groups.single(), data.categories.first { it.name == "Transport" }, "Transport")
+
+        assertEquals(MOST_FILED + 3, viewModel.filed.reaches { it != null }!!.count)
+        assertTrue(ledger.uncategorised().isEmpty())
+    }
+
+    @Test
     fun `sorting from a ledger that cannot be read says so`() = runBlocking {
         val ledger = testLedger.open()
         ledger.close()

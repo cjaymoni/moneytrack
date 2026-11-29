@@ -90,6 +90,43 @@ class CategoriesViewModelTest {
     }
 
     @Test
+    fun `a blank new name is refused, and an add that fails says so`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val viewModel = viewModels.keep { CategoriesViewModel(ledger) }
+        val transport = viewModel.report.ready().first { it.name == "Transport" }
+
+        viewModel.startRenaming(transport)
+        viewModel.setNewName("   ")
+        viewModel.saveRename()
+        assertEquals("Give it a name.", viewModel.renaming.value!!.problem)
+
+        ledger.close()
+        viewModel.setName("Trotro")
+        viewModel.add()
+        assertEquals("The category was not added. Try again.", viewModel.form.reaches { it.problem != null && !it.isSaving }.problem)
+    }
+
+    @Test
+    fun `a refusal lands only on the row it came from`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val food = ledger.categories().first { it.name == "Food & groceries" }
+        ledger.createBudget(food.id, BudgetPeriod.MONTHLY, 50_000, "GHS", 8_000, LocalDate.of(2026, 11, 20))
+        val viewModel = viewModels.keep { CategoriesViewModel(ledger) }
+        val transport = viewModel.report.ready().first { it.name == "Transport" }
+
+        viewModel.toggleDeleting(food)
+        viewModel.delete()
+        viewModel.toggleDeleting(transport)
+        // Let the refused delete finish; it must not write onto Transport's question.
+        kotlinx.coroutines.delay(300)
+
+        assertEquals(transport.id, viewModel.deleting.value!!.categoryId)
+        assertNull(viewModel.deleting.value!!.problem)
+    }
+
+    @Test
     fun `categories from a ledger that cannot be read say so`() = runBlocking {
         val ledger = testLedger.open()
         ledger.close()

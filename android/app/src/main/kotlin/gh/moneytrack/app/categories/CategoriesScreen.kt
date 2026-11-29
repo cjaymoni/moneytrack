@@ -187,7 +187,13 @@ private fun DeleteForm(viewModel: CategoriesViewModel, deleting: Deleting, categ
             onChoose = viewModel::setMoveTo,
             modifier = Modifier.fillMaxWidth(),
         )
-        Help("Its regular payments and saved payee rules move the same way. This can't be undone.")
+                Help(
+            if (deleting.moveTo == null) {
+                "Its regular payments will have no category, and its saved payee rules are removed. This can't be undone."
+            } else {
+                "Its regular payments and saved payee rules move the same way. This can't be undone."
+            },
+        )
         deleting.problem?.let { Problem(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
             TextButton(onClick = { viewModel.toggleDeleting(category) }) { Text("Keep it") }

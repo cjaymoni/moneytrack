@@ -73,14 +73,23 @@ impl Store {
             .iter()
             .map(|id| transactions::one(&connection, *id))
             .collect::<Result<_, _>>()?;
+        // The category is read once; each row only has to be of its kind.
+        let filed_under = category
+            .map(|id| categories::name_and_kind(&connection, id))
+            .transpose()?;
         for row in &rows {
             if row.transfer_id.is_some() {
                 return Err(invalid(
                     "a transfer between your own accounts is not filed under a category",
                 ));
             }
-            if let Some(category) = category {
-                categories::require(&connection, category, row.direction)?;
+            if let Some((name, kind)) = &filed_under {
+                if *kind != row.direction.category_kind() {
+                    return Err(StoreError::Invalid {
+                        entity: "category",
+                        reason: format!("“{name}” is for a different kind of money from this row"),
+                    });
+                }
             }
         }
 
@@ -120,10 +129,7 @@ impl Store {
     /// # Errors
     /// [`StoreError::Database`] if the query fails, or [`StoreError::UnreadableRow`].
     pub fn uncategorised(&self) -> Result<Vec<Transaction>, StoreError> {
-        Ok(transactions::all(&*self.connection()?)?
-            .into_iter()
-            .filter(|row| row.category_id.is_none() && row.transfer_id.is_none())
-            .collect())
+        transactions::uncategorised(&*self.connection()?)
     }
 }
 
@@ -161,8 +167,12 @@ fn check_lesson(
     Ok((lesson.matched_field, pattern.to_owned()))
 }
 
-/// Learns a rule: re-points the person's own plain rule on the same field and text, or
-/// writes a new one.
+/// Learns a rule: re-points every one of the person's own plain rules on the same field and
+/// text, or writes a new one, as the server does.
+///
+/// The text is compared in Rust with Unicode case folding, the way the matcher reads it:
+/// SQLite's `lower()` folds ASCII only, so "ÉCOBANK" and "écobank" would look like two
+/// payees, a second rule would be written, and the older one would keep winning.
 fn learn(
     connection: &rusqlite::Connection,
     field: MatchedField,
@@ -172,31 +182,39 @@ fn learn(
     device: mt_core::ids::DeviceId,
 ) -> Result<(), StoreError> {
     let stamped = sql::millis_from_instant(ENTITY, now)?;
-    let existing: Option<String> = connection
-        .query_row(
-            "SELECT id FROM category_rules
-             WHERE deleted_at IS NULL AND origin = 'user' AND is_regex = 0
-               AND matched_field = ?1 AND lower(trim(pattern)) = lower(?2)
-             ORDER BY created_at, id LIMIT 1",
-            rusqlite::params![field.as_str(), pattern],
-            |row| row.get(0),
-        )
-        .map(Some)
-        .or_else(|error| match error {
-            rusqlite::Error::QueryReturnedNoRows => Ok(None),
-            other => Err(StoreError::database(
-                "look for a rule to learn into",
-                &other,
-            )),
-        })?;
-    if let Some(id) = existing {
-        connection
-            .execute(
-                "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
-                 WHERE id = ?1",
-                rusqlite::params![id, category.to_string(), stamped, device.to_string()],
+    let wanted = pattern.trim().to_lowercase();
+    let same: Vec<String> = {
+        let mut statement = connection
+            .prepare(
+                "SELECT id, pattern FROM category_rules
+                 WHERE deleted_at IS NULL AND origin = 'user' AND is_regex = 0 AND matched_field = ?1",
             )
-            .map_err(|error| StoreError::database("re-point a learned rule", &error))?;
+            .map_err(|error| StoreError::database("prepare the rules to learn into", &error))?;
+        let rows = statement
+            .query_map([field.as_str()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|error| StoreError::database("list the rules to learn into", &error))?;
+        let mut same = Vec::new();
+        for row in rows {
+            let (id, existing) =
+                row.map_err(|error| StoreError::database("read a rule to learn into", &error))?;
+            if existing.trim().to_lowercase() == wanted {
+                same.push(id);
+            }
+        }
+        same
+    };
+    if !same.is_empty() {
+        for id in &same {
+            connection
+                .execute(
+                    "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+                     WHERE id = ?1",
+                    rusqlite::params![id, category.to_string(), stamped, device.to_string()],
+                )
+                .map_err(|error| StoreError::database("re-point a learned rule", &error))?;
+        }
         return Ok(());
     }
     let rule = CategoryRule {
