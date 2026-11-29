@@ -2,6 +2,8 @@ package gh.moneytrack.core
 
 import java.io.File
 import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -13,18 +15,22 @@ import uniffi.mt_ffi.AccountBalanceDto
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
+import uniffi.mt_ffi.BreakdownDto
 import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangeDto
-import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.ChangeObserver
+import uniffi.mt_ffi.ChangedTable
+import uniffi.mt_ffi.DailyDto
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
 import uniffi.mt_ffi.NewAccountDto
 import uniffi.mt_ffi.NewTransactionDto
+import uniffi.mt_ffi.OutlookDto
 import uniffi.mt_ffi.Store
 import uniffi.mt_ffi.TransactionDto
+import uniffi.mt_ffi.TrendDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
 import uniffi.mt_ffi.WalkDto
@@ -150,6 +156,40 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun balances(
         basis: BalanceBasis = BalanceBasis.CONFIRMED,
     ): List<AccountBalanceDto> = store.accountBalances(basis)
+
+    /**
+     * Money in and out for [months] months ending with [until], one per currency held,
+     * counting what has happened. Every figure, scale and bar height is Rust's.
+     */
+    suspend fun trend(until: YearMonth, months: Int, zone: ZoneId): List<TrendDto> {
+        val first = until.minusMonths(months - 1L)
+        return store.trend(
+            untilYear = until.year,
+            untilMonth = until.monthValue.toUByte(),
+            months = months.toUByte(),
+            zone = zoneTable(zone, first.atDay(1), until.atEndOfMonth()),
+        )
+    }
+
+    /** One month's spending day by day, one per currency held. */
+    suspend fun daily(month: YearMonth, zone: ZoneId): List<DailyDto> =
+        store.daily(month.year, month.monthValue.toUByte(), zoneTable(zone, month.atDay(1), month.atEndOfMonth()))
+
+    /** One month's money in and out by category, one per currency held. */
+    suspend fun breakdown(
+        month: YearMonth,
+        zone: ZoneId,
+        basis: BalanceBasis = BalanceBasis.CONFIRMED,
+    ): List<BreakdownDto> =
+        store.breakdown(month.year, month.monthValue.toUByte(), basis, zoneTable(zone, month.atDay(1), month.atEndOfMonth()))
+
+    /**
+     * Where each account is headed over [days] days from [from], and the first row that runs
+     * it short. One per account, never pooled: a surplus in one does not cover another until
+     * someone moves it. Archived accounts are left out.
+     */
+    suspend fun outlook(from: Instant, days: Int): List<OutlookDto> =
+        store.outlook(WIRE.format(from), days.toUShort())
 
     /**
      * Writes, as they commit.

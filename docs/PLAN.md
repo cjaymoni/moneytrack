@@ -51,6 +51,15 @@ ladder on the device's own rules and history (`Store::suggest_category`) and pre
 category with a line saying why; a chip pressed by hand is never overridden. The browser's
 entry form does not suggest yet, which is a parity gap the other way. Nothing on the phone
 reaches the server yet, so a phone's ledger and the browser's are separate until phase 6b.
+
+On 2026-11-29 the web's insights came to Android, the first of the web's later screens to
+reach the phone (budgets and repeating rows next, then counting, categories and rules, then
+home and settings; import and the inbox last, since SMS changes what the inbox is for):
+spending by category, trends (months side by side, the picked month by day and by category,
+balances ahead) and the forecast, as tabs behind a navigation bar. The figures are worked
+out on the phone from its own ledger by the same `mt-core` calls the server makes, through
+`mt_ffi::insights`, with the reader's zone handed over as a table built from `java.time` for
+just the months on screen.
 iOS has not caught up, which is a parity gap to close.
 
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the

@@ -336,6 +336,28 @@ class LedgerTest {
         Unit
     }
 
+    @Test
+    fun `the reports come back from rust for the phone's own ledger`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val zone = java.time.ZoneId.of("Europe/London")
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 2_500, currency = "GHS", label = "Fare", bookedAt = java.time.Instant.parse("2026-10-27T09:00:00Z"))
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 9_000, currency = "GHS", label = "Rent", bookedAt = java.time.Instant.parse("2026-11-20T09:00:00Z"), status = TxStatus.PENDING)
+
+        val trend = ledger.trend(java.time.YearMonth.of(2026, 11), 6, zone).single()
+        val daily = ledger.daily(java.time.YearMonth.of(2026, 10), zone).single()
+        val spending = ledger.breakdown(java.time.YearMonth.of(2026, 10), zone).single()
+        val outlook = ledger.outlook(java.time.Instant.parse("2026-11-10T09:00:00Z"), 30).single()
+
+        assertEquals(6, trend.months.size)
+        assertEquals(2_500L, trend.months[4].spending.minorUnits)
+        assertEquals(31, daily.days.size)
+        assertEquals(2_500L, daily.days[26].spending.minorUnits)
+        assertEquals(2_500L, spending.spending.total.minorUnits)
+        assertEquals(uniffi.mt_ffi.Shortfall.AT, outlook.shortfall)
+        assertEquals(-1_500L, outlook.low.minorUnits)
+    }
+
     private companion object {
         /** How long to wait to be sure a signal is not coming. */
         const val QUIET_MILLIS = 300L

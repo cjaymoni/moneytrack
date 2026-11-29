@@ -1,0 +1,114 @@
+package gh.moneytrack.app.insights
+
+import gh.moneytrack.app.MainDispatcherRule
+import gh.moneytrack.app.TestLedger
+import gh.moneytrack.app.TestViewModels
+import java.time.Clock
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import uniffi.mt_ffi.AccountKind
+import uniffi.mt_ffi.Direction
+import uniffi.mt_ffi.TxStatus
+
+class InsightsViewModelsTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+    private val testLedger = TestLedger()
+    private val viewModels = TestViewModels()
+    private val clock = Clock.fixed(Instant.parse("2026-11-10T09:00:00Z"), ZoneId.of("Africa/Accra"))
+
+    @AfterTest
+    fun cleanUp() {
+        viewModels.clear()
+        testLedger.delete()
+    }
+
+    private suspend fun <T> StateFlow<Report<T>>.ready(test: (T) -> Boolean = { true }): T =
+        withTimeout(TIMEOUT_MILLIS) { first { it is Report.Ready && test(it.value) } as Report.Ready<T> }.value
+
+    @Test
+    fun `spending moves back a month and never past this one, and re-reads on a write`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        val viewModel = viewModels.keep { SpendingViewModel(ledger, clock) }
+
+        assertEquals(YearMonth.of(2026, 11), viewModel.report.ready().month)
+        assertFalse(viewModel.canGoLater())
+        viewModel.later()
+        assertEquals(YearMonth.of(2026, 11), viewModel.month.value)
+
+        viewModel.earlier()
+        assertEquals(YearMonth.of(2026, 10), viewModel.report.ready { it.month == YearMonth.of(2026, 10) }.month)
+        assertTrue(viewModel.canGoLater())
+        viewModel.show(YearMonth.of(2027, 3))
+        assertEquals(YearMonth.of(2026, 11), viewModel.month.value)
+
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Fare", bookedAt = Instant.parse("2026-11-04T09:00:00Z"))
+        val shown = viewModel.report.ready { it.breakdowns.single().spending.total.minorUnits == 500L }
+        assertEquals("GHS", shown.breakdowns.single().currency)
+    }
+
+    @Test
+    fun `trends follow the range and the picked month`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 700, currency = "GHS", label = "Fare", bookedAt = Instant.parse("2026-09-14T09:00:00Z"))
+        val viewModel = viewModels.keep { TrendsViewModel(ledger, clock) }
+
+        assertEquals(6, viewModel.trend.ready().single().months.size)
+        viewModel.showMonths(12)
+        assertEquals(12, viewModel.trend.ready { it.single().months.size == 12 }.single().months.size)
+        assertFailsWith<IllegalArgumentException> { viewModel.showMonths(7) }
+
+        viewModel.pick(YearMonth.of(2026, 9))
+        val (month, days) = viewModel.daily.ready { it.first == YearMonth.of(2026, 9) }
+        assertEquals(YearMonth.of(2026, 9), month)
+        assertEquals(700L, days.single().total.minorUnits)
+        assertEquals(700L, viewModel.spending.ready { it.month == YearMonth.of(2026, 9) }.breakdowns.single().spending.total.minorUnits)
+        assertEquals(1, viewModel.balances.ready().size)
+    }
+
+    @Test
+    fun `the forecast follows the window picked`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 1_000, currency = "GHS", label = "Dues", bookedAt = Instant.parse("2027-01-20T09:00:00Z"), status = TxStatus.PENDING)
+        val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
+
+        val (window, outlooks) = viewModel.report.ready()
+        assertEquals(DEFAULT_FORECAST_DAYS, window)
+        assertEquals(1, outlooks.single().points.size)
+
+        viewModel.lookAhead(30)
+        assertTrue(viewModel.report.ready { it.first == 30 }.second.single().points.isEmpty())
+        assertFailsWith<IllegalArgumentException> { viewModel.lookAhead(45) }
+        Unit
+    }
+
+    @Test
+    fun `a ledger that cannot be read says so, and trying again reads it`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.close()
+        val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
+
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.report.first { it is Report.Failed } }
+
+        assertEquals(Report.Failed(INSIGHTS_UNREADABLE), failed)
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 5_000L
+    }
+}

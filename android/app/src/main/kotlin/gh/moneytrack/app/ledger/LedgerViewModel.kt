@@ -2,24 +2,16 @@ package gh.moneytrack.app.ledger
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.LiveRead
 import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.BalanceBasis
@@ -53,18 +45,9 @@ const val LEDGER_UNREADABLE = "The ledger could not be read just now. Nothing in
 /**
  * Holds which account is open and re-reads it whenever a write it depends on commits.
  *
- * Choosing an account and a committed write both feed one conflated stream, and each read
- * runs to the end before the next starts. A read is never cancelled for a newer signal:
- * under a steady run of writes that would cancel every read and the screen would never
- * settle. A burst of signals that arrive during one read become a single read after it.
- *
- * Reads run on [reading], off the main thread: the walk crosses into Rust and formats every
- * row, which on a long ledger is too slow for a frame.
- *
- * A failure is not final: [retry] starts again from subscribing, so a person need not wait
- * for some unrelated write to find out whether the ledger reads now.
+ * The reading itself — off the main thread, never cancelled mid-read, retried on request —
+ * is [LiveRead]'s.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModel(
     private val ledger: Ledger,
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -73,13 +56,21 @@ class LedgerViewModel(
 
     private val chosen = MutableStateFlow<String?>(null)
 
-    /** Bumped by [retry]; each value is a fresh attempt, subscription and all. */
-    private val attempts = MutableStateFlow(0)
+    private val live = LiveRead(
+        scope = viewModelScope,
+        ledger = ledger,
+        tables = READS,
+        inputs = chosen,
+        initial = LedgerState.Loading,
+        reading = reading,
+        read = ::read,
+        unreadable = { accountId, failure ->
+            // Shown on the screen, so the person knows the figure is missing rather than zero.
+            LedgerState.Failed(reported(LEDGER_UNREADABLE, "read the ledger${accountId?.let { " for account $it" }.orEmpty()}", failure))
+        },
+    )
 
-    val state: StateFlow<LedgerState> = attempts
-        .flatMapLatest { watched() }
-        .flowOn(reading)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), LedgerState.Loading)
+    val state: StateFlow<LedgerState> = live.state
 
     private val mutableNotice = MutableStateFlow<String?>(null)
 
@@ -112,45 +103,21 @@ class LedgerViewModel(
     }
 
     /** Tries again after a failure: subscribes afresh and reads. */
-    fun retry() {
-        attempts.value += 1
-    }
-
-    /** One attempt: subscribe, then read on every signal until the screen goes. */
-    private fun watched() = combine(chosen, ledger.touches(READS)) { accountId, _ -> accountId }
-        .conflate()
-        .map(::read)
-        // read() turns its own exceptions into state, so what lands here is a failure to
-        // subscribe — or an Error from below, such as the native library failing to link.
-        // Either way the ledger cannot be shown, and the log says which it was.
-        .catch { failure -> emit(LedgerState.Failed(reported(LEDGER_UNREADABLE, "watch the ledger for changes", failure))) }
+    fun retry() = live.retry()
 
     /** Opens [accountId] in the ledger. An id that is no longer there falls back to the first. */
     fun choose(accountId: String) {
         chosen.value = accountId
     }
 
-    private suspend fun read(accountId: String?): LedgerState = try {
+    private suspend fun read(accountId: String?): LedgerState {
         val accounts = ledger.accounts()
         val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull()
-        if (account == null) {
-            LedgerState.NoAccounts
-        } else {
-            val walked = ledger.walk(account)
-            val balance = ledger.balance(account.id, BalanceBasis.CONFIRMED)
-            val categories = ledger.categories()
-            val view = ledgerView(account, walked, balance, categories, clock.instant(), clock.zone)
-            LedgerState.Showing(accounts, account, categories, view)
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (failure: Exception) {
-        // Shown on the screen, so the person knows the figure is missing rather than zero.
-        LedgerState.Failed(reported(LEDGER_UNREADABLE, "read the ledger for account ${accountId ?: "(first)"}", failure))
-    }
-
-    private companion object {
-        /** Keeps reading through a rotation, and stops once the screen has really gone. */
-        const val STOP_AFTER_MILLIS = 5_000L
+            ?: return LedgerState.NoAccounts
+        val walked = ledger.walk(account)
+        val balance = ledger.balance(account.id, BalanceBasis.CONFIRMED)
+        val categories = ledger.categories()
+        val view = ledgerView(account, walked, balance, categories, clock.instant(), clock.zone)
+        return LedgerState.Showing(accounts, account, categories, view)
     }
 }
