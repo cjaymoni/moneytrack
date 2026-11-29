@@ -61,6 +61,12 @@ balances ahead) and the forecast, as tabs behind a navigation bar. The figures a
 out on the phone from its own ledger by the same `mt-core` calls the server makes, through
 `mt_ffi::insights`, with the reader's zone handed over as a table built from `java.time` for
 just the months on screen.
+Two gaps go with it. A phone cannot yet settle a planned row: a later-dated entry is written
+as planned and stays that way, so it never counts as spending; "Mark as paid" comes with
+repeating rows. And the Trends tab reads the whole ledger once per figure on every write,
+all under the one connection lock; that is fine at today's sizes but must be narrowed (the
+booked_at window pushed into SQL, or one read per refresh) before SMS import multiplies the
+rows.
 
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot

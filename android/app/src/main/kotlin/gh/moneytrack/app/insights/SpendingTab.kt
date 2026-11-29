@@ -104,7 +104,7 @@ private fun MonthSplit(breakdown: BreakdownDto, month: java.time.YearMonth) {
     if (breakdown.income.lines.isNotEmpty()) SideList("Income", breakdown.income, palette.income.copy(alpha = 0.75f))
     Help(
         "Moving money between your own accounts isn't counted as spending or income. " +
-            "Planned transactions are left out until they happen.",
+            "Entries with a later date are planned, and planned ones aren't counted here.",
     )
 }
 

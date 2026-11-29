@@ -348,9 +348,6 @@ pub struct TrendQuery {
     pub offset_minutes: Option<i32>,
 }
 
-/// The most months a trend covers: two years.
-use mt_core::trend::MOST_MONTHS as MOST_TREND_MONTHS;
-
 /// Money in and out, month by month, for each currency the person holds.
 ///
 /// One trend per currency, never converted. Each month's figures, the scale they share and
@@ -366,10 +363,13 @@ pub async fn trend(
     Query(query): Query<TrendQuery>,
 ) -> ApiResult<Json<Vec<dto::TrendOut>>> {
     let count = query.months.unwrap_or(6);
-    if !(1..=MOST_TREND_MONTHS).contains(&count) {
+    if !(1..=mt_core::trend::MOST_MONTHS).contains(&count) {
         return Err(ApiError::Invalid {
             field: "months".to_owned(),
-            reason: format!("expected a number of months from 1 to {MOST_TREND_MONTHS}"),
+            reason: format!(
+                "expected a number of months from 1 to {}",
+                mt_core::trend::MOST_MONTHS
+            ),
         });
     }
     let last = month_period(&query.until).map_err(|_| ApiError::Invalid {
