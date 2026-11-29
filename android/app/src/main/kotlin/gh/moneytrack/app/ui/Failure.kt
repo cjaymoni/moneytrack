@@ -15,6 +15,11 @@ private val failures: Logger = Logger.getLogger("gh.moneytrack.app")
  * nothing on a phone. So the detail goes to the log and the screen gets plain words.
  */
 fun reported(sentence: String, operation: String, failure: Throwable): String {
-    failures.log(Level.WARNING, operation, failure)
+    logFailure(operation, failure)
     return sentence
+}
+
+/** Logs [failure] with the [operation] it broke, for a failure no screen shows. */
+fun logFailure(operation: String, failure: Throwable) {
+    failures.log(Level.WARNING, operation, failure)
 }

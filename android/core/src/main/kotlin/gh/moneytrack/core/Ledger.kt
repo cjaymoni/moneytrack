@@ -2,6 +2,7 @@ package gh.moneytrack.core
 
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -17,6 +18,9 @@ import uniffi.mt_ffi.AccountKind
 import uniffi.mt_ffi.BalanceBasis
 import uniffi.mt_ffi.BreakdownDto
 import uniffi.mt_ffi.BridgeException
+import uniffi.mt_ffi.BudgetDto
+import uniffi.mt_ffi.BudgetPeriod
+import uniffi.mt_ffi.BudgetViewDto
 import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.ChangeDto
@@ -26,14 +30,19 @@ import uniffi.mt_ffi.DailyDto
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
 import uniffi.mt_ffi.NewAccountDto
+import uniffi.mt_ffi.NewBudgetDto
+import uniffi.mt_ffi.NewRecurringDto
 import uniffi.mt_ffi.NewTransactionDto
 import uniffi.mt_ffi.OutlookDto
+import uniffi.mt_ffi.RecurringRuleDto
+import uniffi.mt_ffi.RecurringViewDto
 import uniffi.mt_ffi.Store
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TrendDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
 import uniffi.mt_ffi.WalkDto
+import uniffi.mt_ffi.ZoneDto
 import uniffi.mt_ffi.formatAmount
 import uniffi.mt_ffi.openStore
 import uniffi.mt_ffi.parseAmount
@@ -191,6 +200,67 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun outlook(from: Instant, days: Int): List<OutlookDto> =
         store.outlook(WIRE.format(from), days.toUShort())
 
+    /** Sets a budget from the start of the period [today] falls in. */
+    suspend fun createBudget(
+        categoryId: String?,
+        period: BudgetPeriod,
+        capMinorUnits: Long,
+        currency: String,
+        warnAtBps: Int,
+        today: LocalDate,
+    ): BudgetDto = store.createBudget(
+        NewBudgetDto(
+            categoryId = categoryId,
+            period = period,
+            cap = MoneyDto(minorUnits = capMinorUnits, currency = currency),
+            warnAtBps = warnAtBps.toUShort(),
+        ),
+        today.toString(),
+    )
+
+    /** Changes a budget's limit and warning from this period on; earlier periods keep theirs. */
+    suspend fun changeBudget(budgetId: String, cap: MoneyDto, warnAtBps: Int, today: LocalDate): BudgetDto =
+        store.changeBudget(budgetId, cap, warnAtBps.toUShort(), today.toString())
+
+    /** Removes a budget. */
+    suspend fun deleteBudget(budgetId: String) = store.deleteBudget(budgetId)
+
+    /**
+     * Every budget with its name and where it stands on [today], now and with this period's
+     * planned payments. The zone table covers this calendar year and a week either side,
+     * which holds every period a budget can be in today — a yearly one, or a weekly one that
+     * crosses New Year.
+     */
+    suspend fun budgetViews(today: LocalDate, zone: ZoneId): List<BudgetViewDto> {
+        val yearStart = today.withDayOfYear(1)
+        val table = zoneTable(zone, yearStart.minusDays(WEEK), yearStart.plusYears(1).plusDays(WEEK))
+        return store.budgetViews(today.toString(), table)
+    }
+
+    /**
+     * Starts a series and writes its planned rows for the year ahead, its dates reckoned in
+     * [zone]. A first date in the past writes the dates already gone as planned rows too.
+     */
+    suspend fun createRecurring(series: NewRecurringDto, today: LocalDate, zone: ZoneId): RecurringRuleDto =
+        store.createRecurring(series, today.toString(), generationTable(zone, today))
+
+    /** Writes the next stretch of planned rows for any series that has fallen behind. */
+    suspend fun topUp(today: LocalDate, zone: ZoneId): Int =
+        store.topUp(today.toString(), generationTable(zone, today)).toInt()
+
+    /** Stops a series; its planned rows still to come are removed. Returns how many. */
+    suspend fun stopRecurring(recurringId: String): Int = store.stopRecurring(recurringId).toInt()
+
+    /** Every series with its account's name and its next date from [today]. */
+    suspend fun recurringViews(today: LocalDate): List<RecurringViewDto> = store.recurringViews(today.toString())
+
+    /** Marks a planned row as happened — paid, or received — and returns it as it stands. */
+    suspend fun markHappened(transactionId: String): TransactionDto = store.markHappened(transactionId)
+
+    /** A zone table for every date a series can fall on: a year back to a year and a day ahead. */
+    private fun generationTable(zone: ZoneId, today: LocalDate): ZoneDto =
+        zoneTable(zone, today.minusDays(SERIES_REACH_DAYS), today.plusDays(SERIES_REACH_DAYS + 1))
+
     /**
      * Writes, as they commit.
      *
@@ -246,6 +316,15 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     }
 
     companion object {
+        /** A week either side of a budget year, for a weekly period that crosses New Year. */
+        private const val WEEK = 7L
+
+        /**
+         * How far a series reaches either side of today, in days: as far back as one may
+         * start and as far ahead as its rows are written. Rust holds both at a year and a day.
+         */
+        private const val SERIES_REACH_DAYS = 367L
+
         /** The wire spelling of an instant: RFC 3339, UTC, which is what the store reads. */
         private val WIRE: DateTimeFormatter =
             DateTimeFormatter.ISO_INSTANT

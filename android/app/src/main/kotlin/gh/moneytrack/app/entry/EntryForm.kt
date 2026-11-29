@@ -1,12 +1,11 @@
 package gh.moneytrack.app.entry
 
-import gh.moneytrack.app.ui.amountProblem
-import gh.moneytrack.core.parseMoney
+import gh.moneytrack.app.ui.TypedAmount
+import gh.moneytrack.app.ui.typedAmount
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.CategorisationDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.Direction
@@ -153,15 +152,10 @@ fun checkEntry(
 ): EntryCheck {
     val problems = mutableMapOf<EntryField, String>()
 
-    val typed = fields.amount.trim()
-    val minorUnits: Long? = if (typed.isEmpty()) {
-        problems[EntryField.AMOUNT] = "Enter an amount."
-        null
-    } else {
-        try {
-            parseMoney(typed, currency).minorUnits
-        } catch (refusal: BridgeException) {
-            problems[EntryField.AMOUNT] = amountProblem(refusal, currency)
+    val minorUnits: Long? = when (val amount = typedAmount(fields.amount, currency)) {
+        is TypedAmount.Read -> amount.minorUnits
+        is TypedAmount.Refused -> {
+            problems[EntryField.AMOUNT] = amount.problem
             null
         }
     }

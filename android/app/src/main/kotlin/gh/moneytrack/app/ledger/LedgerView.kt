@@ -69,6 +69,10 @@ data class LedgerRow(
     /** Still expected: set in future ink and marked "planned". */
     val isPlanned: Boolean,
     val mark: RowMark?,
+    /** Written by a repeating series. */
+    val isRepeating: Boolean = false,
+    /** Planned, and its date has come: it can be marked as paid or received. */
+    val isDue: Boolean = false,
 )
 
 /** One account's ledger, read through the reader's today. */
@@ -128,7 +132,7 @@ fun ledgerView(
             "the walk of account ${account.id} has no entry for transaction ${row.id}"
         }
         when {
-            !bookedAt.isAfter(now) -> past += row.toLedgerRow(bookedAt, balance, byId, zone)
+            !bookedAt.isAfter(now) -> past += row.toLedgerRow(bookedAt, balance, byId, zone).let { it.copy(isDue = it.isPlanned) }
             !bookedAt.isAfter(horizon) -> ahead += row.toLedgerRow(bookedAt, balance, byId, zone)
             else -> beyond += 1
         }
@@ -170,6 +174,7 @@ private fun TransactionDto.toLedgerRow(
         isShort = isNegative(balance),
         isPlanned = isPlanned,
         mark = if (isPlanned) null else markFor(source),
+        isRepeating = recurringId != null,
     )
 }
 

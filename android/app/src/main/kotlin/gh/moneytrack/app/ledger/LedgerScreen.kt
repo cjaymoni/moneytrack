@@ -68,6 +68,7 @@ fun LedgerScreen(
     onNewAccount: () -> Unit,
     onNewEntry: (AccountDto) -> Unit,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
+    onMarkHappened: (transactionId: String) -> Unit,
     notice: String?,
     onNoticeShown: () -> Unit,
     onRetry: () -> Unit,
@@ -106,7 +107,7 @@ fun LedgerScreen(
                 LedgerState.Loading -> Unit
                 LedgerState.NoAccounts -> FirstAccount(onNewAccount)
                 is LedgerState.Failed -> Unreadable(state.reason, onRetry)
-                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile)
+                is LedgerState.Showing -> Ledger(state.account, state.categories, state.view, onRefile, onMarkHappened)
             }
         }
     }
@@ -158,6 +159,7 @@ private fun Ledger(
     categories: List<CategoryDto>,
     view: LedgerView,
     onRefile: (transactionId: String, categoryId: String?) -> Unit,
+    onMarkHappened: (transactionId: String) -> Unit,
 ) {
     val palette = MoneytrackTheme.palette
     var refiling: LedgerRow? by remember { mutableStateOf(null) }
@@ -212,9 +214,9 @@ private fun Ledger(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "opening") { Opening(view) }
-        items(view.past, key = { it.id }) { row -> LedgerRowItem(row) { refiling = row } }
+        items(view.past, key = { it.id }) { row -> LedgerRowItem(row, onMarkHappened) { refiling = row } }
         item(key = "today") { TodayRule() }
-        items(view.ahead, key = { it.id }) { row -> LedgerRowItem(row) { refiling = row } }
+        items(view.ahead, key = { it.id }) { row -> LedgerRowItem(row, onMarkHappened) { refiling = row } }
         if (view.beyond > 0) {
             item(key = "beyond") {
                 val noun = if (view.beyond == 1) "entry" else "entries"
@@ -266,7 +268,7 @@ private fun TodayRule() {
  * A planned row sets in future ink — a colour of its own, never a fade.
  */
 @Composable
-private fun LedgerRowItem(row: LedgerRow, onOpen: () -> Unit) {
+private fun LedgerRowItem(row: LedgerRow, onMarkHappened: (String) -> Unit, onOpen: () -> Unit) {
     val palette = MoneytrackTheme.palette
     val ink = if (row.isPlanned) palette.inkFuture else palette.ink
     val amountInk = if (row.isIncome && !row.isPlanned) palette.income else ink
@@ -287,6 +289,11 @@ private fun LedgerRowItem(row: LedgerRow, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(row.label, style = MaterialTheme.typography.titleSmall, color = ink)
             SubLine(row)
+            if (row.isDue) {
+                OutlinedButton(onClick = { onMarkHappened(row.id) }, modifier = Modifier.padding(top = Spacing.C2)) {
+                    Text(if (row.isIncome) "Mark as received" else "Mark as paid")
+                }
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(row.amount, style = MaterialTheme.typography.titleMedium, color = amountInk, textAlign = TextAlign.End)
@@ -308,6 +315,7 @@ private fun SubLine(row: LedgerRow) {
     val parts = buildList {
         row.counterparty?.let(::add)
         add(row.category ?: "No category")
+        if (row.isRepeating) add("repeats")
         if (row.isPlanned) add("planned")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

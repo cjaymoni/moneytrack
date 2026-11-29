@@ -33,12 +33,18 @@ import gh.moneytrack.app.insights.SpendingViewModel
 import gh.moneytrack.app.insights.TrendsViewModel
 import gh.moneytrack.app.ledger.LedgerScreen
 import gh.moneytrack.app.ledger.LedgerViewModel
+import gh.moneytrack.app.plans.BudgetsScreen
+import gh.moneytrack.app.plans.BudgetsViewModel
+import gh.moneytrack.app.plans.RecurringScreen
+import gh.moneytrack.app.plans.RecurringViewModel
 import gh.moneytrack.core.Ledger
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
 internal object Route {
     const val LEDGER = "ledger"
     const val INSIGHTS = "insights"
+    const val BUDGETS = "budgets"
+    const val REPEATING = "repeating"
     const val NEW_ACCOUNT = "accounts/new"
     const val ACCOUNT_ID = "accountId"
     const val NEW_ENTRY = "entries/new/{$ACCOUNT_ID}"
@@ -74,6 +80,7 @@ fun AppNavigation(ledger: Ledger) {
                     onNewAccount = { navController.navigate(Route.NEW_ACCOUNT) },
                     onNewEntry = { account -> navController.navigate(Route.newEntry(account.id)) },
                     onRefile = ledgerViewModel::refile,
+                onMarkHappened = ledgerViewModel::markHappened,
                     notice = notice,
                     onNoticeShown = ledgerViewModel::noticeShown,
                     onRetry = ledgerViewModel::retry,
@@ -85,7 +92,15 @@ fun AppNavigation(ledger: Ledger) {
                 val forecast: ForecastViewModel = viewModel(factory = viewModelFactory { initializer { ForecastViewModel(ledger) } })
                 InsightsScreen(spending, trends, forecast)
             }
-            composable(Route.NEW_ACCOUNT) {
+            composable(Route.BUDGETS) {
+            val viewModel: BudgetsViewModel = viewModel(factory = viewModelFactory { initializer { BudgetsViewModel(ledger) } })
+            BudgetsScreen(viewModel)
+        }
+        composable(Route.REPEATING) {
+            val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
+            RecurringScreen(viewModel)
+        }
+        composable(Route.NEW_ACCOUNT) {
                 val viewModel: NewAccountViewModel = viewModel(factory = viewModelFactory { initializer { NewAccountViewModel(ledger) } })
                 NewAccountScreen(
                     viewModel = viewModel,
@@ -110,6 +125,8 @@ fun AppNavigation(ledger: Ledger) {
 private enum class Place(val route: String, val label: String, val icon: Int) {
     LEDGER(Route.LEDGER, "Ledger", R.drawable.ic_ledger),
     INSIGHTS(Route.INSIGHTS, "Insights", R.drawable.ic_insights),
+    BUDGETS(Route.BUDGETS, "Budgets", R.drawable.ic_budgets),
+    REPEATING(Route.REPEATING, "Repeating", R.drawable.ic_repeating),
 }
 
 /** The destinations the bar is shown on and goes between; the forms open over it. */
