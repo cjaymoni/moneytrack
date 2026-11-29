@@ -42,7 +42,7 @@ fun TrendsTab(viewModel: TrendsViewModel, onSeeMonth: (YearMonth) -> Unit, onSee
     val daily by viewModel.daily.collectAsStateWithLifecycle()
     val spending by viewModel.spending.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
-    val zone = ZoneId.systemDefault()
+    val zone = viewModel.zone
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4),
@@ -59,12 +59,12 @@ fun TrendsTab(viewModel: TrendsViewModel, onSeeMonth: (YearMonth) -> Unit, onSee
 
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.C3)) {
                 SectionHeading("Spending day by day in ${monthName(picked)}")
-                ReportOr(daily, viewModel::retry) { (_, days) -> days.forEach { DaysBlock(it) } }
+                ReportOr(daily.about(picked) { it.first }, viewModel::retry) { (_, days) -> days.forEach { DaysBlock(it) } }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.C3)) {
                 SectionHeading("Where the money went in ${monthName(picked)}")
-                ReportOr(spending, viewModel::retry) { shown ->
+                ReportOr(spending.about(picked) { it.month }, viewModel::retry) { shown ->
                     shown.breakdowns.forEach { CategoriesBlock(it) }
                     TextButton(onClick = { onSeeMonth(shown.month) }) { Text("See this month in detail") }
                 }

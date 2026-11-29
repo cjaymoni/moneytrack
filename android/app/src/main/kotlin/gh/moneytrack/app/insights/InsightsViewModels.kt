@@ -6,6 +6,7 @@ import gh.moneytrack.app.ui.LiveRead
 import gh.moneytrack.core.Ledger
 import java.time.Clock
 import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +78,9 @@ class SpendingViewModel(
         mutableMonth.value = minOf(month, clock.thisMonth())
     }
 
+    /** The reader's zone, the one the figures were worked out in. */
+    val zone: ZoneId get() = clock.zone
+
     fun chooseCurrency(currency: String) {
         mutableCurrency.value = currency
     }
@@ -121,6 +125,9 @@ class TrendsViewModel(
         unreadable = failedReport<Unit>("balances ahead"),
     )
 
+    /** The reader's zone, the one the figures were worked out in, for labelling dates. */
+    val zone: ZoneId get() = clock.zone
+
     val trend: StateFlow<Report<List<TrendDto>>> = trendRead.state
 
     /** The picked month's days, labelled with the month they are for. */
@@ -161,6 +168,9 @@ class ForecastViewModel(
         read = { days -> Report.Ready(days to ledger.outlook(clock.instant(), days)) },
         unreadable = failedReport<Int>("the forecast"),
     )
+
+    /** The reader's zone, for labelling the forecast's dates as the figures were reckoned. */
+    val zone: ZoneId get() = clock.zone
 
     /** The outlooks, labelled with the window they are for. */
     val report: StateFlow<Report<Pair<Int, List<OutlookDto>>>> = live.state

@@ -275,3 +275,98 @@ async fn a_forecast_of_no_days_is_refused() {
         "{refused:?}"
     );
 }
+
+/// A table for a zone that shifts, built for November 2026 and a day either side.
+fn november_table(base_offset_seconds: i32, covers_from: &str) -> ZoneDto {
+    ZoneDto {
+        base_offset_seconds,
+        transitions: vec![ZoneTransitionDto {
+            at: "2026-11-15T01:00:00Z".to_owned(),
+            offset_seconds: base_offset_seconds,
+        }],
+        covers_from: Some(covers_from.to_owned()),
+        covers_through: Some("2026-12-03T00:00:00Z".to_owned()),
+    }
+}
+
+#[tokio::test]
+async fn history_far_from_the_month_is_left_out_rather_than_refused() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(0)).await.unwrap();
+    // A year before anything the table vouches for: it cannot land in November on any
+    // calendar, so it must not make the report fail.
+    record(
+        &store,
+        &account.id,
+        Direction::Out,
+        9_000,
+        "2025-06-01T09:00:00Z",
+        None,
+    )
+    .await;
+    record(
+        &store,
+        &account.id,
+        Direction::Out,
+        5_000,
+        "2026-11-20T09:00:00Z",
+        None,
+    )
+    .await;
+
+    let daily = store
+        .daily(2026, 11, november_table(0, "2026-10-29T00:00:00Z"))
+        .await
+        .unwrap();
+
+    assert_eq!(daily[0].total, money(5_000));
+}
+
+#[tokio::test]
+async fn a_row_within_a_day_of_the_month_must_be_covered() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(0)).await.unwrap();
+    // Late on the 31st in UTC could be the 1st somewhere east, so the table must answer
+    // for it; this one starts vouching only after it.
+    record(
+        &store,
+        &account.id,
+        Direction::Out,
+        5_000,
+        "2026-10-31T23:30:00Z",
+        None,
+    )
+    .await;
+
+    let refused = store
+        .daily(2026, 11, november_table(3_600, "2026-11-01T00:00:00Z"))
+        .await;
+
+    assert!(
+        matches!(refused, Err(StoreError::Value { .. })),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_covered_row_within_a_day_lands_on_the_readers_date() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(0)).await.unwrap();
+    record(
+        &store,
+        &account.id,
+        Direction::Out,
+        5_000,
+        "2026-10-31T23:30:00Z",
+        None,
+    )
+    .await;
+
+    let daily = store
+        .daily(2026, 11, november_table(3_600, "2026-10-29T00:00:00Z"))
+        .await
+        .unwrap();
+
+    assert_eq!(daily[0].days[0].date, "2026-11-01");
+    assert_eq!(daily[0].days[0].spending, money(5_000));
+}

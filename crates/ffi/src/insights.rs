@@ -31,11 +31,8 @@ use crate::scalar::{self, MoneyDto};
 use crate::store::{Store, StoreError, account_out, blocking, transaction_out};
 use crate::zone::{COVERAGE_MARGIN, ZoneDto, ZoneTable};
 
-/// The most months a trend covers, as on the server: two years.
-pub const MOST_TREND_MONTHS: u8 = 24;
-
-/// The longest forecast, in days, as on the server: a year and a day.
-pub const MOST_OUTLOOK_DAYS: u16 = 366;
+pub use mt_core::outlook::MOST_DAYS as MOST_OUTLOOK_DAYS;
+pub use mt_core::trend::MOST_MONTHS as MOST_TREND_MONTHS;
 
 /// A gridline: the amount it marks and its height on the scale, 0 to 10 000.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

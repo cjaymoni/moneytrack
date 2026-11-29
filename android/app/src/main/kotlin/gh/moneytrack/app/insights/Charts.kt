@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,6 +53,7 @@ import gh.moneytrack.app.ui.yearMonth
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.flow.first
 import uniffi.mt_ffi.DailyDto
 import uniffi.mt_ffi.OutlookDto
 import uniffi.mt_ffi.TickDto
@@ -140,7 +142,12 @@ fun MonthBars(trend: TrendDto, picked: YearMonth, onPick: (YearMonth) -> Unit) {
         BoxWithConstraints(Modifier.weight(1f)) {
             val column = maxOf(Spacing.TARGET, maxWidth / months.size.coerceAtLeast(1))
             val scroll = rememberScrollState()
-            LaunchedEffect(months.size) { scroll.scrollTo(scroll.maxValue) }
+            // Open at the latest month once the row has been measured: before that the
+            // scroll's extent is still zero and there is nowhere to go.
+            LaunchedEffect(months.size) {
+                val end = snapshotFlow { scroll.maxValue }.first { it > 0 }
+                scroll.scrollTo(end)
+            }
             Column(Modifier.horizontalScroll(scroll)) {
                 Box(Modifier.width(column * months.size).height(MONTH_PLOT)) {
                     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) { gridlines(trend.ticks, palette.rule, palette.ruleStrong) }

@@ -13,6 +13,16 @@ sealed interface Report<out T> {
     data class Failed(val reason: String) : Report<Nothing>
 }
 
+/**
+ * This report only if it is about [wanted]; otherwise still loading.
+ *
+ * A read is never cancelled for a newer input, so for a moment after a new month is picked
+ * the last figures are still the old month's. Shown under the new month's heading they
+ * would be wrong figures, so until the new ones arrive the section waits.
+ */
+fun <T, K> Report<T>.about(wanted: K, key: (T) -> K): Report<T> =
+    if (this is Report.Ready && key(value) != wanted) Report.Loading else this
+
 /** What a figure is read from, and so the writes after which it is read again. */
 internal val INSIGHT_READS = setOf(ChangedTable.ACCOUNTS, ChangedTable.TRANSACTIONS, ChangedTable.CATEGORIES)
 

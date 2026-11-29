@@ -22,7 +22,7 @@ import uniffi.mt_ffi.TrendMonthDto
 
 /** Whether nothing came in or went out in any month of a trend. */
 fun isQuiet(trend: TrendDto): Boolean =
-    trend.months.all { it.incomeLevelBps.toInt() == 0 && it.spendingLevelBps.toInt() == 0 }
+    trend.months.all { it.income.minorUnits == 0L && it.spending.minorUnits == 0L }
 
 /** The picked month's figures under the chart, standing in for the web's hover card. */
 fun monthFigures(month: TrendMonthDto, currency: String): String =
@@ -34,9 +34,12 @@ fun monthSpoken(month: TrendMonthDto, currency: String): String =
     "${monthName(yearMonth(month.month))}: money in ${balanceText(month.income)} $currency, " +
         "money out ${balanceText(month.spending)} $currency"
 
-/** The day the most left on: the highest bar, the first of equals. */
+/**
+ * The day the most left on, the first of equals. Compared by amount, not by bar height:
+ * heights are rounded to the scale and are for drawing only.
+ */
 fun biggestDay(daily: DailyDto): DayDto? =
-    daily.days.filter { it.spending.minorUnits > 0 }.maxByOrNull { it.levelBps.toInt() }
+    daily.days.filter { it.spending.minorUnits > 0 }.maxByOrNull { it.spending.minorUnits }
 
 /**
  * A month's spending in a sentence, or null when nothing was spent: "120.00 GHS in all, on
@@ -59,7 +62,7 @@ fun verdict(outlook: OutlookDto, days: Int, zone: ZoneId): Verdict {
     return when (outlook.shortfall) {
         Shortfall.ALREADY -> Verdict(
             "Below zero now: ${balanceText(outlook.start)} $currency. " +
-                "A planned payment with a past date may need marking as paid or deleting.",
+                "A planned payment with a past date is still counted as planned.",
             isWarning = true,
         )
         Shortfall.AT -> {

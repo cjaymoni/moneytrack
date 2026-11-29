@@ -65,7 +65,7 @@ fun SpendingTab(viewModel: SpendingViewModel, onSeeTrends: () -> Unit) {
             TextButton(onClick = onSeeTrends) { Text("Compare months") }
         }
 
-        ReportOr(report, viewModel::retry) { shown ->
+        ReportOr(report.about(month) { it.month }, viewModel::retry) { shown ->
             val breakdowns = shown.breakdowns
             if (breakdowns.isEmpty()) {
                 Help("Add an account to see your spending.")
@@ -104,7 +104,7 @@ private fun MonthSplit(breakdown: BreakdownDto, month: java.time.YearMonth) {
     if (breakdown.income.lines.isNotEmpty()) SideList("Income", breakdown.income, palette.income.copy(alpha = 0.75f))
     Help(
         "Moving money between your own accounts isn't counted as spending or income. " +
-            "Planned transactions count once they're marked as paid or received.",
+            "Planned transactions are left out until they happen.",
     )
 }
 

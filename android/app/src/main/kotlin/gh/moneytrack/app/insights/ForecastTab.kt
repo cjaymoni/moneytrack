@@ -46,7 +46,7 @@ import uniffi.mt_ffi.OutlookPointDto
 fun ForecastTab(viewModel: ForecastViewModel) {
     val days by viewModel.days.collectAsStateWithLifecycle()
     val report by viewModel.report.collectAsStateWithLifecycle()
-    val zone = ZoneId.systemDefault()
+    val zone = viewModel.zone
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.GUTTER, vertical = Spacing.C4),

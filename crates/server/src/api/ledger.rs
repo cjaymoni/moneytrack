@@ -246,10 +246,13 @@ pub async fn outlook(
 ) -> ApiResult<Json<Vec<dto::OutlookOut>>> {
     recurring::top_up(&state.pool, session.user).await?;
     let days = query.days.unwrap_or(90);
-    if !(1..=366).contains(&days) {
+    if !(1..=i64::from(mt_core::outlook::MOST_DAYS)).contains(&days) {
         return Err(ApiError::Invalid {
             field: "days".to_owned(),
-            reason: "expected a number of days from 1 to 366".to_owned(),
+            reason: format!(
+                "expected a number of days from 1 to {}",
+                mt_core::outlook::MOST_DAYS
+            ),
         });
     }
     let from = OffsetDateTime::now_utc();
@@ -346,7 +349,7 @@ pub struct TrendQuery {
 }
 
 /// The most months a trend covers: two years.
-const MOST_TREND_MONTHS: u8 = 24;
+use mt_core::trend::MOST_MONTHS as MOST_TREND_MONTHS;
 
 /// Money in and out, month by month, for each currency the person holds.
 ///

@@ -98,15 +98,45 @@ class InsightsViewModelsTest {
     }
 
     @Test
-    fun `a ledger that cannot be read says so, and trying again reads it`() = runBlocking {
+    fun `a forecast from a ledger that cannot be read says so`() = runBlocking {
         val ledger = testLedger.open()
         ledger.close()
         val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
 
-        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.report.first { it is Report.Failed } }
-
-        assertEquals(Report.Failed(INSIGHTS_UNREADABLE), failed)
+        assertEquals(Report.Failed(INSIGHTS_UNREADABLE), viewModel.report.failed())
     }
+
+    @Test
+    fun `spending from a ledger that cannot be read says so`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.close()
+        val viewModel = viewModels.keep { SpendingViewModel(ledger, clock) }
+
+        assertEquals(Report.Failed(INSIGHTS_UNREADABLE), viewModel.report.failed())
+    }
+
+    @Test
+    fun `every trend from a ledger that cannot be read says so`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.close()
+        val viewModel = viewModels.keep { TrendsViewModel(ledger, clock) }
+
+        for (report in listOf(viewModel.trend, viewModel.daily, viewModel.spending, viewModel.balances)) {
+            assertEquals(Report.Failed(INSIGHTS_UNREADABLE), report.failed())
+        }
+    }
+
+    @Test
+    fun `figures for another month wait rather than show under this one`() {
+        val october = Report.Ready(SpendingMonth(YearMonth.of(2026, 10), emptyList()))
+
+        assertEquals(Report.Loading, october.about(YearMonth.of(2026, 11)) { it.month })
+        assertEquals(october, october.about(YearMonth.of(2026, 10)) { it.month })
+        assertEquals(Report.Failed("no"), Report.Failed("no").about(YearMonth.of(2026, 11)) { _: SpendingMonth -> YearMonth.of(2026, 10) })
+    }
+
+    private suspend fun <T> StateFlow<Report<T>>.failed(): Report<T> =
+        withTimeout(TIMEOUT_MILLIS) { first { it is Report.Failed } }
 
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L

@@ -25,6 +25,10 @@ use crate::zone::Zone;
 /// small enough that the step reaches one whole unit of the currency first.
 const INTERVALS: i64 = 4;
 
+/// The most months one trend covers: two years. Every client asking for a trend holds to
+/// this, so a chart is never asked for more columns than another client would draw.
+pub const MOST_MONTHS: u8 = 24;
+
 /// Several months of earning and spending in one currency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trend {
