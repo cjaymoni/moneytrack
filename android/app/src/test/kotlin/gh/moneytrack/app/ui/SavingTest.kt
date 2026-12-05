@@ -30,10 +30,14 @@ class SavingTest {
         val deleted: () -> Boolean = { true },
     ) : SavedDocument {
         var isDeleted = false
+        var isSizeAsked = false
 
         override fun openEmptied(): OutputStream? = open()
 
-        override fun sizeInBytes(): Long? = size()
+        override fun sizeInBytes(): Long? {
+            isSizeAsked = true
+            return size()
+        }
 
         override fun delete(): Boolean {
             isDeleted = true
@@ -111,13 +115,15 @@ class SavingTest {
 
     @Test
     fun `a write that fails after opening removes the part-written file and says why`() {
-        // The file is already emptied, so its size must not even be asked.
-        val document = Scripted(open = { Failing("write") }, size = { error("the size was asked") })
+        // The file is already emptied, so its size must not even be asked: a size that
+        // says it holds bytes must not keep it.
+        val document = Scripted(open = { Failing("write") }, size = { 5_120L })
 
         val thrown = assertFailsWith<IOException> { write(document) }
 
         assertEquals("Drive went away", thrown.message)
         assertTrue(document.isDeleted)
+        assertFalse(document.isSizeAsked)
     }
 
     @Test
@@ -167,6 +173,7 @@ class SavingTest {
         val thrown = assertFailsWith<IOException> { write(document) }
 
         assertEquals("Drive went away", thrown.message)
+        assertTrue(document.isDeleted, "removal was asked for")
     }
 
     @Test

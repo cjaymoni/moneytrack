@@ -254,7 +254,7 @@ const fn way_of(kind: CategoryKind) -> &'static str {
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<Category, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<Category, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     Ok(Category {
         id: reader.id("id")?,

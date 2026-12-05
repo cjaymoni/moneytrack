@@ -520,6 +520,7 @@ name = "mt-store"
 version = "0.1.0"
 dependencies = [
  "mt-core",
+ "mt-sync",
  "rusqlite",
  "serde_json",
  "tempfile",

@@ -215,8 +215,18 @@ and having it as an explicit prompt at edit time is the right answer.
 
 ### Sync
 
-None yet: each device's ledger is its own. Phase C changes that, for two people sharing one
-ledger and for one person's phone and Mac alike — to the sync, both are just two devices.
+Not yet joined up: each device's ledger is its own. Phase C changes that, for two people
+sharing one ledger and for one person's phone and Mac alike — to the sync, both are just two
+devices.
+
+**Built so far.** Which copy of a row wins (`mt_sync::version`), every edit stamped strictly
+after the one before it, and the store's side of the exchange: the rows this device has not
+sent, parents first and in batches; marking them sent only if they were not edited since; and
+applying another device's rows all or none, references checked once the whole batch is in,
+a series keeping each device's own progress. An unsent edit that loses to a newer one is
+reported, not yet shown. Tested with two and three stores trading rows
+(`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
+second row for one bank reference or one planned date is refused whole, naming the row.
 
 **Transport: a shared Google Drive folder, one change log per device.** One person creates the
 folder and shares it; the other opens it through Google's picker, which should let the app
@@ -234,7 +244,12 @@ take back what they have seen: it means a new key and a new folder.
 **Merging.** Rows already carry `updated_at`, a device id and a `dirty` flag, and deletes are
 soft so one device does not resurrect what another removed. The default is last write wins
 per row. Two people make concurrent edits normal, not rare, so these get their own rules,
-each decided and tested in `crates/sync` against two in-memory stores before any screen:
+each decided in `crates/sync` and tested against two stores before any screen:
+
+- **Starter categories.** Each device seeds them on first open with fresh ids, so two devices
+  joining one ledger would each bring a full set. Their ids are derived from the starter's
+  name and the ledger, as planned rows' are from the series and the date, so both seed the
+  same rows; a device joining an existing ledger does not seed at all.
 
 - **Planned rows from a series.** Both devices top up the same series, so each planned row's
   id is derived from the series and its date; both write the same row, not two. How far a

@@ -572,7 +572,7 @@ pub(crate) fn insert_accepted(
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<Transaction, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<Transaction, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     let currency = reader.currency("currency")?;
     Ok(Transaction {

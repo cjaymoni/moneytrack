@@ -129,8 +129,8 @@ every validation, so divergence shows up as a layout difference rather than as t
 answers. Android is the reference the Mac and iPhone apps are built against. Feature parity, SMS aside, is a
 review item at the end of every phase.
 
-A person's devices do not share a ledger. Each is separate until something syncs them, and
-nothing does yet (§5).
+A person's devices do not share a ledger yet. Each is separate until the phase C sync joins
+them; the merge and the store's side of it exist, the transport does not (§2, `docs/PLAN.md`).
 
 The cross-compilation matrix is Android (NDK) and Apple only, no WASM, with an XCFramework
 build step and a Gradle module wrapping a `.so`.
@@ -194,10 +194,13 @@ new build script. The ledger key comes from the Keychain through the `LedgerKey`
 wide import review and reports, the iPhone the five-second entry. Whether that is one
 multiplatform target or two targets over shared views is decided when the work starts.
 
-**A sync crate, possibly, later.** `crates/sync` was planned as the push/pull cycle against
-the server. If sync between a person's own devices is built, it would carry the same merge —
-last-write-wins per row, soft deletes — with its transport going through a file in storage the
-person holds, such as their Drive, not through a server. Nothing of it exists.
+**The sync crate, being built (phase C).** `crates/sync` (`mt-sync`) is the merge, kept
+pure: which copy of a row wins (last write per row, then device id; soft deletes are writes
+like any other) and the shape of a row as it travels (`Row`). `mt-store` depends on it, not
+the other way round: the store reads what this device has not sent (`unsent`), marks it sent
+only if it was not edited since (`mark_sent`), and applies what another device sent
+(`apply_incoming`), all or none. The transport — per-device change logs in a Drive folder the
+person shares, encrypted under a key only the devices hold — is still to come (`docs/PLAN.md`).
 
 Nothing generated or built is in source control. `tools/bindings.sh` writes the Swift and
 the Kotlin from the library itself, `tools/ffi-build.sh` assembles the XCFramework, and

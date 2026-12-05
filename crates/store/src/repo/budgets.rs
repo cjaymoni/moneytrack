@@ -311,7 +311,7 @@ fn one(connection: &rusqlite::Connection, id: BudgetId) -> Result<Budget, StoreE
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<Budget, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<Budget, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     let currency = reader.currency("currency")?;
     Ok(Budget {

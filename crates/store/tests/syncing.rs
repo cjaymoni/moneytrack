@@ -1,0 +1,909 @@
+//! Two devices trading rows: what goes out, what comes in, and which copy wins.
+//!
+//! Each test opens two (or three) stores, each with its own device id and clock, and moves
+//! rows between them the way the sync will: read what is unsent, apply it on the other
+//! device, mark it sent.
+
+#![forbid(unsafe_code)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use common::{FixedClock, NOW, cedis, key, ledger_file, raw_connection, spend, wallet};
+use mt_core::enums::{
+    AccountKind, BudgetPeriod, CategoryKind, Direction, MatchedField, RecurrenceFreq, RuleOrigin,
+    TxSource, TxStatus,
+};
+use mt_core::ids::{DeviceId, RulePackId, TransferId};
+use mt_core::model::Category;
+use mt_core::money::{Currency, Money};
+use mt_store::{
+    Applied, DEFAULT_WARN_BPS, Lesson, NewAccount, NewBudget, NewRecurring, Overwritten, Store,
+    StoreError, Table,
+};
+use mt_sync::row::Row;
+use tempfile::TempDir;
+use time::macros::date;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+/// One installation: its store, its clock and the folder its file lives in.
+struct Device {
+    store: Store,
+    clock: Arc<FixedClock>,
+    directory: TempDir,
+}
+
+fn device() -> Device {
+    let clock = FixedClock::at(NOW);
+    let directory = TempDir::new().unwrap();
+    let store = Store::open_with(&ledger_file(&directory), &key(), clock.clone()).unwrap();
+    Device {
+        store,
+        clock,
+        directory,
+    }
+}
+
+/// Everything `from` has not sent, applied on `to`, then marked sent on `from`.
+fn send(from: &Device, to: &Device) -> Applied {
+    let rows = from.store.unsent(usize::MAX).unwrap();
+    let applied = to.store.apply_incoming(&rows).unwrap();
+    from.store.mark_sent(&rows).unwrap();
+    applied
+}
+
+/// Every row `device` holds, read back through the store's own readers, by id. Marks
+/// every row unsent to do it, so call it last.
+fn everything(device: &Device) -> HashMap<Uuid, Row> {
+    raw_connection(&device.directory)
+        .execute_batch(
+            "UPDATE accounts SET dirty = 1; UPDATE categories SET dirty = 1;
+             UPDATE recurring SET dirty = 1; UPDATE transactions SET dirty = 1;
+             UPDATE category_rules SET dirty = 1; UPDATE budgets SET dirty = 1;",
+        )
+        .unwrap();
+    by_id(device.store.unsent(usize::MAX).unwrap())
+}
+
+fn by_id(rows: Vec<Row>) -> HashMap<Uuid, Row> {
+    rows.into_iter().map(|row| (row.id(), row)).collect()
+}
+
+/// How far `device` has written the series `id`.
+fn generated_through(device: &Device, id: Uuid) -> Option<String> {
+    raw_connection(&device.directory)
+        .query_row(
+            "SELECT generated_through FROM recurring WHERE id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn expense_categories(store: &Store) -> Vec<Category> {
+    store
+        .categories()
+        .unwrap()
+        .into_iter()
+        .filter(|category| category.kind == CategoryKind::Expense)
+        .collect()
+}
+
+fn transaction(row: &Row) -> &mt_core::model::Transaction {
+    match row {
+        Row::Transaction(transaction) => transaction,
+        other => panic!("expected a transaction, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_row_made_on_one_device_arrives_whole_on_the_other() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(10_000)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let sent = by_id(phone.store.unsent(usize::MAX).unwrap());
+
+    let applied = send(&phone, &mac);
+
+    assert_eq!(applied.inserted, 2);
+    assert_eq!(
+        mac.store.accounts().unwrap(),
+        phone.store.accounts().unwrap()
+    );
+    assert_eq!(
+        mac.store.transactions_for_account(account.id).unwrap(),
+        phone.store.transactions_for_account(account.id).unwrap()
+    );
+    // Sent, so nothing is left to send; and what arrived is not the Mac's to pass on.
+    assert!(phone.store.unsent(usize::MAX).unwrap().is_empty());
+    assert!(mac.store.unsent(usize::MAX).unwrap().is_empty());
+    // The other device's id is kept as the last writer.
+    assert_eq!(
+        mac.store.accounts().unwrap()[0].sync.device_id,
+        phone.store.device_id()
+    );
+    assert_eq!(everything(&mac), sent);
+}
+
+#[test]
+fn every_synced_table_arrives_column_for_column() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(10_000)).unwrap();
+    let food = expense_categories(&phone.store)[0].clone();
+    let snacks = phone
+        .store
+        .create_category(&mt_store::NewCategory {
+            name: "Snacks".to_owned(),
+            kind: CategoryKind::Expense,
+            parent_id: Some(food.id),
+        })
+        .unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    phone
+        .store
+        .file_many(
+            &[row.id],
+            Some(snacks.id),
+            Some(&Lesson {
+                matched_field: MatchedField::Label,
+                pattern: "Trotro".to_owned(),
+            }),
+        )
+        .unwrap();
+    phone
+        .store
+        .create_recurring(&rent(account.id), date!(2026 - 11 - 15))
+        .unwrap();
+    phone
+        .store
+        .create_budget(
+            &NewBudget {
+                category_id: Some(food.id),
+                period: BudgetPeriod::Monthly,
+                cap: cedis(50_000),
+                warn_at_bps: DEFAULT_WARN_BPS,
+            },
+            date!(2026 - 11 - 15),
+        )
+        .unwrap();
+    let sent = by_id(phone.store.unsent(usize::MAX).unwrap());
+    for table in ["account", "category", "series", "row", "rule", "budget"] {
+        assert!(
+            sent.values().any(|row| kind(row) == table),
+            "the test sends at least one {table}"
+        );
+    }
+
+    send(&phone, &mac);
+
+    assert_eq!(everything(&mac), sent);
+}
+
+fn kind(row: &Row) -> &'static str {
+    match row {
+        Row::Account(_) => "account",
+        Row::Category(_) => "category",
+        Row::Recurring(_) => "series",
+        Row::Transaction(_) => "row",
+        Row::CategoryRule(_) => "rule",
+        Row::Budget(_) => "budget",
+    }
+}
+
+fn rent(account_id: mt_core::ids::AccountId) -> NewRecurring {
+    NewRecurring {
+        account_id,
+        direction: Direction::Out,
+        amount: cedis(150_000),
+        category_id: None,
+        label: "Rent".to_owned(),
+        counterparty: None,
+        freq: RecurrenceFreq::Monthly,
+        interval: 1,
+        starts_on: date!(2026 - 12 - 01),
+        ends_on: None,
+        timezone: "Africa/Accra".to_owned(),
+    }
+}
+
+/// A newer copy of each kind of row, every field but the id changed, replaces every column.
+#[test]
+fn a_newer_copy_replaces_every_column_of_every_table() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(10_000)).unwrap();
+    let other_account = phone
+        .store
+        .create_account(&NewAccount {
+            name: "Bank".to_owned(),
+            ..wallet(0)
+        })
+        .unwrap();
+    let spare = phone
+        .store
+        .create_account(&NewAccount {
+            name: "Spare".to_owned(),
+            ..wallet(0)
+        })
+        .unwrap();
+    let spending = expense_categories(&phone.store);
+    let income = phone
+        .store
+        .categories()
+        .unwrap()
+        .into_iter()
+        .find(|category| category.kind == CategoryKind::Income)
+        .unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    phone
+        .store
+        .file_many(
+            &[row.id],
+            Some(spending[0].id),
+            Some(&Lesson {
+                matched_field: MatchedField::Label,
+                pattern: "Trotro".to_owned(),
+            }),
+        )
+        .unwrap();
+    let series = phone
+        .store
+        .create_recurring(&rent(account.id), date!(2026 - 11 - 15))
+        .unwrap();
+    phone
+        .store
+        .create_budget(
+            &NewBudget {
+                category_id: Some(spending[0].id),
+                period: BudgetPeriod::Monthly,
+                cap: cedis(50_000),
+                warn_at_bps: DEFAULT_WARN_BPS,
+            },
+            date!(2026 - 11 - 15),
+        )
+        .unwrap();
+    let first = phone.store.unsent(usize::MAX).unwrap();
+    send(&phone, &mac);
+
+    let later = NOW + Duration::hours(1);
+    let writer = DeviceId::from(Uuid::now_v7());
+    let usd = Currency::parse("USD").unwrap();
+    let restamp = |sync: &mut mt_core::model::SyncMeta| {
+        sync.created_at = NOW - Duration::days(1);
+        sync.updated_at = later;
+        sync.deleted_at = Some(later);
+        sync.device_id = writer;
+    };
+    // The category to change: the last spending one, which nothing is filed under.
+    let changed_category = spending.last().unwrap().id;
+    let newer: Vec<Row> = first
+        .iter()
+        .filter_map(|row| {
+            let mut row = row.clone();
+            match &mut row {
+                Row::Account(account) if account.id == spare.id => {
+                    account.name = "Savings".to_owned();
+                    account.kind = AccountKind::Bank;
+                    account.currency = usd;
+                    account.opening_balance = Money::new(77, usd);
+                    account.sort_order = 9;
+                    account.archived_at = Some(later);
+                    restamp(&mut account.sync);
+                }
+                Row::Category(category) if category.id == changed_category => {
+                    category.name = "Moved".to_owned();
+                    category.kind = CategoryKind::Income;
+                    category.parent_id = Some(income.id);
+                    category.icon = Some("cart".to_owned());
+                    category.is_system = !category.is_system;
+                    category.sort_order = 99;
+                    restamp(&mut category.sync);
+                }
+                Row::Recurring(rule) if rule.id == series.id => {
+                    rule.name = "Rent, new flat".to_owned();
+                    rule.account_id = other_account.id;
+                    rule.direction = Direction::In;
+                    rule.amount = cedis(999);
+                    rule.category_id = Some(spending[1].id);
+                    rule.label = "New flat".to_owned();
+                    rule.counterparty = Some("Landlord".to_owned());
+                    rule.freq = RecurrenceFreq::Weekly;
+                    rule.interval = 2;
+                    rule.by_month_day = None;
+                    rule.by_weekday = Some(2);
+                    rule.starts_on = date!(2026 - 12 - 02);
+                    rule.ends_on = Some(date!(2027 - 06 - 30));
+                    rule.timezone = "Africa/Lagos".to_owned();
+                    // Never taken from another device.
+                    rule.generated_through = Some(date!(2030 - 01 - 01));
+                    restamp(&mut rule.sync);
+                }
+                // The row recorded by hand; the series' planned rows stay as they are.
+                Row::Transaction(changed) if changed.recurring_id.is_none() => {
+                    changed.account_id = other_account.id;
+                    changed.direction = Direction::In;
+                    changed.amount = cedis(321);
+                    changed.booked_at = NOW - Duration::days(3);
+                    // A transfer leg is never filed: the category goes as the transfer comes.
+                    changed.category_id = None;
+                    changed.transfer_id = Some(TransferId::from(Uuid::now_v7()));
+                    changed.label = "Moved money".to_owned();
+                    changed.counterparty = Some("Me".to_owned());
+                    changed.note = Some("between my own".to_owned());
+                    changed.status = TxStatus::Pending;
+                    changed.source = TxSource::Csv;
+                    changed.source_ref = Some("import:1".to_owned());
+                    changed.external_id = Some("BANK-REF-9".to_owned());
+                    changed.recurring_id = Some(series.id);
+                    restamp(&mut changed.sync);
+                }
+                Row::CategoryRule(rule) => {
+                    rule.pattern = "^trotro$".to_owned();
+                    rule.matched_field = MatchedField::Counterparty;
+                    rule.category_id = spending[1].id;
+                    rule.priority = 7;
+                    rule.is_regex = true;
+                    rule.enabled = false;
+                    rule.origin = RuleOrigin::Pack;
+                    rule.pack_id = Some(RulePackId::from(Uuid::now_v7()));
+                    restamp(&mut rule.sync);
+                }
+                Row::Budget(budget) => {
+                    budget.category_id = Some(spending[1].id);
+                    budget.period = BudgetPeriod::Yearly;
+                    budget.cap = Money::new(5_000, usd);
+                    budget.starts_on = date!(2026 - 01 - 01);
+                    budget.ends_on = Some(date!(2026 - 12 - 31));
+                    budget.warn_at_bps = 5_000;
+                    restamp(&mut budget.sync);
+                }
+                _ => return None,
+            }
+            Some(row)
+        })
+        .collect();
+    for table in ["account", "category", "series", "row", "rule", "budget"] {
+        assert!(
+            newer.iter().any(|row| kind(row) == table),
+            "the test changes at least one {table}"
+        );
+    }
+
+    let applied = mac.store.apply_incoming(&newer).unwrap();
+
+    assert_eq!(applied.replaced, newer.len());
+    assert!(applied.overwritten.is_empty());
+    let mut expected = by_id(first);
+    for row in newer {
+        let row = match row {
+            Row::Recurring(rule) => Row::Recurring(mt_core::model::RecurringRule {
+                generated_through: None,
+                ..rule
+            }),
+            other => other,
+        };
+        expected.insert(row.id(), row);
+    }
+    assert_eq!(everything(&mac), expected);
+}
+
+#[test]
+fn a_newer_edit_wins_on_both_devices_whichever_sends_first() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+    let spending = expense_categories(&phone.store);
+
+    phone.clock.advance(Duration::minutes(1));
+    phone
+        .store
+        .set_category(row.id, Some(spending[0].id))
+        .unwrap();
+    mac.clock.advance(Duration::minutes(2));
+    let winner = mac
+        .store
+        .set_category(row.id, Some(spending[1].id))
+        .unwrap();
+
+    // The phone's older edit reaches the Mac first, and is kept out.
+    let applied = send(&phone, &mac);
+    assert_eq!((applied.kept, applied.replaced), (1, 0));
+    assert_eq!(
+        mac.store.unsent(usize::MAX).unwrap().len(),
+        1,
+        "the Mac's edit still goes out"
+    );
+    // Then the Mac's newer one replaces the phone's, which was already sent.
+    let applied = send(&mac, &phone);
+    assert_eq!((applied.kept, applied.replaced), (0, 1));
+    assert!(applied.overwritten.is_empty());
+
+    for device in [&phone, &mac] {
+        assert_eq!(
+            device.store.transactions_for_account(account.id).unwrap(),
+            vec![winner.clone()]
+        );
+    }
+}
+
+#[test]
+fn an_unsent_edit_that_loses_is_reported_and_never_goes_out() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+    let spending = expense_categories(&phone.store);
+
+    phone.clock.advance(Duration::minutes(1));
+    phone
+        .store
+        .set_category(row.id, Some(spending[0].id))
+        .unwrap();
+    mac.clock.advance(Duration::minutes(2));
+    let winner = mac
+        .store
+        .set_category(row.id, Some(spending[1].id))
+        .unwrap();
+
+    let applied = send(&mac, &phone);
+
+    assert_eq!(
+        applied.overwritten,
+        vec![Overwritten {
+            table: Table::Transactions,
+            id: *row.id.as_uuid()
+        }]
+    );
+    assert!(
+        phone.store.unsent(usize::MAX).unwrap().is_empty(),
+        "the lost edit is not sent"
+    );
+    assert_eq!(
+        phone.store.transactions_for_account(account.id).unwrap(),
+        vec![winner]
+    );
+}
+
+#[test]
+fn the_same_write_seen_again_changes_nothing_and_tells_no_screen() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let rows = phone.store.unsent(usize::MAX).unwrap();
+    mac.store.apply_incoming(&rows).unwrap();
+    let revision = mac.store.revision();
+
+    let applied = mac.store.apply_incoming(&rows).unwrap();
+
+    assert_eq!(
+        applied,
+        Applied {
+            same: 2,
+            ..Applied::default()
+        }
+    );
+    assert_eq!(mac.store.revision(), revision);
+}
+
+#[test]
+fn an_empty_batch_is_nothing_to_do() {
+    let mac = device();
+    assert_eq!(mac.store.apply_incoming(&[]).unwrap(), Applied::default());
+    assert_eq!(mac.store.mark_sent(&[]).unwrap(), 0);
+    assert_eq!(mac.store.revision(), 0);
+}
+
+#[test]
+fn a_deletion_newer_than_an_edit_wins() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+
+    mac.clock.advance(Duration::minutes(1));
+    mac.store
+        .set_category(row.id, Some(expense_categories(&mac.store)[0].id))
+        .unwrap();
+    phone.clock.advance(Duration::minutes(2));
+    phone.store.delete_transaction(row.id).unwrap();
+    send(&mac, &phone);
+    send(&phone, &mac);
+
+    for device in [&phone, &mac] {
+        assert!(
+            device
+                .store
+                .transactions_for_account(account.id)
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn an_edit_newer_than_a_deletion_brings_the_row_back() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+
+    phone.clock.advance(Duration::minutes(1));
+    phone.store.delete_transaction(row.id).unwrap();
+    mac.clock.advance(Duration::minutes(2));
+    let edited = mac
+        .store
+        .set_category(row.id, Some(expense_categories(&mac.store)[0].id))
+        .unwrap();
+    send(&phone, &mac);
+    send(&mac, &phone);
+
+    for device in [&phone, &mac] {
+        assert_eq!(
+            device.store.transactions_for_account(account.id).unwrap(),
+            vec![edited.clone()]
+        );
+    }
+}
+
+#[test]
+fn a_batch_may_carry_a_row_before_the_one_it_points_at() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let mut rows = phone.store.unsent(usize::MAX).unwrap();
+    rows.reverse();
+    assert!(matches!(rows[0], Row::Transaction(_)));
+
+    let applied = mac.store.apply_incoming(&rows).unwrap();
+
+    assert_eq!(applied.inserted, 2);
+    assert_eq!(
+        mac.store
+            .transactions_for_account(account.id)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_row_pointing_at_one_never_sent_is_refused_naming_it_and_nothing_is_written() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let rows: Vec<Row> = phone
+        .store
+        .unsent(usize::MAX)
+        .unwrap()
+        .into_iter()
+        .filter(|sent| sent.id() != *account.id.as_uuid())
+        .collect();
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    match refused {
+        StoreError::Invalid { entity, reason } => {
+            assert_eq!(entity, "transaction");
+            assert!(reason.contains(&row.id.to_string()), "{reason}");
+            assert!(reason.contains("accounts"), "{reason}");
+        }
+        other => panic!("expected a refusal naming the row, got {other:?}"),
+    }
+    assert!(
+        mac.store.accounts().unwrap().is_empty(),
+        "the account in the batch is not written either"
+    );
+    assert_eq!(mac.store.revision(), 0);
+}
+
+#[test]
+fn a_row_the_model_refuses_is_refused_whole() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let rows: Vec<Row> = phone
+        .store
+        .unsent(usize::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|row| match row {
+            Row::Transaction(mut transaction) => {
+                transaction.sync.updated_at = transaction.sync.created_at - Duration::seconds(1);
+                Row::Transaction(transaction)
+            }
+            other => other,
+        })
+        .collect();
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    assert!(
+        matches!(
+            refused,
+            StoreError::Invalid {
+                entity: "transaction",
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    assert!(mac.store.accounts().unwrap().is_empty());
+}
+
+#[test]
+fn a_write_the_schema_refuses_is_refused_whole_and_says_which_row() {
+    // Two devices importing the same statement line, each making its own row, until the
+    // statements rule settles them by bank reference.
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+    let mut rows = phone.store.unsent(usize::MAX).unwrap();
+    assert!(rows.is_empty());
+    let original = mac.store.transactions_for_account(account.id).unwrap()[0].clone();
+    for (id, label) in [
+        (Uuid::now_v7(), "Line one"),
+        (Uuid::now_v7(), "Line one again"),
+    ] {
+        rows.push(Row::Transaction(mt_core::model::Transaction {
+            id: id.into(),
+            label: label.to_owned(),
+            external_id: Some("BANK-REF-1".to_owned()),
+            ..original.clone()
+        }));
+    }
+    let revision = mac.store.revision();
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    match refused {
+        StoreError::Database { operation, .. } => {
+            assert!(operation.contains(&rows[1].id().to_string()), "{operation}");
+        }
+        other => panic!("expected the schema's refusal, got {other:?}"),
+    }
+    assert_eq!(
+        mac.store.transactions_for_account(account.id).unwrap(),
+        vec![original]
+    );
+    assert_eq!(mac.store.revision(), revision);
+}
+
+#[test]
+fn two_copies_of_one_row_settle_on_the_newer_whichever_comes_first() {
+    let (phone, mac, tablet) = (device(), device(), device());
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let older = phone.store.unsent(usize::MAX).unwrap();
+    phone.clock.advance(Duration::minutes(1));
+    let newest = phone
+        .store
+        .set_category(row.id, Some(expense_categories(&phone.store)[0].id))
+        .unwrap();
+    let newer = phone.store.unsent(usize::MAX).unwrap();
+    // Each batch carries the account too, so either applies alone.
+    let newer_first: Vec<Row> = newer.iter().chain(older.iter()).cloned().collect();
+    let older_first: Vec<Row> = older.iter().chain(newer.iter()).cloned().collect();
+
+    mac.store.apply_incoming(&newer_first).unwrap();
+    tablet.store.apply_incoming(&older_first).unwrap();
+
+    for device in [&mac, &tablet] {
+        let rows = device.store.transactions_for_account(account.id).unwrap();
+        assert_eq!(rows, vec![newest.clone()]);
+    }
+}
+
+#[test]
+fn an_edit_made_after_rows_were_read_out_stays_unsent() {
+    let phone = device();
+    phone.store.seed_categories().unwrap();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let row = phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let read_out = phone.store.unsent(usize::MAX).unwrap();
+    let edited = phone
+        .store
+        .set_category(row.id, Some(expense_categories(&phone.store)[0].id))
+        .unwrap();
+
+    let marked = phone.store.mark_sent(&read_out).unwrap();
+
+    let left = phone.store.unsent(usize::MAX).unwrap();
+    assert_eq!(left.len(), 1, "only the edited row is left");
+    assert_eq!(transaction(&left[0]), &edited);
+    // The categories and the account went out as read.
+    assert_eq!(marked, read_out.len() - 1);
+}
+
+#[test]
+fn unsent_rows_come_in_batches_with_what_they_point_at_first() {
+    let phone = device();
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    for minor in [100, 200, 300] {
+        phone
+            .store
+            .record_transaction(&spend(account.id, minor))
+            .unwrap();
+    }
+
+    let first = phone.store.unsent(2).unwrap();
+    assert!(matches!(first[0], Row::Account(_)));
+    assert_eq!(first.len(), 2);
+    phone.store.mark_sent(&first).unwrap();
+    let rest = phone.store.unsent(10).unwrap();
+
+    let amounts: Vec<i64> = first[1..]
+        .iter()
+        .chain(rest.iter())
+        .map(|row| transaction(row).amount.minor())
+        .collect();
+    assert_eq!(amounts, vec![100, 200, 300]);
+    assert!(phone.store.unsent(0).unwrap().is_empty());
+}
+
+#[test]
+fn a_subcategory_goes_after_its_category_even_made_on_a_clock_set_back() {
+    let (phone, mac) = (device(), device());
+    let parent = phone
+        .store
+        .create_category(&mt_store::NewCategory {
+            name: "Transport".to_owned(),
+            kind: CategoryKind::Expense,
+            parent_id: None,
+        })
+        .unwrap();
+    phone.clock.advance(-Duration::hours(1));
+    let child = phone
+        .store
+        .create_category(&mt_store::NewCategory {
+            name: "Trotro".to_owned(),
+            kind: CategoryKind::Expense,
+            parent_id: Some(parent.id),
+        })
+        .unwrap();
+    assert!(child.sync.created_at < parent.sync.created_at);
+
+    // Sent one at a time, the subcategory must not go first.
+    let first = phone.store.unsent(1).unwrap();
+    assert_eq!(first[0].id(), *parent.id.as_uuid());
+    mac.store.apply_incoming(&first).unwrap();
+    phone.store.mark_sent(&first).unwrap();
+    send(&phone, &mac);
+
+    assert_eq!(mac.store.categories().unwrap().len(), 2);
+}
+
+#[test]
+fn how_far_a_series_is_written_stays_with_each_device() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let series = phone
+        .store
+        .create_recurring(&rent(account.id), date!(2026 - 11 - 15))
+        .unwrap();
+    let id = *series.id.as_uuid();
+    let phone_progress = generated_through(&phone, id);
+    assert!(phone_progress.is_some(), "the phone wrote the planned rows");
+    let sent = phone.store.unsent(usize::MAX).unwrap();
+    let Some(Row::Recurring(sent_series)) = sent.iter().find(|row| row.id() == id) else {
+        panic!("the series is sent");
+    };
+    assert_eq!(sent_series.generated_through, None, "progress is not sent");
+
+    send(&phone, &mac);
+    assert_eq!(
+        generated_through(&mac, id),
+        None,
+        "a new series starts with none here"
+    );
+
+    // The Mac stops the series, and the phone takes the stop but keeps its own progress.
+    mac.clock.advance(Duration::minutes(1));
+    mac.store.stop_recurring(series.id).unwrap();
+    let applied = send(&mac, &phone);
+
+    assert!(applied.replaced >= 1);
+    assert!(phone.store.recurring_rules().unwrap().is_empty());
+    assert_eq!(generated_through(&phone, id), phone_progress);
+}
+
+#[test]
+fn a_stamp_with_finer_digits_than_the_store_keeps_is_the_same_write() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let rows = phone.store.unsent(usize::MAX).unwrap();
+    mac.store.apply_incoming(&rows).unwrap();
+    let finer: Vec<Row> = rows
+        .into_iter()
+        .map(|row| match row {
+            Row::Account(mut account) => {
+                account.sync.updated_at += Duration::microseconds(400);
+                Row::Account(account)
+            }
+            other => other,
+        })
+        .collect();
+
+    let applied = mac.store.apply_incoming(&finer).unwrap();
+
+    assert_eq!(applied.same, 1);
+    assert_eq!(mac.store.account(account.id).unwrap(), account);
+    // And it marks the same write sent on the device that made it.
+    assert_eq!(phone.store.mark_sent(&finer).unwrap(), 1);
+}
+
+#[test]
+fn a_stamp_before_1970_round_trips() {
+    let (phone, mac) = (device(), device());
+    phone
+        .clock
+        .advance(OffsetDateTime::UNIX_EPOCH - NOW - Duration::microseconds(1_500));
+    phone.store.create_account(&wallet(0)).unwrap();
+    let sent = by_id(phone.store.unsent(usize::MAX).unwrap());
+
+    send(&phone, &mac);
+
+    assert!(
+        phone.store.unsent(usize::MAX).unwrap().is_empty(),
+        "marked sent at its floored stamp"
+    );
+    assert_eq!(everything(&mac), sent);
+}

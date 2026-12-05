@@ -16,9 +16,9 @@ import kotlinx.coroutines.withContext
 /** Where a made file is written: the system save dialog's answer, behind an interface for tests. */
 interface SaveTarget {
     /**
-     * Copies [from] to the chosen place. On failure, including cancellation, the file is
-     * removed if it was opened (and so emptied), otherwise only if it was already empty,
-     * and the original failure is rethrown.
+     * Copies [from] to the chosen place. On failure, including cancellation, removal is
+     * attempted if the file was opened (and so emptied), otherwise only if it was already
+     * empty. A refused removal is logged; the original failure is always the one rethrown.
      */
     suspend fun write(from: File)
 

@@ -419,7 +419,7 @@ fn one(connection: &rusqlite::Connection, id: RecurringId) -> Result<RecurringRu
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<RecurringRule, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<RecurringRule, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     let currency = reader.currency("currency")?;
     Ok(RecurringRule {

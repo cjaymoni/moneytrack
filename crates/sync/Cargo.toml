@@ -10,8 +10,6 @@ publish.workspace = true
 [dependencies]
 mt-core.workspace = true
 time.workspace = true
-
-[dev-dependencies]
 uuid.workspace = true
 
 [lints]

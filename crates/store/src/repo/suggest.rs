@@ -204,7 +204,7 @@ fn live_rules(connection: &rusqlite::Connection) -> Result<Vec<CategoryRule>, St
 }
 
 /// Reads one rule.
-fn read_rule(row: &rusqlite::Row<'_>) -> Result<CategoryRule, StoreError> {
+pub(crate) fn read_rule(row: &rusqlite::Row<'_>) -> Result<CategoryRule, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     Ok(CategoryRule {
         id: reader.id("id")?,

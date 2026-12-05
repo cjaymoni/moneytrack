@@ -15,4 +15,5 @@ pub mod recurring;
 pub mod snapshot;
 pub mod sorting;
 pub mod suggest;
+pub mod syncing;
 pub mod transactions;
