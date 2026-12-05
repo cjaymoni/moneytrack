@@ -26,6 +26,10 @@ interface SaveTarget {
      * Like [discard], for when nothing was written: removes the file only if it is empty.
      * The save dialog lets a person pick an existing file to overwrite, and until something
      * is written that file is still theirs, untouched.
+     *
+     * A provider that will not say the size keeps the file. Some (Google Drive among them,
+     * unconfirmed) may not report a just-made empty file's size, which leaves an empty file
+     * behind; that is the safe way round, and must not be "fixed" into removing unknowns.
      */
     suspend fun discardIfEmpty()
 }
@@ -43,11 +47,17 @@ fun isSafeToRemoveUnwritten(sizeInBytes: Long?): Boolean = sizeInBytes == 0L
  */
 fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = object : SaveTarget {
     override suspend fun write(from: File) {
+        // Opening with "wt" is what empties a file the person chose to overwrite. Until then
+        // it is still theirs, so a failure to open removes it only if it was empty already.
+        var isOpened = false
         try {
             val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
+            isOpened = true
             stream.use { output -> from.inputStream().use { it.copyTo(output) } }
         } catch (failure: Exception) {
-            if (failure !is CancellationException) discard()
+            if (failure !is CancellationException) {
+                if (isOpened) discard() else discardIfEmpty()
+            }
             throw failure
         }
     }
@@ -65,7 +75,7 @@ fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = ob
         if (isSafeToRemoveUnwritten(size)) {
             discard()
         } else {
-            logFailure("remove $what that was not saved", IllegalStateException("kept: it may be a file the person chose to overwrite"))
+            logNote("leave $what that was not saved", if (size == null) "kept, size unknown" else "kept, it holds $size bytes")
         }
     }
 

@@ -15,6 +15,11 @@ use time::OffsetDateTime;
 ///
 /// Times are kept to the millisecond, the resolution the store keeps: a copy that arrives
 /// with finer digits is the same write as the one stored, not a newer one.
+///
+/// Open for the sync to close: a backup restored onto the same phone keeps its device id
+/// but puts rows back at their older stamps. An edit made after that, on a clock behind
+/// one the phone had already sent, could land on that sent stamp exactly. A new device id
+/// per restore, or stamping past the backup's latest write, would close it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
     updated_at: OffsetDateTime,

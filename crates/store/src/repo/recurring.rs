@@ -332,6 +332,10 @@ fn generate_ahead(
             written += 1;
         }
     }
+    // Not stamped and not marked unsent, on purpose: how far this device has written a
+    // series' planned rows is its own progress, not an edit of the series. Each device tops
+    // up a series itself, and phase C gives a planned row an id from its series and date,
+    // so two devices write the same row rather than two (docs/PLAN.md, Sync).
     connection
         .execute(
             "UPDATE recurring SET generated_through = ?2 WHERE id = ?1",

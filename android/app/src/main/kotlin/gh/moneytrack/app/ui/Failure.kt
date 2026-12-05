@@ -25,6 +25,11 @@ fun logFailure(operation: String, failure: Throwable) {
     failures.log(Level.WARNING, operation, failure)
 }
 
+/** Logs something that went as intended but is worth knowing when debugging. No ids or text a person typed. */
+fun logNote(operation: String, detail: String) {
+    failures.log(Level.INFO, "$operation: $detail")
+}
+
 /**
  * The store's own refusal when it is one a person can act on — "it has a budget; remove the
  * budget first", an overlapping limit, a date too far back — and otherwise [sentence]. The

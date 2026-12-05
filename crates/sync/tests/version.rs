@@ -84,6 +84,15 @@ fn finer_digits_than_the_store_keeps_are_the_same_write() {
 }
 
 #[test]
+fn before_1970_a_time_is_cut_to_the_earlier_millisecond_as_the_store_cuts_it() {
+    let late_1969 = datetime!(1969-12-31 23:59:59.999_450 UTC);
+    assert_eq!(
+        at(late_1969, PHONE).updated_at(),
+        datetime!(1969-12-31 23:59:59.999 UTC)
+    );
+}
+
+#[test]
 fn two_writes_in_the_same_instant_are_settled_by_device_the_same_way_on_both() {
     let from_phone = at(NOON, PHONE);
     let from_mac = at(NOON, MAC);

@@ -196,7 +196,8 @@ impl Store {
                 .map(|_| ())
                 .map_err(|error| StoreError::database(operation, &error))
         };
-        // `max(updated_at, ?3)` keeps each row's timeline whole if the clock was stepped back.
+        // `max(updated_at + 1, ?3)` stamps each row strictly after its own last write, even if
+        // the clock was stepped back: the sync must never read two writes as one.
         moving(
             "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
              WHERE category_id = ?1 AND deleted_at IS NULL",
