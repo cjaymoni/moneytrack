@@ -227,7 +227,7 @@ a series keeping each device's own progress. An unsent edit that loses to a newe
 reported, not yet shown. Tested with two and three stores trading rows
 (`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
 second row for one bank reference or one planned date, or a second live limit on the same
-spending over overlapping dates, is refused whole, naming the rows.
+spending over overlapping dates, is refused whole as a conflict, naming the rows.
 
 **Transport: a shared Google Drive folder, one change log per device.** One person creates the
 folder and shares it; the other opens it through Google's picker, which should let the app
@@ -235,10 +235,15 @@ reach it under `drive.file` alone — to be confirmed first in this phase, since
 Drive scope would mean Google's app verification. Each device appends only to its own log and reads the
 others', so no file is ever written by two devices and Drive never sees a conflict. Nothing we
 host is involved, and at a ledger's size Drive costs nothing. The transport sits behind a
-trait in `crates/sync`, so the tests run without Drive. A batch can be refused for pointing
-at a row that is in another device's log not yet read (a row edited on one device whose
-parent came from a third), so the transport treats a refusal as "try again after the other
-logs", not as the end of the sync.
+trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
+refusal it is. *Waiting*: a row points at one in another device's log not yet read (a row
+edited on one device whose parent came from a third), so the transport tries again after
+the other logs. *Conflict*: two devices made rows that cannot both stand — overlapping
+limits on the same spending, two rows for one bank reference or planned date, a row and its
+account in different currencies — and no log will settle it, so the transport stops on that
+log and the screens show the person which rows, until the merge rules below take these
+over. A row the model refuses is neither, and means a device wrote something it should not
+have.
 
 **End-to-end encryption.** The logs are encrypted under a ledger key only the devices hold;
 Google stores ciphertext. The key reaches a new device by a QR code shown on one and scanned

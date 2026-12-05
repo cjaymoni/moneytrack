@@ -104,6 +104,33 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// A row from another device points at one this device does not have yet.
+    ///
+    /// Another device's changes may bring it: a row edited on one device can point at a row
+    /// that came to it from a third. The sync applies the batch again after reading the
+    /// other devices' changes; nothing was written.
+    #[error("{entity} is waiting: {reason}")]
+    Waiting {
+        /// Which table.
+        entity: &'static str,
+        /// Which row, and what it points at.
+        reason: String,
+    },
+
+    /// Two devices made rows that cannot both stand: two limits on the same spending over
+    /// the same dates, two rows for one bank reference or one planned date, or a row left
+    /// pointing at an account now in another currency.
+    ///
+    /// Waiting does not settle it; a person, or a merge rule still to come, does. Nothing
+    /// was written.
+    #[error("{entity} conflicts: {reason}")]
+    Conflict {
+        /// Which table.
+        entity: &'static str,
+        /// Which rows, and why they cannot both stand.
+        reason: String,
+    },
+
     /// The connection lock was left poisoned by a thread that panicked holding it.
     ///
     /// Not recoverable here: the database may be mid-statement, and the honest thing is to

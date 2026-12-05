@@ -266,11 +266,16 @@ impl Store {
     /// dates are refused, naming both, until budgets get a merge rule of their own.
     ///
     /// # Errors
-    /// [`StoreError::Invalid`] for a row the model refuses, one pointing at a row this
-    /// device does not have and the batch does not bring, or a budget overlapping another;
-    /// [`StoreError::Database`] for a write the schema refuses, such as a second row for one
-    /// bank reference. Nothing is written on any of these. A failure telling the screens,
-    /// after the commit, leaves the rows written.
+    /// Nothing is written on any of these:
+    /// - [`StoreError::Invalid`] for a row the model refuses;
+    /// - [`StoreError::Waiting`] for a row pointing at one this device does not have and
+    ///   the batch does not bring, which another device's changes may still bring;
+    /// - [`StoreError::Conflict`] for rows two devices made that cannot both stand: a
+    ///   budget overlapping another, a second row for one bank reference or planned date,
+    ///   or a reference to an account in another currency;
+    /// - [`StoreError::Database`] for any other failure.
+    ///
+    /// A failure telling the screens, after the commit, leaves the rows written.
     pub fn apply_incoming(&self, rows: &[Row]) -> Result<Applied, StoreError> {
         for row in rows {
             row.validate().map_err(|reason| StoreError::Invalid {
@@ -463,31 +468,83 @@ fn refuse_dangling(
                 |row| row.get(0),
             )
             .map_err(|error| StoreError::database("name a row with a missing reference", &error))?;
-        return Err(StoreError::Invalid {
-            entity: synced.entity(),
-            reason: dangling_reason(&id, &parent, arrived),
-        });
+        let is_arrived = Uuid::parse_str(&id).is_ok_and(|id| arrived.contains(&id));
+        return Err(refusal_for_dangling(
+            connection, synced, rowid, &id, &parent, is_arrived,
+        )?);
     }
     Ok(())
 }
 
-/// Says which row lost its reference, whose row it is, and what it points at.
-fn dangling_reason(id: &str, parent: &str, arrived: &HashSet<Uuid>) -> String {
-    let whose = if Uuid::parse_str(id).is_ok_and(|id| arrived.contains(&id)) {
-        "from another device"
+/// The refusal for one row whose reference is missing: waiting, if another device's
+/// changes could still bring what it points at; a conflict, if they cannot.
+///
+/// A row points at its account by id and currency together, so an account that is here
+/// in another currency is a conflict, as is a row already here that a newer account from
+/// elsewhere left behind. Only a row that arrived pointing at something not here at all
+/// may be waiting.
+fn refusal_for_dangling(
+    connection: &Connection,
+    synced: Synced,
+    rowid: i64,
+    id: &str,
+    parent: &str,
+    is_arrived: bool,
+) -> Result<StoreError, StoreError> {
+    let entity = synced.entity();
+    if !is_arrived {
+        return Ok(StoreError::Conflict {
+            entity,
+            reason: format!(
+                "{id}, already on this device, points at an account that another device's \
+                 copy has put in another currency"
+            ),
+        });
+    }
+    if parent == Synced::Accounts.name() && account_is_here(connection, synced, rowid)? {
+        return Ok(StoreError::Conflict {
+            entity,
+            reason: format!(
+                "{id} from another device is in another currency than its account here"
+            ),
+        });
+    }
+    Ok(StoreError::Waiting {
+        entity,
+        reason: format!(
+            "{id} from another device points at {} this device does not have yet",
+            with_article(Synced::entity_of(parent).unwrap_or(parent))
+        ),
+    })
+}
+
+/// "an account", "a category".
+fn with_article(noun: &str) -> String {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
     } else {
-        "on this device"
+        "a"
     };
-    // A row points at its account by id and currency together.
-    let missing = if parent == Synced::Accounts.name() {
-        "an account this device does not have in that currency".to_owned()
-    } else {
-        format!(
-            "a {} this device does not have",
-            Synced::entity_of(parent).unwrap_or(parent)
+    format!("{article} {noun}")
+}
+
+/// Whether the account a row of `synced` points at is here, in whatever currency.
+fn account_is_here(
+    connection: &Connection,
+    synced: Synced,
+    rowid: i64,
+) -> Result<bool, StoreError> {
+    connection
+        .query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM accounts
+                                WHERE id = (SELECT account_id FROM {} WHERE rowid = ?1))",
+                synced.name()
+            ),
+            [rowid],
+            |row| row.get(0),
         )
-    };
-    format!("{id} {whose} points at {missing}")
+        .map_err(|error| StoreError::database("look for a row's account", &error))
 }
 
 /// Refuses a budget from another device that overlaps a live one on the same spending,
@@ -506,7 +563,7 @@ fn refuse_overlapping_budgets(
         .filter(|budget| written.contains(budget.id.as_uuid()))
     {
         if let Some(other) = live.iter().find(|other| budget.conflicts_with(other)) {
-            return Err(StoreError::Invalid {
+            return Err(StoreError::Conflict {
                 entity: Synced::Budgets.entity(),
                 reason: format!(
                     "{} from another device overlaps {}, another {} {} limit on the same spending",
@@ -534,6 +591,13 @@ fn write(connection: &Connection, row: &Row) -> Result<(), StoreError> {
     };
     written.map_err(|failure| match failure {
         Failure::Store(error) => error,
+        Failure::Sql(error) if is_unique_violation(&error) => StoreError::Conflict {
+            entity: synced.entity(),
+            reason: format!(
+                "{} from another device would be a second row where one must stand ({error})",
+                row.id()
+            ),
+        },
         Failure::Sql(error) => StoreError::database(
             format!(
                 "write the {} {} from another device",
@@ -543,6 +607,16 @@ fn write(connection: &Connection, row: &Row) -> Result<(), StoreError> {
             &error,
         ),
     })
+}
+
+/// Whether SQLite refused a write for a unique index: one bank reference, one planned date,
+/// one budget per scope and start. The row's own id cannot be it: the write is an upsert.
+fn is_unique_violation(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+    )
 }
 
 /// A write that failed either preparing its values or in SQLite.
@@ -813,4 +887,55 @@ fn write_budget(connection: &Connection, budget: &Budget) -> Result<(), Failure>
         ],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeSet, HashSet};
+
+    use super::Synced;
+    use crate::clock::SystemClock;
+    use crate::open::Store;
+
+    /// The hand-kept map of which synced tables point at which, checked against SQLite's
+    /// own list of foreign keys, so a migration that adds one cannot leave it stale.
+    #[test]
+    fn the_tables_pointing_at_each_synced_table_match_the_schema() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let store = Store::open_with(
+            &directory.path().join("ledger.db"),
+            &[7; crate::open::KEY_LEN],
+            std::sync::Arc::new(SystemClock),
+        )
+        .unwrap();
+        let connection = store.connection().unwrap();
+        let names: HashSet<&str> = Synced::IN_ORDER
+            .iter()
+            .map(|synced| synced.name())
+            .collect();
+        for parent in Synced::IN_ORDER {
+            let from_schema: BTreeSet<String> = Synced::IN_ORDER
+                .iter()
+                .map(|child| child.name())
+                .filter(|child| {
+                    connection
+                        .prepare(&format!(
+                            "SELECT \"table\" FROM pragma_foreign_key_list('{child}')"
+                        ))
+                        .unwrap()
+                        .query_map([], |row| row.get::<_, String>(0))
+                        .unwrap()
+                        .any(|target| target.unwrap() == parent.name())
+                })
+                .map(str::to_owned)
+                .collect();
+            let kept: BTreeSet<String> = parent
+                .pointed_at_by()
+                .iter()
+                .map(|child| child.name().to_owned())
+                .collect();
+            assert!(kept.iter().all(|child| names.contains(child.as_str())));
+            assert_eq!(kept, from_schema, "tables pointing at {}", parent.name());
+        }
+    }
 }

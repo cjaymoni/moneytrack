@@ -119,6 +119,25 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// A row from another device points at one this device does not have yet; applied
+    /// again after the other devices' changes, it may go through.
+    #[error("{entity} is waiting: {reason}")]
+    Waiting {
+        /// Which table.
+        entity: String,
+        /// Which row, and what it points at.
+        reason: String,
+    },
+
+    /// Two devices made rows that cannot both stand; a person settles it.
+    #[error("{entity} conflicts: {reason}")]
+    Conflict {
+        /// Which table.
+        entity: String,
+        /// Which rows, and why they cannot both stand.
+        reason: String,
+    },
+
     /// The database lock was left poisoned by a thread that failed holding it.
     #[error("the database lock is poisoned: a thread failed while holding it")]
     LockPoisoned,
@@ -181,6 +200,14 @@ impl From<DeviceError> for StoreError {
             },
             DeviceError::Rule { rule, reason } => Self::Rule {
                 rule: rule.to_owned(),
+                reason,
+            },
+            DeviceError::Waiting { entity, reason } => Self::Waiting {
+                entity: entity.to_owned(),
+                reason,
+            },
+            DeviceError::Conflict { entity, reason } => Self::Conflict {
+                entity: entity.to_owned(),
                 reason,
             },
             DeviceError::LockPoisoned => Self::LockPoisoned,

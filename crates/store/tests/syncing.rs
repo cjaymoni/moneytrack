@@ -17,7 +17,7 @@ mod common;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use common::{FixedClock, NOW, cedis, key, ledger_file, raw_connection, spend, wallet};
+use common::{FixedClock, NOW, cedis, ghs, key, ledger_file, raw_connection, spend, wallet};
 use mt_core::enums::{
     AccountKind, BudgetPeriod, CategoryKind, Direction, MatchedField, RecurrenceFreq, RuleOrigin,
     TxSource, TxStatus,
@@ -627,13 +627,15 @@ fn a_row_pointing_at_one_never_sent_is_refused_naming_it_and_nothing_is_written(
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
     match refused {
-        StoreError::Invalid { entity, reason } => {
+        // Another device's changes could still bring the account: waiting, not a conflict.
+        StoreError::Waiting { entity, reason } => {
             assert_eq!(entity, "transaction");
-            assert!(reason.contains(&row.id.to_string()), "{reason}");
-            assert!(reason.contains("from another device"), "{reason}");
-            assert!(
-                reason.contains("an account this device does not have"),
-                "{reason}"
+            assert_eq!(
+                reason,
+                format!(
+                    "{} from another device points at an account this device does not have yet",
+                    row.id
+                )
             );
         }
         other => panic!("expected a refusal naming the row, got {other:?}"),
@@ -712,10 +714,19 @@ fn a_write_the_schema_refuses_is_refused_whole_and_says_which_row() {
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
     match refused {
-        StoreError::Database { operation, .. } => {
-            assert!(operation.contains(&rows[1].id().to_string()), "{operation}");
+        StoreError::Conflict { entity, reason } => {
+            assert_eq!(entity, "transaction");
+            assert!(reason.contains(&rows[1].id().to_string()), "{reason}");
+            assert!(
+                reason.contains("a second row where one must stand"),
+                "{reason}"
+            );
+            assert!(
+                reason.contains("external_id"),
+                "SQLite's message names the index: {reason}"
+            );
         }
-        other => panic!("expected the schema's refusal, got {other:?}"),
+        other => panic!("expected a conflict, got {other:?}"),
     }
     assert_eq!(
         mac.store.transactions_for_account(account.id).unwrap(),
@@ -956,14 +967,14 @@ fn a_subcategory_whose_category_never_came_is_refused_naming_it() {
 
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
-    let StoreError::Invalid { entity, reason } = refused else {
-        panic!("expected a refusal naming the subcategory, got {refused:?}");
+    let StoreError::Waiting { entity, reason } = refused else {
+        panic!("expected the subcategory to wait for its category, got {refused:?}");
     };
     assert_eq!(entity, "category");
     assert_eq!(
         reason,
         format!(
-            "{} from another device points at a category this device does not have",
+            "{} from another device points at a category this device does not have yet",
             child.id
         )
     );
@@ -989,12 +1000,12 @@ fn a_planned_row_whose_series_never_came_is_refused_naming_it() {
 
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
-    let StoreError::Invalid { entity, reason } = refused else {
-        panic!("expected a refusal naming a planned row, got {refused:?}");
+    let StoreError::Waiting { entity, reason } = refused else {
+        panic!("expected a planned row to wait for its series, got {refused:?}");
     };
     assert_eq!(entity, "transaction");
     assert!(
-        reason.ends_with("from another device points at a series this device does not have"),
+        reason.ends_with("from another device points at a series this device does not have yet"),
         "{reason}"
     );
     assert!(mac.store.accounts().unwrap().is_empty());
@@ -1021,25 +1032,52 @@ fn a_row_here_left_without_its_account_in_its_currency_is_named_as_this_devices(
         .apply_incoming(&[Row::Account(changed)])
         .unwrap_err();
 
-    let StoreError::Invalid { entity, reason } = refused else {
-        panic!("expected a refusal naming the row here, got {refused:?}");
+    // No other device's changes will mend it: a conflict.
+    let StoreError::Conflict { entity, reason } = refused else {
+        panic!("expected a conflict naming the row here, got {refused:?}");
     };
     assert_eq!(entity, "transaction");
     assert_eq!(
         reason,
         format!(
-            "{} on this device points at an account this device does not have in that currency",
+            "{}, already on this device, points at an account that another device's copy has \
+             put in another currency",
             local.id
         )
     );
-    assert_eq!(
-        mac.store.account(account.id).unwrap().currency,
-        ghs_currency()
-    );
+    assert_eq!(mac.store.account(account.id).unwrap().currency, ghs());
 }
 
-fn ghs_currency() -> Currency {
-    Currency::parse("GHS").unwrap()
+#[test]
+fn a_row_from_another_device_in_another_currency_than_its_account_is_a_conflict() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    phone
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    send(&phone, &mac);
+    let usd = Currency::parse("USD").unwrap();
+    let mut row = phone.store.transactions_for_account(account.id).unwrap()[0].clone();
+    row.id = Uuid::now_v7().into();
+    row.amount = Money::new(500, usd);
+
+    let refused = mac
+        .store
+        .apply_incoming(&[Row::Transaction(row.clone())])
+        .unwrap_err();
+
+    let StoreError::Conflict { entity, reason } = refused else {
+        panic!("expected a conflict, the account being here, got {refused:?}");
+    };
+    assert_eq!(entity, "transaction");
+    assert_eq!(
+        reason,
+        format!(
+            "{} from another device is in another currency than its account here",
+            row.id
+        )
+    );
 }
 
 #[test]
@@ -1070,8 +1108,8 @@ fn two_devices_limiting_the_same_spending_over_overlapping_dates_are_refused_nam
 
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
-    let StoreError::Invalid { entity, reason } = refused else {
-        panic!("expected a refusal naming both budgets, got {refused:?}");
+    let StoreError::Conflict { entity, reason } = refused else {
+        panic!("expected a conflict naming both budgets, got {refused:?}");
     };
     assert_eq!(entity, "budget");
     assert!(reason.contains(&on_phone.id.to_string()), "{reason}");
@@ -1081,7 +1119,7 @@ fn two_devices_limiting_the_same_spending_over_overlapping_dates_are_refused_nam
 }
 
 #[test]
-fn budgets_on_the_same_spending_that_do_not_overlap_both_arrive() {
+fn budgets_on_the_same_spending_in_two_currencies_both_arrive() {
     let (phone, mac) = (device(), device());
     phone.store.seed_categories().unwrap();
     send(&phone, &mac);
@@ -1145,4 +1183,174 @@ fn a_budget_the_batch_also_removes_is_no_overlap() {
     mac.store.apply_incoming(&both).unwrap();
 
     assert_eq!(mac.store.budgets().unwrap(), vec![on_mac]);
+}
+
+/// A monthly food limit set on 15 November, on `store`.
+fn november_limit(store: &Store) -> mt_core::model::Budget {
+    let food = expense_categories(store)[0].id;
+    store
+        .create_budget(
+            &NewBudget {
+                category_id: Some(food),
+                period: BudgetPeriod::Monthly,
+                cap: cedis(50_000),
+                warn_at_bps: DEFAULT_WARN_BPS,
+            },
+            date!(2026 - 11 - 15),
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_limit_changed_from_a_later_month_arrives_as_the_old_one_ended_and_the_new_one() {
+    for batch in [usize::MAX, 1] {
+        let (phone, mac) = (device(), device());
+        phone.store.seed_categories().unwrap();
+        let limit = november_limit(&phone.store);
+        send(&phone, &mac);
+        phone.clock.advance(Duration::days(20));
+        // In December: November keeps its limit, ended, and a new one runs from December.
+        let successor = phone
+            .store
+            .change_budget(
+                limit.id,
+                cedis(80_000),
+                DEFAULT_WARN_BPS,
+                date!(2026 - 12 - 05),
+            )
+            .unwrap();
+
+        // In one batch, or a row at a time.
+        loop {
+            let rows = phone.store.unsent(batch).unwrap();
+            if rows.is_empty() {
+                break;
+            }
+            mac.store.apply_incoming(&rows).unwrap();
+            phone.store.mark_sent(&rows).unwrap();
+        }
+
+        assert_eq!(
+            mac.store.budgets().unwrap(),
+            phone.store.budgets().unwrap(),
+            "batch of {batch}"
+        );
+        assert!(mac.store.budgets().unwrap().contains(&successor));
+    }
+}
+
+#[test]
+fn two_overlapping_limits_arriving_together_are_a_conflict() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let limit = november_limit(&phone.store);
+    let mut rows = phone.store.unsent(usize::MAX).unwrap();
+    let twin_id = Uuid::now_v7();
+    rows.push(Row::Budget(mt_core::model::Budget {
+        id: twin_id.into(),
+        starts_on: date!(2026 - 11 - 08),
+        ..limit.clone()
+    }));
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    let StoreError::Conflict { entity, reason } = refused else {
+        panic!("expected a conflict, got {refused:?}");
+    };
+    assert_eq!(entity, "budget");
+    assert!(
+        reason.contains(&limit.id.to_string()) && reason.contains(&twin_id.to_string()),
+        "{reason}"
+    );
+    assert!(
+        mac.store.categories().unwrap().is_empty(),
+        "nothing in the batch is written"
+    );
+}
+
+#[test]
+fn an_older_copy_of_a_limit_kept_out_is_no_conflict() {
+    // The phone edits November's limit in place; the Mac, later and in December, ends it
+    // and starts a new one. The phone's older copy reaches the Mac and is kept out.
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let limit = november_limit(&phone.store);
+    send(&phone, &mac);
+    phone.clock.advance(Duration::minutes(1));
+    phone
+        .store
+        .change_budget(
+            limit.id,
+            cedis(60_000),
+            DEFAULT_WARN_BPS,
+            date!(2026 - 11 - 20),
+        )
+        .unwrap();
+    mac.clock.advance(Duration::minutes(2));
+    mac.store
+        .change_budget(
+            limit.id,
+            cedis(80_000),
+            DEFAULT_WARN_BPS,
+            date!(2026 - 12 - 05),
+        )
+        .unwrap();
+
+    let applied = send(&phone, &mac);
+    assert_eq!(applied.kept, 1);
+    send(&mac, &phone);
+
+    let mut on_phone = phone.store.budgets().unwrap();
+    let mut on_mac = mac.store.budgets().unwrap();
+    on_phone.sort_by_key(|budget| budget.starts_on);
+    on_mac.sort_by_key(|budget| budget.starts_on);
+    assert_eq!(on_phone, on_mac);
+    assert_eq!(on_mac.len(), 2);
+    assert_eq!(on_mac[0].ends_on, Some(date!(2026 - 11 - 30)));
+}
+
+#[test]
+fn a_limit_ended_on_one_device_and_edited_later_on_the_other_is_a_conflict_for_a_person() {
+    // The phone ends November's limit and starts December's; the Mac, later but still in
+    // November, edits the old one in place, leaving it open. Both stand on the Mac, and
+    // they overlap: no device's changes will settle that.
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    let limit = november_limit(&phone.store);
+    send(&phone, &mac);
+    phone.clock.advance(Duration::minutes(1));
+    let successor = phone
+        .store
+        .change_budget(
+            limit.id,
+            cedis(80_000),
+            DEFAULT_WARN_BPS,
+            date!(2026 - 12 - 05),
+        )
+        .unwrap();
+    mac.clock.advance(Duration::minutes(2));
+    mac.store
+        .change_budget(
+            limit.id,
+            cedis(60_000),
+            DEFAULT_WARN_BPS,
+            date!(2026 - 11 - 20),
+        )
+        .unwrap();
+    let before = mac.store.budgets().unwrap();
+
+    let refused = mac
+        .store
+        .apply_incoming(&phone.store.unsent(usize::MAX).unwrap())
+        .unwrap_err();
+
+    let StoreError::Conflict { entity, reason } = refused else {
+        panic!("expected a conflict, got {refused:?}");
+    };
+    assert_eq!(entity, "budget");
+    assert!(
+        reason.contains(&successor.id.to_string()) && reason.contains(&limit.id.to_string()),
+        "{reason}"
+    );
+    assert_eq!(mac.store.budgets().unwrap(), before);
 }
