@@ -530,6 +530,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mt-sync"
+version = "0.1.0"
+dependencies = [
+ "mt-core",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "mt_ffi"
 version = "0.1.0"
 dependencies = [

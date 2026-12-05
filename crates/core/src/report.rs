@@ -127,6 +127,9 @@ pub fn report<Z: Zone + Copy>(
     happened.sort_by_key(|row| (row.booked_at, row.id));
 
     let mut sections = Vec::new();
+    // Sections follow the currencies the accounts hold. A row in a currency no account
+    // holds belongs to no account here, which only a ledger out of step with itself has,
+    // and it is left out rather than given a section of its own.
     for currency in ledger::currencies_held(accounts) {
         let rows: Vec<Row> = happened
             .iter()

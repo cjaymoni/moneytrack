@@ -3,6 +3,7 @@ package gh.moneytrack.app.reports
 import gh.moneytrack.app.MainDispatcherRule
 import gh.moneytrack.app.TestLedger
 import gh.moneytrack.app.TestViewModels
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import gh.moneytrack.app.ui.SaveTarget
 import gh.moneytrack.core.Ledger
 import java.io.File
@@ -70,8 +71,8 @@ class ReportViewModelTest {
         }
     }
 
-    private fun reports(ledger: Ledger, pdf: ReportWriter = FakePdf()) =
-        viewModels.keep { ReportViewModel(ledger, scratch, utc, pdf, today = { today }) }
+    private fun reports(ledger: Ledger, pdf: ReportWriter = FakePdf(), today: () -> LocalDate = { this.today }) =
+        viewModels.keep { ReportViewModel(ledger, scratch, utc, pdf, today = today) }
 
     private suspend fun ReportViewModel.settled(): ReportStep {
         isBusy.reaches { !it }
@@ -248,5 +249,60 @@ class ReportViewModelTest {
 
         assertEquals(1, scratchFiles().size)
         assertTrue(scratchFiles().none { it == "report-old.pdf" })
+    }
+
+    @Test
+    fun `a save dialog answered while a report is still being made removes the empty file`() = runBlocking {
+        val viewModel = reports(phone.open())
+        viewModel.start(YearMonth.of(2026, 11))
+        viewModel.make()
+        assertTrue(viewModel.isBusy.value)
+        val target = CopyTarget(directory.resolve("early.pdf"))
+
+        viewModel.save(target)
+
+        withTimeout(5_000) { while (!target.discarded) kotlinx.coroutines.delay(10) }
+        assertEquals(ReportStep.ReadyToSave("moneytrack-report-2026-11.pdf", ReportFormat.PDF), viewModel.settled())
+    }
+
+    @Test
+    fun `a phone with no save dialog goes back to the choice, says so, and keeps nothing`() = runBlocking {
+        val viewModel = reports(phone.open())
+        viewModel.start(YearMonth.of(2026, 11))
+        viewModel.make()
+        viewModel.settled()
+
+        viewModel.noFilePicker()
+
+        assertEquals(ReportStep.Choosing(NO_FILE_PICKER), viewModel.step.value)
+        assertEquals(emptyList(), scratchFiles())
+    }
+
+    @Test
+    fun `leaving the screen with a report made removes it`() = runBlocking {
+        val viewModel = reports(phone.open())
+        viewModel.start(YearMonth.of(2026, 11))
+        viewModel.make()
+        viewModel.settled()
+        assertEquals(1, scratchFiles().size)
+
+        viewModels.clear()
+
+        assertEquals(emptyList(), scratchFiles())
+    }
+
+    @Test
+    fun `a month that is no longer offered, the clock having gone back, is refused before any work`() = runBlocking {
+        var clock = today
+        val pdf = FakePdf()
+        val viewModel = reports(phone.open(), pdf, today = { clock })
+        viewModel.start(YearMonth.of(2026, 12))
+        clock = LocalDate.of(2026, 11, 20)
+
+        viewModel.make()
+
+        assertEquals(ReportStep.Choosing(ReportViewModel.NOT_OFFERED), viewModel.settled())
+        assertNull(pdf.drawn)
+        assertEquals(emptyList(), scratchFiles())
     }
 }

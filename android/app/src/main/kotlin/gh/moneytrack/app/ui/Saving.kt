@@ -1,8 +1,10 @@
 package gh.moneytrack.app.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.activity.result.ActivityResultLauncher
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -68,5 +70,21 @@ class ScratchFolder(private val folder: File, private val what: String) {
     /** Removes [file], logging a refusal: a leftover is only space, not a wrong answer. */
     fun remove(file: File) {
         if (file.exists() && !file.delete()) logFailure("remove a $what scratch file", IllegalStateException(file.name))
+    }
+}
+
+/** Said when the phone has no app to show the system's save or open dialog. */
+const val NO_FILE_PICKER = "This phone has no app for choosing where files go. Install or turn on a Files app, then try again."
+
+/**
+ * Opens a system file dialog, or calls [onMissing] if the phone has none to open: some
+ * cut-down and managed phones ship without one, and an unhandled launch would crash.
+ */
+fun <I> ActivityResultLauncher<I>.launchOr(input: I, onMissing: () -> Unit) {
+    try {
+        launch(input)
+    } catch (missing: ActivityNotFoundException) {
+        logFailure("open the system file dialog", missing)
+        onMissing()
     }
 }

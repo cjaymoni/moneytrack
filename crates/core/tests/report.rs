@@ -13,9 +13,9 @@ use mt_core::ids::AccountId;
 use mt_core::ledger::BalanceBasis;
 use mt_core::model::{Account, Category, Transaction};
 use mt_core::money::{Currency, Money};
-use mt_core::report::{CSV_HEADER, UNKNOWN_ACCOUNT, csv, report, text_cell};
+use mt_core::report::{CSV_HEADER, Report, UNKNOWN_ACCOUNT, csv, report, text_cell};
 use time::OffsetDateTime;
-use time::macros::{date, datetime};
+use time::macros::{date, datetime, offset};
 
 const NOVEMBER: Period = Period {
     starts_on: date!(2026 - 11 - 01),
@@ -160,6 +160,53 @@ fn a_row_is_dated_and_counted_by_the_local_date_in_the_zone() {
     let made = report(&[wallet], &[late], &[], NOVEMBER, minus_ten()).unwrap();
 
     assert_eq!(made.sections[0].rows[0].date, date!(2026 - 11 - 30));
+}
+
+#[test]
+fn the_first_day_is_read_in_the_zone_too() {
+    let wallet = wallet();
+    // 1 November 05:00 UTC is 31 October ten hours behind: before the period there.
+    let behind = row(
+        &wallet,
+        Direction::Out,
+        500,
+        datetime!(2026-11-01 05:00 UTC),
+        "Before",
+    );
+    // 31 October 11:00 UTC is already 1 November fourteen hours ahead: inside it there.
+    let ahead = row(
+        &wallet,
+        Direction::Out,
+        700,
+        datetime!(2026-10-31 11:00 UTC),
+        "Ahead",
+    );
+    let rows = [behind, ahead];
+
+    // Ten hours behind, both rows fall on 31 October, so nothing is left in November.
+    let west = report(
+        std::slice::from_ref(&wallet),
+        &rows,
+        &[],
+        NOVEMBER,
+        minus_ten(),
+    )
+    .unwrap();
+    let east = report(&[wallet], &rows, &[], NOVEMBER, offset!(+14)).unwrap();
+
+    let labels = |made: &Report| -> Vec<String> {
+        made.sections
+            .iter()
+            .flat_map(|section| section.rows.iter().map(|row| row.label.clone()))
+            .collect()
+    };
+    assert!(west.sections.is_empty(), "{west:?}");
+    assert_eq!(labels(&east), ["Ahead", "Before"]);
+    assert_eq!(east.sections[0].rows[0].date, date!(2026 - 11 - 01));
+    assert_eq!(
+        east.sections[0].breakdown.spending.total,
+        Money::new(1_200, GHS)
+    );
 }
 
 #[test]

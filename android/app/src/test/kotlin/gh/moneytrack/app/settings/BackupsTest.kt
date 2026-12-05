@@ -3,6 +3,7 @@ package gh.moneytrack.app.settings
 import gh.moneytrack.app.MainDispatcherRule
 import gh.moneytrack.app.TestLedger
 import gh.moneytrack.app.TestViewModels
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import gh.moneytrack.app.ui.SaveTarget
 import gh.moneytrack.core.Ledger
 import java.io.File
@@ -351,5 +352,20 @@ class BackupsTest {
 
     private fun assertFailsWithTooLarge(block: () -> Unit) {
         kotlin.test.assertFailsWith<TooLargeForABackup> { block() }
+    }
+
+    @Test
+    fun `a phone with no file dialog ends the backup, says so, and keeps nothing`() = runBlocking {
+        val scratch = directory.resolve("no-picker")
+        val viewModel = backups(phone.open(), scratch = scratch)
+        viewModel.startBackup()
+        viewModel.backUp(passphrase, passphrase)
+        viewModel.settled()
+
+        viewModel.noFilePicker()
+
+        assertEquals(BackupStep.Idle, viewModel.step.value)
+        assertEquals(NO_FILE_PICKER, viewModel.problem.value)
+        assertTrue(scratch.listFiles().orEmpty().isEmpty())
     }
 }

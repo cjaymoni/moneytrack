@@ -260,3 +260,18 @@ async fn a_zone_that_does_not_cover_the_period_is_refused() {
         "{refused:?}"
     );
 }
+
+#[tokio::test]
+async fn a_date_at_the_ends_of_the_calendar_is_refused_not_a_crash() {
+    let (store, _directory) = store().await;
+
+    for (starts_on, ends_on) in [("9999-12-31", "9999-12-31"), ("-9999-01-01", "-9999-01-01")] {
+        let refused = store
+            .report(starts_on.to_owned(), ends_on.to_owned(), ZoneDto::fixed(0))
+            .await;
+        assert!(
+            matches!(refused, Err(StoreError::Value { .. })),
+            "{starts_on}..{ends_on}: {refused:?}"
+        );
+    }
+}

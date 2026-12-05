@@ -213,6 +213,13 @@ class ReportLayoutTest {
         // Emoji are two UTF-16 units; a cut between them would draw a broken glyph.
         val cut = fitted("😀😀😀😀😀😀😀😀😀😀😀😀", TextStyle.BODY, 45f, widths)
         assertEquals("😀".repeat(9) + "…", cut)
+        // An e and its combining accent are one character: cut before both, never between.
+        val accents = "e\u0301".repeat(12)
+        val accentCut = fitted(accents, TextStyle.BODY, 45f, widths)
+        assertTrue(accentCut.endsWith("…"))
+        assertTrue(accentCut.removeSuffix("…").chunked(2).all { it == "e\u0301" }, "split an accent: $accentCut")
+        // Flags and joined emoji are whole characters on a phone, where BreakIterator is ICU's;
+        // the JDK 17 these tests run on predates that, so they are checked on the device only.
         assertEquals("…", fitted("Kenkey", TextStyle.BODY, 1f, widths))
         assertEquals("", fitted("   ", TextStyle.BODY, 100f, widths))
     }

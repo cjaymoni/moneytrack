@@ -446,14 +446,26 @@ pub(crate) fn rows_near<'a>(
     span: Period,
     table: &ZoneTable,
 ) -> Result<Vec<&'a Transaction>, BridgeError> {
-    let first = span.starts_on.with_time(Time::MIDNIGHT).assume_utc() - COVERAGE_MARGIN;
+    // Checked: at the calendar's ends the margin has no room, and a date that close to
+    // year ±9999 is refused rather than allowed to overflow.
+    let beyond_calendar = |field: &str, date: time::Date| BridgeError::OutOfRange {
+        field: field.to_owned(),
+        value: format!("{date} is too near the end of the calendar"),
+    };
+    let first = span
+        .starts_on
+        .with_time(Time::MIDNIGHT)
+        .assume_utc()
+        .checked_sub(COVERAGE_MARGIN)
+        .ok_or_else(|| beyond_calendar("starts_on", span.starts_on))?;
     let last = span
         .ends_on
         .next_day()
         .map_or(OffsetDateTime::new_utc(span.ends_on, Time::MAX), |day| {
             day.with_time(Time::MIDNIGHT).assume_utc()
         })
-        + COVERAGE_MARGIN;
+        .checked_add(COVERAGE_MARGIN)
+        .ok_or_else(|| beyond_calendar("ends_on", span.ends_on))?;
     let near: Vec<&Transaction> = rows
         .iter()
         .filter(|row| row.booked_at >= first && row.booked_at <= last)
@@ -462,7 +474,7 @@ pub(crate) fn rows_near<'a>(
         near.iter().map(|row| row.booked_at).min(),
         near.iter().map(|row| row.booked_at).max(),
     ) {
-        table.check_covers("the rows in the months asked about", earliest, latest)?;
+        table.check_covers("the rows near the dates asked about", earliest, latest)?;
     }
     Ok(near)
 }

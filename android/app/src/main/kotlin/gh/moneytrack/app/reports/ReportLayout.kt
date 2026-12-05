@@ -2,6 +2,7 @@ package gh.moneytrack.app.reports
 
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.signedText
+import java.text.BreakIterator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -104,19 +105,33 @@ fun layOutReport(report: ReportDto, period: ReportPeriod, madeOn: LocalDate, wid
 /** The line height for [style]: the size and a little air. */
 private fun lineHeight(style: TextStyle): Float = style.size * 1.5f
 
-/** Cuts [text] to fit [width], ending it with an ellipsis, never splitting a character. */
+private val WHITESPACE = Regex("""\s+""")
+
+/**
+ * Cuts [text] to fit [width], ending it with an ellipsis. Cuts fall only between whole
+ * characters as a reader sees them, so an accent, a flag or a joined emoji is never split
+ * into a broken glyph. On Android [BreakIterator] is ICU's and knows all three; a JDK
+ * before 20 knows accents but not flags or joined emoji.
+ */
 internal fun fitted(text: String, style: TextStyle, width: Float, widths: TextWidth): String {
-    val flat = text.replace(Regex("""\s+"""), " ").trim()
+    val flat = text.replace(WHITESPACE, " ").trim()
     if (widths.of(flat, style) <= width) return flat
-    // The longest prefix, counted in whole code points, that still fits with the ellipsis.
+    val boundaries = characterBoundaries(flat)
+    // The most whole characters that still fit with the ellipsis, found by halving.
     var low = 0
-    var high = flat.codePointCount(0, flat.length)
+    var high = boundaries.size - 1
     while (low < high) {
         val middle = (low + high + 1) / 2
-        val candidate = flat.substring(0, flat.offsetByCodePoints(0, middle)) + ELLIPSIS
-        if (widths.of(candidate, style) <= width) low = middle else high = middle - 1
+        if (widths.of(flat.substring(0, boundaries[middle]) + ELLIPSIS, style) <= width) low = middle else high = middle - 1
     }
-    return if (low == 0) ELLIPSIS else flat.substring(0, flat.offsetByCodePoints(0, low)).trimEnd() + ELLIPSIS
+    return if (low == 0) ELLIPSIS else flat.substring(0, boundaries[low]).trimEnd() + ELLIPSIS
+}
+
+/** The offsets in [text] that fall between whole characters, 0 and its length included. */
+private fun characterBoundaries(text: String): List<Int> {
+    val characters = BreakIterator.getCharacterInstance(Locale.ROOT)
+    characters.setText(text)
+    return generateSequence(characters.first()) { characters.next().takeIf { it != BreakIterator.DONE } }.toList()
 }
 
 /**

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/store", "crates/ffi"]
+members = ["crates/core", "crates/store", "crates/ffi", "crates/sync"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 mt-core = { path = "crates/core" }
 mt-store = { path = "crates/store" }
+mt-sync = { path = "crates/sync" }
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 thiserror = "2.0.12"

@@ -33,6 +33,7 @@ import gh.moneytrack.app.insights.Choice
 import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.launchOr
 import gh.moneytrack.app.ui.savingTo
 
 /**
@@ -60,7 +61,7 @@ fun ReportFlow(viewModel: ReportViewModel) {
             isSaveDialogOpen = false
         } else if (!isSaveDialogOpen) {
             isSaveDialogOpen = true
-            savers.getValue(ready.format).launch(ready.fileName)
+            savers.getValue(ready.format).launchOr(ready.fileName, viewModel::noFilePicker)
         }
     }
 

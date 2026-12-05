@@ -2,6 +2,7 @@ package gh.moneytrack.app.reports
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import gh.moneytrack.app.ui.SaveTarget
 import gh.moneytrack.app.ui.ScratchFolder
 import gh.moneytrack.app.ui.refusalOr
@@ -119,6 +120,11 @@ class ReportViewModel(
 
     /** Copies the made report to where the person chose. */
     fun save(target: SaveTarget) {
+        if (mutableIsBusy.value) {
+            // Nothing will be written into the file the dialog just made, so it goes.
+            viewModelScope.launch(io) { target.discard() }
+            return
+        }
         val file = pending
         if (file == null || mutableStep.value !is ReportStep.ReadyToSave) {
             // The process was replaced while the save dialog was open, and the made report
@@ -140,6 +146,12 @@ class ReportViewModel(
         if (mutableIsBusy.value) return
         dropPending()
         mutableStep.value = ReportStep.Choosing()
+    }
+
+    /** The save dialog could not be opened: back to the choice, saying why. */
+    fun noFilePicker() {
+        dropPending()
+        mutableStep.value = ReportStep.Choosing(NO_FILE_PICKER)
     }
 
     /** Closes the flow at any step. */

@@ -36,6 +36,7 @@ import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.launchOr
 import gh.moneytrack.app.ui.savingTo
 import java.io.IOException
 import java.time.Instant
@@ -74,7 +75,7 @@ fun BackupSection(viewModel: BackupViewModel) {
             isSaveDialogOpen = false
         } else if (!isSaveDialogOpen) {
             isSaveDialogOpen = true
-            saver.launch(ready.fileName)
+            saver.launchOr(ready.fileName, viewModel::noFilePicker)
         }
     }
 
@@ -85,7 +86,7 @@ fun BackupSection(viewModel: BackupViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.C2)) {
             OutlinedButton(onClick = viewModel::startBackup, enabled = !isBusy) { Text("Back up now") }
             // Any type: a file copied through Drive or a chat app often loses the one it was saved with.
-            OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, enabled = !isBusy) { Text("Restore…") }
+            OutlinedButton(onClick = { opener.launchOr(arrayOf("*/*"), viewModel::noFilePicker) }, enabled = !isBusy) { Text("Restore…") }
         }
         done?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         problem?.let { Problem(it) }

@@ -2,6 +2,7 @@ package gh.moneytrack.app.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import gh.moneytrack.app.ui.SaveTarget
 import gh.moneytrack.app.ui.ScratchFolder
 import gh.moneytrack.app.ui.logFailure
@@ -218,6 +219,11 @@ class BackupViewModel(
 
     /** Copies the written backup to where the person chose, and remembers when. */
     fun save(target: SaveTarget) {
+        if (mutableIsBusy.value) {
+            // Nothing will be written into the file the dialog just made, so it goes.
+            viewModelScope.launch(io) { target.discard() }
+            return
+        }
         val file = pending
         if (file == null) {
             // The process was replaced while the save dialog was open; the scratch file went
@@ -289,6 +295,13 @@ class BackupViewModel(
             endFlow()
             mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
         }
+    }
+
+    /** A system file dialog could not be opened: the flow ends, saying why. */
+    fun noFilePicker() {
+        endFlow()
+        clearMessages()
+        mutableProblem.value = NO_FILE_PICKER
     }
 
     /** Stops the flow under way, at any step, and removes its scratch file. */
