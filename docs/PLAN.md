@@ -226,7 +226,8 @@ applying another device's rows all or none, references checked once the whole ba
 a series keeping each device's own progress. An unsent edit that loses to a newer one is
 reported, not yet shown. Tested with two and three stores trading rows
 (`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
-second row for one bank reference or one planned date is refused whole, naming the row.
+second row for one bank reference or one planned date, or a second live limit on the same
+spending over overlapping dates, is refused whole, naming the rows.
 
 **Transport: a shared Google Drive folder, one change log per device.** One person creates the
 folder and shares it; the other opens it through Google's picker, which should let the app
@@ -234,7 +235,10 @@ reach it under `drive.file` alone — to be confirmed first in this phase, since
 Drive scope would mean Google's app verification. Each device appends only to its own log and reads the
 others', so no file is ever written by two devices and Drive never sees a conflict. Nothing we
 host is involved, and at a ledger's size Drive costs nothing. The transport sits behind a
-trait in `crates/sync`, so the tests run without Drive.
+trait in `crates/sync`, so the tests run without Drive. A batch can be refused for pointing
+at a row that is in another device's log not yet read (a row edited on one device whose
+parent came from a third), so the transport treats a refusal as "try again after the other
+logs", not as the end of the sync.
 
 **End-to-end encryption.** The logs are encrypted under a ledger key only the devices hold;
 Google stores ciphertext. The key reaches a new device by a QR code shown on one and scanned
@@ -265,6 +269,13 @@ each decided in `crates/sync` and tested against two stores before any screen:
   on the other device" is decided in this phase.
 - **Deleting a category** moves its rows, rules and budgets; the moves must apply cleanly
   wherever they arrive.
+- **Budgets on the same spending.** Two devices can each set a limit on one category over
+  overlapping dates; today the batch is refused, naming both. The rule settles which stands.
+- **Rules that span rows, with the edits that need them.** Categories nest one level only,
+  and a transfer is two legs that agree; neither is checked on rows that arrive, because
+  nothing can yet move a category under another or record a transfer. Each check lands with
+  its edit, since two devices could otherwise nest two categories under each other, or send
+  one leg of a transfer without the other.
 
 **What it is not.** Changes arrive when the app syncs — on opening and periodically in the
 background — so in minutes, not seconds. Everyone sharing a ledger can edit all of it; there

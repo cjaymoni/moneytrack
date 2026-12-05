@@ -24,16 +24,18 @@ use crate::sql::{self, Reader};
 /// For error messages about the sync columns themselves.
 const ENTITY: &str = "synced row";
 
-/// What applying a batch of rows from another device did.
+/// What applying a batch of rows from another device did, counted in copies: a batch that
+/// carries two copies of one row counts each, so the four counts add up to the batch's
+/// length.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
-    /// Rows this device did not have, now written.
+    /// Copies of rows this device did not have, now written.
     pub inserted: usize,
-    /// Rows this device had an older copy of, now replaced.
+    /// Copies newer than what this device had, written over it.
     pub replaced: usize,
-    /// Rows this device has a newer copy of, left as they are.
+    /// Copies older than what this device has, left out.
     pub kept: usize,
-    /// Rows this device already had at exactly this write.
+    /// Copies of exactly the write this device already has.
     pub same: usize,
     /// Rows where a change made on this device, not yet sent, lost to a newer one from
     /// elsewhere. Only reported: whether to show it is still open (`docs/PLAN.md`).
@@ -120,6 +122,30 @@ impl Synced {
         }
     }
 
+    /// The synced tables whose rows point at rows of this one.
+    const fn pointed_at_by(self) -> &'static [Self] {
+        match self {
+            Self::Accounts => &[Self::Recurring, Self::Transactions],
+            Self::Categories => &[
+                Self::Categories,
+                Self::Recurring,
+                Self::Transactions,
+                Self::CategoryRules,
+                Self::Budgets,
+            ],
+            Self::Recurring => &[Self::Transactions],
+            Self::Transactions | Self::CategoryRules | Self::Budgets => &[],
+        }
+    }
+
+    /// What a row of the table named `name` is called, for a table the sync carries.
+    fn entity_of(name: &str) -> Option<&'static str> {
+        Self::IN_ORDER
+            .into_iter()
+            .find(|synced| synced.name() == name)
+            .map(Self::entity)
+    }
+
     /// The order unsent rows are read in. A category's parent goes before it, so a batch
     /// cut short never sends a subcategory ahead of the category it sits in.
     const fn sending_order(self) -> &'static str {
@@ -176,7 +202,7 @@ impl Store {
     /// being lost behind the copy already sent.
     ///
     /// # Errors
-    /// [`StoreError::Invalid`] for a stamp outside the years the schema allows, or
+    /// [`StoreError::Invalid`] for a stamp too far from 1970 to count in milliseconds, or
     /// [`StoreError::Database`].
     pub fn mark_sent(&self, sent: &[Row]) -> Result<usize, StoreError> {
         let mut by_table: HashMap<Synced, Vec<serde_json::Value>> = HashMap::new();
@@ -235,11 +261,16 @@ impl Store {
     /// A series keeps this device's own progress through it (`generated_through`): a new
     /// series starts with none, and a replaced one keeps what it had.
     ///
+    /// A budget is checked against the live budgets once the batch is written, as setting
+    /// one here is: two devices that each set a limit on the same spending over overlapping
+    /// dates are refused, naming both, until budgets get a merge rule of their own.
+    ///
     /// # Errors
-    /// [`StoreError::Invalid`] for a row the model refuses, or one pointing at a row this
-    /// device does not have and the batch does not bring; [`StoreError::Database`] for a
-    /// write the schema refuses, such as a second row for one bank reference. Nothing is
-    /// written on any error.
+    /// [`StoreError::Invalid`] for a row the model refuses, one pointing at a row this
+    /// device does not have and the batch does not bring, or a budget overlapping another;
+    /// [`StoreError::Database`] for a write the schema refuses, such as a second row for one
+    /// bank reference. Nothing is written on any of these. A failure telling the screens,
+    /// after the commit, leaves the rows written.
     pub fn apply_incoming(&self, rows: &[Row]) -> Result<Applied, StoreError> {
         for row in rows {
             row.validate().map_err(|reason| StoreError::Invalid {
@@ -264,6 +295,9 @@ impl Store {
         let mut held = local_versions(&transaction, rows)?;
         let mut applied = Applied::default();
         let mut written: HashSet<Synced> = HashSet::new();
+        let mut arrived_ids: HashSet<Uuid> = HashSet::new();
+        // Checked against the others once all are in, as they then stand.
+        let mut budgets_written: HashSet<Uuid> = HashSet::new();
         for row in rows {
             let synced = Synced::of(row);
             let key = (synced, row.id());
@@ -290,6 +324,10 @@ impl Store {
             }
             write(&transaction, row)?;
             written.insert(synced);
+            arrived_ids.insert(row.id());
+            if synced == Synced::Budgets {
+                budgets_written.insert(row.id());
+            }
             held.insert(
                 key,
                 Local {
@@ -299,7 +337,8 @@ impl Store {
             );
         }
 
-        refuse_dangling(&transaction)?;
+        refuse_dangling(&transaction, &written, &arrived_ids)?;
+        refuse_overlapping_budgets(&transaction, &budgets_written)?;
         transaction
             .commit()
             .map_err(|error| StoreError::database("commit rows from another device", &error))?;
@@ -390,38 +429,96 @@ fn read_local(synced: Synced, row: &rusqlite::Row<'_>) -> Result<(Uuid, Local), 
 
 /// Refuses a batch that leaves a row pointing at one this device does not have, naming
 /// the row, before the commit would refuse it without saying which.
-fn refuse_dangling(connection: &Connection) -> Result<(), StoreError> {
-    let dangling: Option<(String, i64, String)> = connection
-        .query_row("PRAGMA foreign_key_check", [], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
-        .optional()
-        .map_err(|error| StoreError::database("check the batch's references", &error))?;
-    let Some((table, rowid, parent)) = dangling else {
-        return Ok(());
-    };
-    let Some(synced) = Synced::IN_ORDER
+///
+/// Checks only the tables written and the tables that point at them: a row elsewhere
+/// cannot have lost its reference to this batch.
+fn refuse_dangling(
+    connection: &Connection,
+    written: &HashSet<Synced>,
+    arrived: &HashSet<Uuid>,
+) -> Result<(), StoreError> {
+    let checked: HashSet<Synced> = written
+        .iter()
+        .flat_map(|synced| core::iter::once(*synced).chain(synced.pointed_at_by().iter().copied()))
+        .collect();
+    for synced in Synced::IN_ORDER
         .into_iter()
-        .find(|synced| synced.name() == table)
-    else {
+        .filter(|synced| checked.contains(synced))
+    {
+        let dangling: Option<(i64, String)> = connection
+            .query_row(
+                &format!("PRAGMA foreign_key_check({})", synced.name()),
+                [],
+                |row| Ok((row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|error| StoreError::database("check the batch's references", &error))?;
+        let Some((rowid, parent)) = dangling else {
+            continue;
+        };
+        let id: String = connection
+            .query_row(
+                &format!("SELECT id FROM {} WHERE rowid = ?1", synced.name()),
+                [rowid],
+                |row| row.get(0),
+            )
+            .map_err(|error| StoreError::database("name a row with a missing reference", &error))?;
         return Err(StoreError::Invalid {
-            entity: ENTITY,
-            reason: format!("a row in {table} points at a {parent} row this device does not have"),
+            entity: synced.entity(),
+            reason: dangling_reason(&id, &parent, arrived),
         });
+    }
+    Ok(())
+}
+
+/// Says which row lost its reference, whose row it is, and what it points at.
+fn dangling_reason(id: &str, parent: &str, arrived: &HashSet<Uuid>) -> String {
+    let whose = if Uuid::parse_str(id).is_ok_and(|id| arrived.contains(&id)) {
+        "from another device"
+    } else {
+        "on this device"
     };
-    let id: String = connection
-        .query_row(
-            &format!("SELECT id FROM {} WHERE rowid = ?1", synced.name()),
-            [rowid],
-            |row| row.get(0),
+    // A row points at its account by id and currency together.
+    let missing = if parent == Synced::Accounts.name() {
+        "an account this device does not have in that currency".to_owned()
+    } else {
+        format!(
+            "a {} this device does not have",
+            Synced::entity_of(parent).unwrap_or(parent)
         )
-        .map_err(|error| StoreError::database("name a row with a missing reference", &error))?;
-    Err(StoreError::Invalid {
-        entity: synced.entity(),
-        reason: format!(
-            "{id} from another device points at a {parent} row this device does not have"
-        ),
-    })
+    };
+    format!("{id} {whose} points at {missing}")
+}
+
+/// Refuses a budget from another device that overlaps a live one on the same spending,
+/// as setting it here would be refused. Read back as stored, so a budget the batch also
+/// deleted, or one it carried twice, is judged by where it ended up.
+fn refuse_overlapping_budgets(
+    connection: &Connection,
+    written: &HashSet<Uuid>,
+) -> Result<(), StoreError> {
+    if written.is_empty() {
+        return Ok(());
+    }
+    let live = budgets::all(connection)?;
+    for budget in live
+        .iter()
+        .filter(|budget| written.contains(budget.id.as_uuid()))
+    {
+        if let Some(other) = live.iter().find(|other| budget.conflicts_with(other)) {
+            return Err(StoreError::Invalid {
+                entity: Synced::Budgets.entity(),
+                reason: format!(
+                    "{} from another device overlaps {}, another {} {} limit on the same spending",
+                    budget.id,
+                    other.id,
+                    budget.period.as_str(),
+                    budget.cap.currency().code()
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Writes one row from another device: inserted if new, every column replaced if not.

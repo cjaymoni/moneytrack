@@ -66,9 +66,9 @@ impl Row {
 
     /// Checks the row on its own, as its model does.
     ///
-    /// What needs other rows (a category's parent, a row's account, overlapping budgets) is
-    /// not checked here: those rows may arrive in the same batch, and the store checks
-    /// references when the batch is written.
+    /// What needs other rows is not checked here, since those rows may arrive in the same
+    /// batch. The store checks references and overlapping budgets once the batch is
+    /// written; one level of category nesting and transfer pairs are not checked yet.
     ///
     /// # Errors
     /// [`ValidationError`] naming the first field that fails.

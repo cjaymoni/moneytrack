@@ -630,7 +630,11 @@ fn a_row_pointing_at_one_never_sent_is_refused_naming_it_and_nothing_is_written(
         StoreError::Invalid { entity, reason } => {
             assert_eq!(entity, "transaction");
             assert!(reason.contains(&row.id.to_string()), "{reason}");
-            assert!(reason.contains("accounts"), "{reason}");
+            assert!(reason.contains("from another device"), "{reason}");
+            assert!(
+                reason.contains("an account this device does not have"),
+                "{reason}"
+            );
         }
         other => panic!("expected a refusal naming the row, got {other:?}"),
     }
@@ -740,8 +744,23 @@ fn two_copies_of_one_row_settle_on_the_newer_whichever_comes_first() {
     let newer_first: Vec<Row> = newer.iter().chain(older.iter()).cloned().collect();
     let older_first: Vec<Row> = older.iter().chain(newer.iter()).cloned().collect();
 
-    mac.store.apply_incoming(&newer_first).unwrap();
-    tablet.store.apply_incoming(&older_first).unwrap();
+    let on_mac = mac.store.apply_incoming(&newer_first).unwrap();
+    let on_tablet = tablet.store.apply_incoming(&older_first).unwrap();
+
+    // Counted in copies: every row comes twice, and only the row edited between the two
+    // reads differs between them.
+    let n = older.len();
+    assert_eq!(newer.len(), n);
+    let counts = |applied: &Applied| {
+        (
+            applied.inserted,
+            applied.replaced,
+            applied.kept,
+            applied.same,
+        )
+    };
+    assert_eq!(counts(&on_mac), (n, 0, 1, n - 1));
+    assert_eq!(counts(&on_tablet), (n, 1, 0, n - 1));
 
     for device in [&mac, &tablet] {
         let rows = device.store.transactions_for_account(account.id).unwrap();
@@ -906,4 +925,224 @@ fn a_stamp_before_1970_round_trips() {
         "marked sent at its floored stamp"
     );
     assert_eq!(everything(&mac), sent);
+}
+
+#[test]
+fn a_subcategory_whose_category_never_came_is_refused_naming_it() {
+    let (phone, mac) = (device(), device());
+    let parent = phone
+        .store
+        .create_category(&mt_store::NewCategory {
+            name: "Transport".to_owned(),
+            kind: CategoryKind::Expense,
+            parent_id: None,
+        })
+        .unwrap();
+    let child = phone
+        .store
+        .create_category(&mt_store::NewCategory {
+            name: "Trotro".to_owned(),
+            kind: CategoryKind::Expense,
+            parent_id: Some(parent.id),
+        })
+        .unwrap();
+    let rows: Vec<Row> = phone
+        .store
+        .unsent(usize::MAX)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.id() != *parent.id.as_uuid())
+        .collect();
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    let StoreError::Invalid { entity, reason } = refused else {
+        panic!("expected a refusal naming the subcategory, got {refused:?}");
+    };
+    assert_eq!(entity, "category");
+    assert_eq!(
+        reason,
+        format!(
+            "{} from another device points at a category this device does not have",
+            child.id
+        )
+    );
+    assert!(mac.store.categories().unwrap().is_empty());
+}
+
+#[test]
+fn a_planned_row_whose_series_never_came_is_refused_naming_it() {
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    let series = phone
+        .store
+        .create_recurring(&rent(account.id), date!(2026 - 11 - 15))
+        .unwrap();
+    let rows: Vec<Row> = phone
+        .store
+        .unsent(usize::MAX)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.id() != *series.id.as_uuid())
+        .collect();
+    assert!(rows.iter().any(|row| matches!(row, Row::Transaction(_))));
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    let StoreError::Invalid { entity, reason } = refused else {
+        panic!("expected a refusal naming a planned row, got {refused:?}");
+    };
+    assert_eq!(entity, "transaction");
+    assert!(
+        reason.ends_with("from another device points at a series this device does not have"),
+        "{reason}"
+    );
+    assert!(mac.store.accounts().unwrap().is_empty());
+}
+
+#[test]
+fn a_row_here_left_without_its_account_in_its_currency_is_named_as_this_devices() {
+    // Nothing can change an account's currency yet; a newer copy from elsewhere could.
+    let (phone, mac) = (device(), device());
+    let account = phone.store.create_account(&wallet(0)).unwrap();
+    send(&phone, &mac);
+    let local = mac
+        .store
+        .record_transaction(&spend(account.id, 500))
+        .unwrap();
+    let usd = Currency::parse("USD").unwrap();
+    let mut changed = phone.store.account(account.id).unwrap();
+    changed.currency = usd;
+    changed.opening_balance = Money::new(0, usd);
+    changed.sync.updated_at += Duration::minutes(1);
+
+    let refused = mac
+        .store
+        .apply_incoming(&[Row::Account(changed)])
+        .unwrap_err();
+
+    let StoreError::Invalid { entity, reason } = refused else {
+        panic!("expected a refusal naming the row here, got {refused:?}");
+    };
+    assert_eq!(entity, "transaction");
+    assert_eq!(
+        reason,
+        format!(
+            "{} on this device points at an account this device does not have in that currency",
+            local.id
+        )
+    );
+    assert_eq!(
+        mac.store.account(account.id).unwrap().currency,
+        ghs_currency()
+    );
+}
+
+fn ghs_currency() -> Currency {
+    Currency::parse("GHS").unwrap()
+}
+
+#[test]
+fn two_devices_limiting_the_same_spending_over_overlapping_dates_are_refused_naming_both() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    send(&phone, &mac);
+    let food = expense_categories(&phone.store)[0].id;
+    let limit = |store: &Store, today| {
+        store
+            .create_budget(
+                &NewBudget {
+                    category_id: Some(food),
+                    period: BudgetPeriod::Weekly,
+                    cap: cedis(50_000),
+                    warn_at_bps: DEFAULT_WARN_BPS,
+                },
+                today,
+            )
+            .unwrap()
+    };
+    // Weekly limits start the day they are set, so the two start on different days and
+    // the schema's one-per-start index does not see them.
+    let on_phone = limit(&phone.store, date!(2026 - 12 - 01));
+    let on_mac = limit(&mac.store, date!(2026 - 12 - 03));
+    let revision = mac.store.revision();
+    let rows = phone.store.unsent(usize::MAX).unwrap();
+
+    let refused = mac.store.apply_incoming(&rows).unwrap_err();
+
+    let StoreError::Invalid { entity, reason } = refused else {
+        panic!("expected a refusal naming both budgets, got {refused:?}");
+    };
+    assert_eq!(entity, "budget");
+    assert!(reason.contains(&on_phone.id.to_string()), "{reason}");
+    assert!(reason.contains(&on_mac.id.to_string()), "{reason}");
+    assert_eq!(mac.store.budgets().unwrap(), vec![on_mac]);
+    assert_eq!(mac.store.revision(), revision);
+}
+
+#[test]
+fn budgets_on_the_same_spending_that_do_not_overlap_both_arrive() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    send(&phone, &mac);
+    let food = expense_categories(&phone.store)[0].id;
+    let weekly = NewBudget {
+        category_id: Some(food),
+        period: BudgetPeriod::Weekly,
+        cap: cedis(50_000),
+        warn_at_bps: DEFAULT_WARN_BPS,
+    };
+    let on_phone = phone
+        .store
+        .create_budget(&weekly, date!(2026 - 12 - 01))
+        .unwrap();
+    // A dollar limit on the same spending is a separate budget by design.
+    let on_mac = mac
+        .store
+        .create_budget(
+            &NewBudget {
+                cap: Money::new(5_000, Currency::parse("USD").unwrap()),
+                ..weekly.clone()
+            },
+            date!(2026 - 12 - 03),
+        )
+        .unwrap();
+
+    send(&phone, &mac);
+
+    let mut held = mac.store.budgets().unwrap();
+    held.sort_by_key(|budget| budget.sync.created_at);
+    assert_eq!(held, vec![on_phone, on_mac]);
+}
+
+#[test]
+fn a_budget_the_batch_also_removes_is_no_overlap() {
+    let (phone, mac) = (device(), device());
+    phone.store.seed_categories().unwrap();
+    send(&phone, &mac);
+    let food = expense_categories(&phone.store)[0].id;
+    let weekly = NewBudget {
+        category_id: Some(food),
+        period: BudgetPeriod::Weekly,
+        cap: cedis(50_000),
+        warn_at_bps: DEFAULT_WARN_BPS,
+    };
+    let on_phone = phone
+        .store
+        .create_budget(&weekly, date!(2026 - 12 - 01))
+        .unwrap();
+    let set = phone.store.unsent(usize::MAX).unwrap();
+    phone.clock.advance(Duration::minutes(1));
+    phone.store.delete_budget(on_phone.id).unwrap();
+    let removed = phone.store.unsent(usize::MAX).unwrap();
+    let on_mac = mac
+        .store
+        .create_budget(&weekly, date!(2026 - 12 - 03))
+        .unwrap();
+    // Both copies in one batch, the live one first.
+    let both: Vec<Row> = set.into_iter().chain(removed).collect();
+
+    mac.store.apply_incoming(&both).unwrap();
+
+    assert_eq!(mac.store.budgets().unwrap(), vec![on_mac]);
 }
