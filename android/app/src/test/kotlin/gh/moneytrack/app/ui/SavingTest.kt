@@ -27,6 +27,7 @@ class SavingTest {
     private class Scripted(
         val open: () -> OutputStream? = { ByteArrayOutputStream() },
         val size: () -> Long? = { 0L },
+        val deleted: () -> Boolean = { true },
     ) : SavedDocument {
         var isDeleted = false
 
@@ -36,7 +37,7 @@ class SavingTest {
 
         override fun delete(): Boolean {
             isDeleted = true
-            return true
+            return deleted()
         }
     }
 
@@ -110,8 +111,8 @@ class SavingTest {
 
     @Test
     fun `a write that fails after opening removes the part-written file and says why`() {
-        // Size would say keep; it must not be asked, the file is already emptied.
-        val document = Scripted(open = { Failing("write") }, size = { 5_120L })
+        // The file is already emptied, so its size must not even be asked.
+        val document = Scripted(open = { Failing("write") }, size = { error("the size was asked") })
 
         val thrown = assertFailsWith<IOException> { write(document) }
 
@@ -157,5 +158,24 @@ class SavingTest {
 
         assertFalse(picked.isDeleted)
         assertTrue(fresh.isDeleted)
+    }
+
+    @Test
+    fun `a removal the provider refuses with an error still reports why the write failed`() {
+        val document = Scripted(open = { Failing("write") }, deleted = { throw SecurityException("read-only") })
+
+        val thrown = assertFailsWith<IOException> { write(document) }
+
+        assertEquals("Drive went away", thrown.message)
+    }
+
+    @Test
+    fun `a removal the provider declines still reports why the write failed`() {
+        val document = Scripted(open = { Failing("write") }, deleted = { false })
+
+        val thrown = assertFailsWith<IOException> { write(document) }
+
+        assertEquals("Drive went away", thrown.message)
+        assertTrue(document.isDeleted, "removal was asked for")
     }
 }

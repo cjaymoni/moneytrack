@@ -10,10 +10,16 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Where a made file is written: the system save dialog's answer, behind an interface for tests. */
 interface SaveTarget {
-    /** Copies [from] to the chosen place. */
+    /**
+     * Copies [from] to the chosen place. On failure, including cancellation, the file is
+     * removed if it was opened (and so emptied), otherwise only if it was already empty,
+     * and the original failure is rethrown.
+     */
     suspend fun write(from: File)
 
     /**
@@ -41,7 +47,7 @@ interface SaveTarget {
 fun isSafeToRemoveUnwritten(sizeInBytes: Long?): Boolean = sizeInBytes == 0L
 
 /** The file the save dialog made, as the three things saving does with it. */
-interface SavedDocument {
+internal interface SavedDocument {
     /** Opens it for writing, emptying it; null if the provider gives no stream. */
     fun openEmptied(): OutputStream?
 
@@ -90,9 +96,11 @@ internal fun savingWith(document: SavedDocument, what: String): SaveTarget = obj
             isOpened = true
             stream.use { output -> from.inputStream().use { it.copyTo(output) } }
         } catch (failure: Exception) {
-            // Cancelled or not, a file opened is emptied or part written: it goes. Neither
-            // removal suspends, so a cancelled caller still gets it done.
-            if (isOpened) discard() else discardIfEmpty()
+            // Cancelled or not, a file opened is emptied or part written: it goes. Not
+            // cancellable, so a cancelled caller still gets it done even if a removal ever
+            // comes to suspend. Today's copy blocks and never sees a cancellation; this
+            // guards a cancellable one.
+            withContext(NonCancellable) { if (isOpened) discard() else discardIfEmpty() }
             throw failure
         }
     }
