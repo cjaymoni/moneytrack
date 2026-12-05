@@ -81,7 +81,8 @@ impl Store {
         }
         let written_at = sql::to_stored_precision(ENTITY, self.now())?;
         let connection = self.connection()?;
-        attach(&connection, path, &passphrase)?;
+        // SQLite may have made the file before refusing it; nothing was there before.
+        attach(&connection, path, &passphrase).map_err(|error| remove_partial(to, error))?;
         let written = export(&connection, written_at, self.device_id().to_string());
         let detached = detach(&connection);
         drop(connection);
@@ -99,7 +100,7 @@ impl Store {
     ///
     /// # Errors
     /// As [`inspect_backup`], or [`StoreError::Database`] if the copy fails, in which case the
-    /// ledger is as it was.
+    /// ledger is as it was. Once the copy has committed this returns `Ok`.
     pub fn restore(&self, from: &Path, passphrase: &str) -> Result<BackupSummary, StoreError> {
         let passphrase = normalised(passphrase);
         let path = path_text(from)?;
@@ -113,10 +114,12 @@ impl Store {
         let mut connection = self.connection()?;
         attach(&connection, path, &passphrase)?;
         let copied = replace_tables(&mut connection);
-        let detached = detach(&connection);
+        // A detach that fails leaves the scratch copy attached, which the next attach clears.
+        // It is not the restore's failure: once the copy has committed, the ledger is the
+        // backup's, and saying otherwise would leave the screens showing the old one.
+        let _still_attached = detach(&connection);
         drop(connection);
         copied?;
-        detached?;
         self.published(&Table::ALL)?;
         Ok(summary)
     }
@@ -179,7 +182,19 @@ fn invalid(reason: &str) -> StoreError {
 /// Attaches the file at `path` as [`ATTACHED`], keyed by the passphrase. Bound, not spliced:
 /// a passphrase is anything the person typed. Bound as text, SQLCipher runs it through its
 /// key derivation; a blob would be taken as a raw key.
+/// Attaches the backup at `path` under its passphrase, first letting go of one an earlier
+/// call could not detach, so a failed detach never blocks the next backup or restore.
 fn attach(connection: &Connection, path: &str, passphrase: &str) -> Result<(), StoreError> {
+    let is_left_attached = connection
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_database_list WHERE name = ?1)",
+            [ATTACHED],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|error| StoreError::database("look for a backup left attached", &error))?;
+    if is_left_attached {
+        detach(connection)?;
+    }
     connection
         .execute(
             &format!("ATTACH DATABASE ?1 AS {ATTACHED} KEY ?2"),
@@ -323,8 +338,11 @@ fn live_count(connection: &Connection, schema: &str, table: &str) -> Result<usiz
 /// Empties every ledger table and refills it from the attached backup, in one transaction.
 ///
 /// All the deletes run before any insert: a delete that cascades would otherwise empty a
-/// table already refilled. Foreign keys are checked at the commit, so the inserts need no
-/// particular order. Columns are named, not `*`, so a column order that differs between the
+/// table already refilled. And each table is emptied before the tables it points at:
+/// deferring foreign keys defers only the check, not an `ON DELETE` action, so emptying
+/// `accounts` first would set every statement line's account to null and break the check
+/// that a statement line has one. Foreign keys are checked at the commit, so the inserts
+/// need no particular order. Columns are named, not `*`, so a column order that differs between the
 /// two files cannot shift values into the wrong column.
 fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
     let tables = ledger_tables(connection)?;
@@ -347,9 +365,9 @@ fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
     transaction
         .execute_batch("PRAGMA defer_foreign_keys = ON;")
         .map_err(|error| StoreError::database("defer foreign keys for a restore", &error))?;
-    for (table, _) in &columns {
+    for table in children_first(&transaction, &tables)? {
         transaction
-            .execute(&format!("DELETE FROM main.{}", quoted(table)), [])
+            .execute(&format!("DELETE FROM main.{}", quoted(&table)), [])
             .map_err(|error| {
                 StoreError::database(format!("empty {table} for a restore"), &error)
             })?;
@@ -373,6 +391,46 @@ fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
     transaction
         .commit()
         .map_err(|error| StoreError::database("commit a restore", &error))
+}
+
+/// [tables] in an order that empties each one before any table it points at, read from the
+/// schema's own foreign keys so a table added later takes its place without a list to
+/// update. A table pointing at itself (a category's parent) empties in one statement.
+///
+/// # Errors
+/// [`StoreError::Invalid`] for tables that point at each other in a ring, which no order
+/// can empty without firing an action; or a database error reading the schema.
+fn children_first(connection: &Connection, tables: &[String]) -> Result<Vec<String>, StoreError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT DISTINCT m.name, f.\"table\"
+             FROM main.sqlite_schema AS m, pragma_foreign_key_list(m.name) AS f
+             WHERE m.type = 'table' AND f.\"table\" <> m.name",
+        )
+        .map_err(|error| StoreError::database("read the ledger's foreign keys", &error))?;
+    let references = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|error| StoreError::database("read the ledger's foreign keys", &error))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| StoreError::database("read a foreign key", &error))?;
+
+    let mut left: Vec<&String> = tables.iter().collect();
+    let mut order = Vec::with_capacity(tables.len());
+    while !left.is_empty() {
+        // A table is free once no table still to be emptied points at it.
+        let free = left.iter().position(|candidate| {
+            !references.iter().any(|(child, parent)| {
+                parent == *candidate && child != *candidate && left.contains(&child)
+            })
+        });
+        let Some(at) = free else {
+            return Err(invalid("the ledger's tables point at each other in a ring"));
+        };
+        order.push(left.remove(at).clone());
+    }
+    Ok(order)
 }
 
 /// The ledger's own tables, less the ones a restore keeps.
@@ -425,6 +483,82 @@ fn quoted(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ledger_empties_every_table_before_the_ones_it_points_at() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate::migrate(&mut connection).unwrap();
+        let tables = ledger_tables(&connection).unwrap();
+
+        let order = children_first(&connection, &tables).unwrap();
+
+        assert_eq!(order.len(), tables.len());
+        let at = |name: &str| order.iter().position(|it| it == name).unwrap();
+        for child in [
+            "inbox_items",
+            "transactions",
+            "recurring",
+            "import_mappings",
+        ] {
+            assert!(
+                at(child) < at("accounts"),
+                "{child} before accounts in {order:?}"
+            );
+        }
+        for child in ["inbox_items", "transactions", "budgets", "category_rules"] {
+            assert!(
+                at(child) < at("categories"),
+                "{child} before categories in {order:?}"
+            );
+        }
+        assert!(at("transactions") < at("recurring"));
+        assert!(at("attachments") < at("transactions"));
+    }
+
+    #[test]
+    fn a_backup_left_attached_is_let_go_before_the_next_one() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let first = directory.path().join("first");
+        let second = directory.path().join("second");
+        let connection = Connection::open_in_memory().unwrap();
+        attach(
+            &connection,
+            first.to_str().unwrap(),
+            "correct horse battery",
+        )
+        .unwrap();
+
+        attach(
+            &connection,
+            second.to_str().unwrap(),
+            "correct horse battery",
+        )
+        .unwrap();
+
+        let file: String = connection
+            .query_row(
+                "SELECT file FROM pragma_database_list WHERE name = ?1",
+                [ATTACHED],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(file.ends_with("second"), "{file}");
+    }
+
+    #[test]
+    fn tables_pointing_at_each_other_in_a_ring_are_refused() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE a (id TEXT PRIMARY KEY, b_id TEXT REFERENCES b (id));
+                 CREATE TABLE b (id TEXT PRIMARY KEY, a_id TEXT REFERENCES a (id));",
+            )
+            .unwrap();
+
+        let refused = children_first(&connection, &["a".to_owned(), "b".to_owned()]).unwrap_err();
+
+        assert!(matches!(refused, StoreError::Invalid { .. }), "{refused:?}");
+    }
 
     #[test]
     fn a_passphrase_is_measured_in_characters_not_bytes() {

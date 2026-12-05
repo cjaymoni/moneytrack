@@ -2,9 +2,14 @@ package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
+import gh.moneytrack.app.settings.eraseOrSay
 import gh.moneytrack.app.ui.logFailure
 import gh.moneytrack.core.Ledger
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -30,11 +35,38 @@ class Erasure(
 ) {
     private val lock = Mutex()
 
+    private val mutableFinished = MutableStateFlow(0)
+
     /**
-     * Returns once no erase is under way. An open waits on this first, so it never makes a
-     * key between the erase deleting the file and deleting the key.
+     * How many erases have ended, whether or not they finished the job. Each one closed the
+     * ledger, so a screen opened before the latest holds a closed one and must start afresh.
      */
-    suspend fun awaitQuiet() = lock.withLock { }
+    val finished: StateFlow<Int> = mutableFinished.asStateFlow()
+
+    private val mutableProblem = MutableStateFlow<String?>(null)
+
+    /** What to tell the person about the last erase if it stopped part way, until dismissed. */
+    val problem: StateFlow<String?> = mutableProblem.asStateFlow()
+
+    /** Erases, then records how it went in [problem] and [finished]. Never throws but to cancel. */
+    suspend fun eraseAndSay() {
+        try {
+            mutableProblem.value = eraseOrSay(::run)
+        } finally {
+            mutableFinished.update { it + 1 }
+        }
+    }
+
+    fun dismissProblem() {
+        mutableProblem.value = null
+    }
+
+    /**
+     * Runs [open] with no erase under way, and keeps any from starting until it ends. So an
+     * open never makes a key between an erase deleting the file and deleting the key, and an
+     * erase never deletes a file an open is still making.
+     */
+    suspend fun <T> whileQuiet(open: suspend () -> T): T = lock.withLock { open() }
 
     /**
      * Closes the ledger and erases it.
@@ -44,11 +76,12 @@ class Erasure(
      */
     suspend fun run() = lock.withLock {
         opening.forget()?.let { last ->
-            // An open asked for after this took the lock is still waiting on it: stop it,
-            // rather than wait for something that waits for this.
+            // With the lock held here, an open has either finished or not begun: one still
+            // waiting for the lock is stopped before it opens anything. A finished one is
+            // shut, which waits for any call still running on it.
             last.cancel()
             last.join()
-            if (!last.isCancelled) last.await().close()
+            if (!last.isCancelled) last.await().shut()
         }
         Ledger.deleteFiles(ledgerFile)
         forgetKey()

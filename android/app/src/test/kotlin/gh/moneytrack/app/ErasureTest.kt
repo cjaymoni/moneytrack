@@ -16,11 +16,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import uniffi.mt_ffi.AccountKind
 
@@ -38,10 +41,17 @@ class ErasureTest {
     private val opened = mutableListOf<Ledger>()
 
     private lateinit var erasure: Erasure
+    /** Held open part way through by a test that wants an open in flight. */
+    private var openPause: CompletableDeferred<Unit>? = null
+    private var openStarted = CompletableDeferred<Unit>()
+
     private val opening: Reopening<Ledger> = Reopening(scope) {
-        erasure.awaitQuiet()
-        check(!openFails) { "the Keystore is locked" }
-        Ledger.open(ledgerFile, key).also { opened += it }
+        erasure.whileQuiet {
+            openStarted.complete(Unit)
+            openPause?.await()
+            check(!openFails) { "the Keystore is locked" }
+            Ledger.open(ledgerFile, key).also { opened += it }
+        }
     }
 
     init {
@@ -152,8 +162,62 @@ class ErasureTest {
         assertNull(eraseOrSay { })
     }
 
+    @Test
+    fun `an erase asked for while the ledger is opening waits for it, then shuts it`() = runBlocking {
+        Ledger.open(ledgerFile, key).use { it.openAccount("Wallet", AccountKind.MOMO, "GHS", 0) }
+        openPause = CompletableDeferred()
+        val opened = opening.current()
+        openStarted.await()
+
+        val erasing = async(Dispatchers.Default) { erasure.run() }
+        delay(PAUSE_MILLIS)
+        assertFalse(erasing.isCompleted, "the erase waits for the open")
+        openPause!!.complete(Unit)
+        erasing.await()
+
+        val ledger = opened.await()
+        assertFailsWith<Exception> { ledger.accounts() }
+        assertFalse(ledgerFile.exists())
+        assertEquals(false, forgottenWhileFileExisted)
+    }
+
+    @Test
+    fun `a key that will not go after the files have leaves a fresh ledger to open`() = runBlocking {
+        Ledger.open(ledgerFile, key).use { it.openAccount("Wallet", AccountKind.MOMO, "GHS", 0) }
+        val stuck = Erasure(opening, ledgerFile, scratch, settings) { throw IllegalStateException("the Keystore said no") }
+        erasure = stuck
+
+        stuck.eraseAndSay()
+
+        assertEquals(ERASE_FAILED, stuck.problem.value)
+        assertEquals(1, stuck.finished.value)
+        assertFalse(ledgerFile.exists())
+        assertTrue(opening.current().await().accounts().isEmpty())
+        stuck.dismissProblem()
+        assertNull(stuck.problem.value)
+    }
+
+    @Test
+    fun `an erase that works says nothing and is counted`() = runBlocking {
+        erasure.eraseAndSay()
+
+        assertNull(erasure.problem.value)
+        assertEquals(1, erasure.finished.value)
+    }
+
+    @Test
+    fun `screens opened before the latest erase hold a closed ledger`() {
+        val watch = EraseWatch(seenAt = 2)
+
+        assertFalse(holdsErasedLedger(watch, 2))
+        assertTrue(holdsErasedLedger(watch, 3))
+    }
+
     private companion object {
         /** Ample for an open that does not wait to make its file under the old key. */
         const val OPEN_WINDOW_MILLIS = 300L
+
+        /** Long enough that an erase that did not wait would have finished. */
+        const val PAUSE_MILLIS = 300L
     }
 }

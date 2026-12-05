@@ -417,6 +417,17 @@ impl Store {
             .map_err(|error| StoreError::database("begin accepting", &error))?;
         let ids: Vec<InboxItemId> = decisions.iter().map(|decision| decision.line).collect();
         let mut pending = pending(&transaction, &ids)?;
+        // Read once for every line, then checked line by line in the order asked.
+        let wanted: Vec<CategoryId> = decisions
+            .iter()
+            .filter_map(|decision| decision.category_id)
+            .collect();
+        let categories_named = categories::names_and_kinds(&transaction, &wanted)?;
+        let accounts_used: Vec<AccountId> = pending
+            .values()
+            .filter_map(|row| row.candidate.account_id)
+            .collect();
+        let live_accounts = accounts::live_among(&transaction, &accounts_used)?;
 
         let mut lines = Vec::with_capacity(decisions.len());
         for decision in decisions {
@@ -424,9 +435,15 @@ impl Store {
                 .remove(&decision.line)
                 .ok_or_else(|| not_found(decision.line))?;
             if let Some(category) = decision.category_id {
-                categories::require(&transaction, category, row.candidate.direction)?;
+                categories::require_among(&categories_named, category, row.candidate.direction)?;
             }
-            accounts::one(&transaction, account_of(&row)?)?;
+            let account = account_of(&row)?;
+            if !live_accounts.contains(&account) {
+                return Err(StoreError::NotFound {
+                    entity: "account",
+                    id: account.to_string(),
+                });
+            }
             let ledger = ledger_row(&row, decision.category_id, device, now)?;
             lines.push(Accepting {
                 row,

@@ -1,5 +1,7 @@
 //! Categories: what a row was for.
 
+use std::collections::HashMap;
+
 use mt_core::enums::{CategoryKind, Direction};
 use mt_core::ids::CategoryId;
 use mt_core::model::{Category, SyncMeta};
@@ -151,6 +153,23 @@ pub(crate) fn require(
     direction: Direction,
 ) -> Result<(), StoreError> {
     let (name, kind) = name_and_kind(connection, id)?;
+    require_kind(&name, kind, direction)
+}
+
+/// As [`require`], against categories already read with [`names_and_kinds`].
+pub(crate) fn require_among(
+    found: &HashMap<CategoryId, (String, CategoryKind)>,
+    id: CategoryId,
+    direction: Direction,
+) -> Result<(), StoreError> {
+    let (name, kind) = found.get(&id).ok_or_else(|| StoreError::NotFound {
+        entity: ENTITY,
+        id: id.to_string(),
+    })?;
+    require_kind(name, *kind, direction)
+}
+
+fn require_kind(name: &str, kind: CategoryKind, direction: Direction) -> Result<(), StoreError> {
     if kind != direction.category_kind() {
         return Err(StoreError::Invalid {
             entity: ENTITY,
@@ -161,6 +180,42 @@ pub(crate) fn require(
         });
     }
     Ok(())
+}
+
+/// The live categories among `ids`, each with its name and kind, in one query; an id not in
+/// the answer is a category that does not exist or was deleted.
+pub(crate) fn names_and_kinds(
+    connection: &rusqlite::Connection,
+    ids: &[CategoryId],
+) -> Result<HashMap<CategoryId, (String, CategoryKind)>, StoreError> {
+    let wanted: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    let wanted = serde_json::to_string(&wanted).map_err(|error| StoreError::Invalid {
+        entity: ENTITY,
+        reason: error.to_string(),
+    })?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, name, kind FROM categories
+             WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
+        )
+        .map_err(|error| StoreError::database("prepare to read categories", &error))?;
+    let rows = statement
+        .query_map([wanted], |row| {
+            Ok(Reader::new(ENTITY, row).and_then(|reader| {
+                Ok((
+                    reader.id::<CategoryId>("id")?,
+                    (reader.text("name")?, reader.variant("kind")?),
+                ))
+            }))
+        })
+        .map_err(|error| StoreError::database("read categories", &error))?;
+    let mut found = HashMap::with_capacity(ids.len());
+    for row in rows {
+        let (id, named) =
+            row.map_err(|error| StoreError::database("read a category", &error))??;
+        found.insert(id, named);
+    }
+    Ok(found)
 }
 
 /// A live category's name and kind, or [`StoreError::NotFound`], on a connection the caller

@@ -405,3 +405,170 @@ fn a_database_that_looks_like_a_backup_but_is_not_marked_as_one_is_refused() {
     ));
     assert_eq!(other.accounts().unwrap()[0].id, own.id);
 }
+
+// ------------------------------------------------------------------ a phone in use ----
+
+mod in_use {
+    use super::{PASSPHRASE, backup_path, other_phone};
+    use crate::common::{cedis, store, wallet};
+    use mt_core::enums::{BudgetPeriod, Direction, InboxSource, RecurrenceFreq};
+    use mt_core::ingest::csv::{self, AmountColumns, Delimiter, Mapping};
+    use mt_core::ingest::{DateFormat, Statement};
+    use mt_core::money::Currency;
+    use mt_store::{Acceptance, DEFAULT_WARN_BPS, NewBudget, NewRecurring, StatementImport, Store};
+    use time::UtcOffset;
+    use time::macros::date;
+
+    fn statement(rows: &[&str]) -> Statement {
+        let mapping = Mapping {
+            delimiter: Delimiter::Comma,
+            skip_rows: 0,
+            has_header: true,
+            date: 0,
+            date_format: DateFormat::YearMonthDay,
+            amount: AmountColumns::Signed { column: 2 },
+            label: 1,
+            counterparty: Some(3),
+            reference: None,
+            balance: None,
+        };
+        let mut text = String::from("Date,Description,Amount,Payee\n");
+        for row in rows {
+            text.push_str(row);
+            text.push('\n');
+        }
+        csv::read(text.as_bytes(), &mapping, Currency::parse("GHS").unwrap()).unwrap()
+    }
+
+    fn category(store: &Store, name: &str) -> mt_core::ids::CategoryId {
+        store
+            .categories()
+            .unwrap()
+            .into_iter()
+            .find(|it| it.name == name)
+            .unwrap()
+            .id
+    }
+
+    /// Everything that points at an account, a category, a series or a row: statement
+    /// lines waiting, accepted (teaching a rule) and rejected, a budget, and a series with
+    /// its planned rows.
+    fn use_it(store: &Store, label: &str) {
+        store.seed_categories().unwrap();
+        let account = store.create_account(&wallet(100_000)).unwrap();
+        let rent = category(store, "Rent & housing");
+        store
+            .create_budget(
+                &NewBudget {
+                    category_id: Some(rent),
+                    period: BudgetPeriod::Monthly,
+                    cap: cedis(200_000),
+                    warn_at_bps: DEFAULT_WARN_BPS,
+                },
+                date!(2026 - 11 - 15),
+            )
+            .unwrap();
+        store
+            .create_recurring(
+                &NewRecurring {
+                    account_id: account.id,
+                    direction: Direction::Out,
+                    amount: cedis(150_000),
+                    category_id: Some(rent),
+                    label: format!("{label} rent"),
+                    counterparty: None,
+                    freq: RecurrenceFreq::Monthly,
+                    interval: 1,
+                    starts_on: date!(2026 - 12 - 01),
+                    ends_on: None,
+                    timezone: "Africa/Accra".to_owned(),
+                },
+                date!(2026 - 11 - 15),
+            )
+            .unwrap();
+        store
+            .import_statement(
+                &StatementImport {
+                    account_id: account.id,
+                    source: InboxSource::Csv,
+                    file_name: Some("november.csv"),
+                    statement: &statement(&[
+                        &format!("2026-11-10,{label} kenkey,-25.00,Auntie Esi"),
+                        &format!("2026-11-11,{label} fuel,-300.00,Shell"),
+                        &format!("2026-11-12,{label} refund,40.00,Melcom"),
+                    ]),
+                    mapping: None,
+                },
+                &UtcOffset::UTC,
+            )
+            .unwrap();
+        let lines = store.inbox().unwrap().lines;
+        let named = |word: &str| {
+            lines
+                .iter()
+                .find(|it| it.candidate.label.ends_with(word))
+                .unwrap()
+                .id
+        };
+        store
+            .accept_lines(&[Acceptance {
+                line: named("kenkey"),
+                category_id: Some(category(store, "Eating out")),
+            }])
+            .unwrap();
+        store.reject_line(named("refund")).unwrap();
+    }
+
+    #[test]
+    fn a_phone_in_use_restores_a_backup_of_another_in_use() {
+        let (phone, directory) = store();
+        use_it(&phone, "Source");
+        let path = backup_path(&directory);
+        phone.back_up(&path, PASSPHRASE).unwrap();
+        let (other, _d) = other_phone();
+        use_it(&other, "Target");
+
+        other.restore(&path, PASSPHRASE).unwrap();
+
+        let account = phone.accounts().unwrap()[0].id;
+        assert_eq!(other.accounts().unwrap(), phone.accounts().unwrap());
+        assert_eq!(
+            other.transactions_for_account(account).unwrap(),
+            phone.transactions_for_account(account).unwrap()
+        );
+        assert_eq!(other.categories().unwrap(), phone.categories().unwrap());
+        assert_eq!(other.budgets().unwrap(), phone.budgets().unwrap());
+        assert_eq!(
+            other.recurring_rules().unwrap(),
+            phone.recurring_rules().unwrap()
+        );
+        assert_eq!(other.inbox().unwrap(), phone.inbox().unwrap());
+        assert!(
+            other
+                .inbox()
+                .unwrap()
+                .lines
+                .iter()
+                .all(|it| it.candidate.label.starts_with("Source"))
+        );
+    }
+}
+
+#[test]
+fn a_backup_the_file_system_refuses_leaves_nothing_behind() {
+    let (phone, directory) = filled();
+    let nowhere = directory
+        .path()
+        .join("no-such-folder")
+        .join("moneytrack.backup");
+
+    let refused = phone.back_up(&nowhere, PASSPHRASE).unwrap_err();
+
+    assert!(
+        matches!(refused, StoreError::Database { .. }),
+        "{refused:?}"
+    );
+    assert!(!nowhere.exists());
+    // And the ledger still backs up after it.
+    phone.back_up(&backup_path(&directory), PASSPHRASE).unwrap();
+}

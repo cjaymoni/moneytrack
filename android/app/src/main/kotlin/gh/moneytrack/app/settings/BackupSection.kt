@@ -30,12 +30,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.logFailure
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -157,6 +160,8 @@ private fun PassphraseDialog(
     val showToggle = @Composable { TextButton(onClick = { isShown = !isShown }) { Text(if (isShown) "Hide" else "Show") } }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Kept out of screenshots and the recent-apps picture while a passphrase may show.
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
@@ -185,28 +190,30 @@ private fun PassphraseDialog(
  * Writes to the file the save dialog created. A write that fails leaves an empty or partial
  * file the person named, so it is removed rather than left to be mistaken for a backup.
  */
-private fun savingTo(resolver: ContentResolver, uri: Uri) = SaveTarget { from ->
-    try {
-        val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
-        stream.use { output -> from.inputStream().use { it.copyTo(output) } }
-    } catch (failure: Exception) {
-        if (failure !is CancellationException) discard(resolver, uri)
-        throw failure
-    }
-}
-
-private fun discard(resolver: ContentResolver, uri: Uri) {
-    try {
-        if (!DocumentsContract.deleteDocument(resolver, uri)) {
-            logFailure("remove a backup that was not saved", IllegalStateException("the provider kept it"))
+private fun savingTo(resolver: ContentResolver, uri: Uri) = object : SaveTarget {
+    override suspend fun write(from: File) {
+        try {
+            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
+            stream.use { output -> from.inputStream().use { it.copyTo(output) } }
+        } catch (failure: Exception) {
+            if (failure !is CancellationException) discard()
+            throw failure
         }
-    } catch (refused: Exception) {
-        // The write's own failure is the one reported; this only explains a leftover file.
-        logFailure("remove a backup that was not saved", refused)
+    }
+
+    override suspend fun discard() {
+        try {
+            if (!DocumentsContract.deleteDocument(resolver, uri)) {
+                logFailure("remove a backup that was not saved", IllegalStateException("the provider kept it"))
+            }
+        } catch (refused: Exception) {
+            // Whatever stopped the save is the failure reported; this only explains a leftover file.
+            logFailure("remove a backup that was not saved", refused)
+        }
     }
 }
 
 private fun pickedFrom(resolver: ContentResolver, uri: Uri) = PickedBackup { to ->
     val stream = resolver.openInputStream(uri) ?: throw IOException("the provider gave no stream for the picked file")
-    stream.use { input -> to.outputStream().use { input.copyTo(it) } }
+    stream.use { input -> to.outputStream().use { copyCapped(input, it) } }
 }

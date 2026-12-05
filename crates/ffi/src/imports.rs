@@ -262,13 +262,15 @@ impl Store {
         delimiter: Option<CsvDelimiter>,
     ) -> Result<CsvPreviewDto, StoreError> {
         let account: AccountId = scalar::id("account_id", &account_id)?;
-        let preview = csv::preview(&content, delimiter.map(Into::into)).map_err(refuse_file)?;
         let store = self.device();
-        let saved = blocking("read an import mapping", move || {
+        // Parsed on the blocking pool with the reads, like every other call's work.
+        let (preview, saved) = blocking("preview a statement", move || {
             store.account(account)?;
-            store.import_mapping(account)
+            let saved = store.import_mapping(account)?;
+            Ok((csv::preview(&content, delimiter.map(Into::into)), saved))
         })
         .await?;
+        let preview = preview.map_err(refuse_file)?;
         Ok(CsvPreviewDto {
             delimiter: preview.delimiter.into(),
             rows: preview.rows,

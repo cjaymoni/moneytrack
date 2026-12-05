@@ -111,6 +111,12 @@ pub enum StoreError {
     /// panic in a mutex guard is a bug worth seeing.
     #[error("the database lock is poisoned: a thread failed while holding it")]
     LockPoisoned,
+
+    /// The ledger was closed with [`Store::close`]; nothing more can be read or written.
+    ///
+    /// [`Store::close`]: crate::Store::close
+    #[error("the ledger is closed")]
+    Closed,
 }
 
 impl StoreError {

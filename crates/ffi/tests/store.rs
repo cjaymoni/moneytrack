@@ -240,3 +240,15 @@ async fn a_subscriber_is_told_which_table_changed() {
     );
     assert_eq!(store.revision(), 3);
 }
+
+#[tokio::test]
+async fn a_closed_ledger_refuses_every_call_and_lets_go_of_its_file() {
+    let (store, directory) = store().await;
+    store.create_account(account_input(0)).await.unwrap();
+
+    store.close_ledger().await.unwrap();
+    store.close_ledger().await.unwrap();
+
+    assert_eq!(store.accounts().await.unwrap_err(), StoreError::Closed);
+    assert!(!directory.path().join("ledger.db-wal").exists());
+}

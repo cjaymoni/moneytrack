@@ -408,6 +408,17 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun restore(from: File, passphrase: String): BackupSummaryDto = store.restore(from.absolutePath, passphrase)
 
     /**
+     * Closes the ledger's file once the call running now has finished, then this handle.
+     * Use it before deleting the file: [close] lets go of the handle only, and a call still
+     * running would keep the file open and later tidy away its log by name. Later calls
+     * throw [uniffi.mt_ffi.StoreException.Closed] or [IllegalStateException].
+     */
+    suspend fun shut() {
+        store.closeLedger()
+        close()
+    }
+
+    /**
      * Closes the ledger. Every later call throws [IllegalStateException]; a flow from
      * [touches] or [changes] that is still collected ends quietly when it is cancelled.
      */
@@ -448,10 +459,11 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         private val COMPANIONS = listOf("-wal", "-shm", "-journal")
 
         /**
-         * Deletes the ledger at [file] and SQLite's files beside it. Close every [Ledger] on
+         * Deletes the ledger at [file] and SQLite's files beside it. [shut] every [Ledger] on
          * it first. The write-ahead log goes before the database: were the process to die
          * between the two, a log left beside a fresh database would be replayed into it.
-         * Files that are not there are fine.
+         * Dying there instead leaves the database as of its last checkpoint, older and still
+         * not erased, which deleting again finishes. Files that are not there are fine.
          *
          * @throws java.io.IOException naming the first file that would not delete.
          */

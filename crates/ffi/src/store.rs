@@ -123,6 +123,10 @@ pub enum StoreError {
     #[error("the database lock is poisoned: a thread failed while holding it")]
     LockPoisoned,
 
+    /// The ledger was closed; nothing more can be read or written through this handle.
+    #[error("the ledger is closed")]
+    Closed,
+
     /// The thread the work was handed to did not come back.
     ///
     /// Reachable only if a database call panics, which is a bug in this crate rather than
@@ -180,6 +184,7 @@ impl From<DeviceError> for StoreError {
                 reason,
             },
             DeviceError::LockPoisoned => Self::LockPoisoned,
+            DeviceError::Closed => Self::Closed,
         }
     }
 }
@@ -352,6 +357,19 @@ impl Store {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Store {
+    /// Closes the ledger's file once the call running now has finished; every later call is
+    /// refused with [`StoreError::Closed`]. Closing twice is fine.
+    ///
+    /// Not the handle's own `close` (which only lets go of this handle while running calls
+    /// keep the file open): call this first, before deleting the file.
+    ///
+    /// # Errors
+    /// [`StoreError::LockPoisoned`], or [`StoreError::Database`] if SQLite will not close it.
+    pub async fn close_ledger(&self) -> Result<(), StoreError> {
+        let store = Arc::clone(&self.inner);
+        blocking("close the ledger", move || store.close()).await
+    }
+
     /// This installation's id, as carried on every row it writes.
     ///
     /// Synchronous: it was read once when the store opened and has not changed since.

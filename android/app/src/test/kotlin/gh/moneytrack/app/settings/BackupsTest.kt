@@ -69,7 +69,20 @@ class BackupsTest {
         return step.value
     }
 
-    private fun copyTo(destination: File) = SaveTarget { from -> from.copyTo(destination) }
+    /** A save target that copies, and remembers being told to discard. */
+    private class CopyTarget(val destination: File) : SaveTarget {
+        var discarded = false
+
+        override suspend fun write(from: File) {
+            from.copyTo(destination)
+        }
+
+        override suspend fun discard() {
+            discarded = true
+        }
+    }
+
+    private fun copyTo(destination: File) = CopyTarget(destination)
 
     private fun pickedFrom(source: File) = PickedBackup { to -> source.copyTo(to) }
 
@@ -197,7 +210,13 @@ class BackupsTest {
         saving.startBackup()
         saving.backUp(passphrase, passphrase)
         saving.settled()
-        saving.save { throw IOException("the provider went away") }
+        saving.save(
+            object : SaveTarget {
+                override suspend fun write(from: File) = throw IOException("the provider went away")
+
+                override suspend fun discard() = Unit
+            },
+        )
 
         assertEquals(BackupStep.Idle, saving.settled())
         assertEquals("The backup was not saved. Try again.", saving.problem.value)
@@ -209,9 +228,11 @@ class BackupsTest {
     fun `a save dialog answered after the process was replaced asks to back up again`() = runBlocking {
         val saving = backups(phone.open())
 
-        saving.save(copyTo(directory.resolve("chosen.mtbackup")))
+        val target = copyTo(directory.resolve("chosen.mtbackup"))
+        saving.save(target)
 
         assertEquals("That backup is no longer ready. Back up again.", saving.problem.value)
+        withTimeout(5_000) { while (!target.discarded) kotlinx.coroutines.delay(10) }
         assertEquals(BackupStep.Idle, saving.step.value)
         assertTrue(!directory.resolve("chosen.mtbackup").exists())
     }
@@ -290,5 +311,44 @@ class BackupsTest {
 
         assertEquals(at, backups(ledger, history = MapStore(mutableMapOf(BackupViewModel.LAST_BACKUP_KEY to at.toEpochMilli().toString()))).lastBackup.value)
         assertNull(backups(ledger, history = MapStore(mutableMapOf(BackupViewModel.LAST_BACKUP_KEY to "soon"))).lastBackup.value)
+    }
+
+    @Test
+    fun `a restore that fails says nothing on the phone changed`() = runBlocking {
+        val ledger = phone.open().apply { withOneSpend() }
+        val saved = directory.resolve("chosen.mtbackup")
+        ledger.backUp(saved, passphrase)
+        val other = otherPhone.open()
+        val restoring = backups(other)
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        restoring.settled()
+        other.shut()
+
+        restoring.restore()
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertEquals("That backup could not be restored. Nothing on this phone was changed.", restoring.problem.value)
+    }
+
+    @Test
+    fun `a picked file too large to be a backup is refused before it fills the phone`() = runBlocking {
+        val copied = java.io.ByteArrayOutputStream()
+        assertFailsWithTooLarge { copyCapped(java.io.ByteArrayInputStream(ByteArray(11)), copied, most = 10) }
+        assertTrue(copied.size() <= 10)
+        val fits = java.io.ByteArrayOutputStream()
+        copyCapped(java.io.ByteArrayInputStream(ByteArray(10)), fits, most = 10)
+        assertEquals(10, fits.size())
+
+        val restoring = backups(otherPhone.open())
+        restoring.picked { throw TooLargeForABackup() }
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertEquals(BackupViewModel.TOO_LARGE, restoring.problem.value)
+    }
+
+    private fun assertFailsWithTooLarge(block: () -> Unit) {
+        kotlin.test.assertFailsWith<TooLargeForABackup> { block() }
     }
 }

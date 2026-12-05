@@ -7,6 +7,9 @@ import gh.moneytrack.app.ui.longDate
 import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.core.Ledger
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.text.Normalizer
 import java.time.Duration
 import java.time.Instant
@@ -43,10 +46,40 @@ const val PASSPHRASE_WARNING =
 val BACKUP_DUE_AFTER: Duration = Duration.ofDays(30)
 
 /** Where the chosen file is written: the system save dialog's answer, behind an interface for tests. */
-fun interface SaveTarget {
+interface SaveTarget {
     /** Copies [from] to the chosen place. */
     suspend fun write(from: File)
+
+    /**
+     * Removes the file the save dialog made, when there is nothing to write into it, so an
+     * empty file is never left looking like a backup. A refusal is logged, not thrown.
+     */
+    suspend fun discard()
 }
+
+/** The most a picked file may hold: far beyond any ledger, short of filling the phone. */
+const val MOST_BACKUP_BYTES: Long = 512L * 1024 * 1024
+
+/** A picked file larger than [MOST_BACKUP_BYTES]. */
+class TooLargeForABackup : IOException("the file is larger than any backup")
+
+/**
+ * Copies [input] to [output], refusing with [TooLargeForABackup] once more than [most] bytes
+ * have come, so a huge pick cannot fill the phone before it is refused.
+ */
+fun copyCapped(input: InputStream, output: OutputStream, most: Long = MOST_BACKUP_BYTES) {
+    val buffer = ByteArray(COPY_BUFFER_BYTES)
+    var copied = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) return
+        copied += read
+        if (copied > most) throw TooLargeForABackup()
+        output.write(buffer, 0, read)
+    }
+}
+
+private const val COPY_BUFFER_BYTES = 64 * 1024
 
 /** The file chosen in the system open dialog, behind an interface for tests. */
 fun interface PickedBackup {
@@ -109,8 +142,15 @@ fun lastBackupText(last: Instant?, now: Instant, zone: ZoneId): String = when {
  * What to tell the person when a backup step fails: a backup from a newer build says so,
  * the store's own refusal is shown when there is one, and otherwise [sentence].
  */
-fun backupRefusal(failure: Exception, sentence: String, operation: String): String =
-    refusalOr(failure, if (failure is StoreException.SchemaTooNew) BackupViewModel.NEWER_BACKUP else sentence, operation)
+fun backupRefusal(failure: Exception, sentence: String, operation: String): String = refusalOr(
+    failure,
+    when (failure) {
+        is StoreException.SchemaTooNew -> BackupViewModel.NEWER_BACKUP
+        is TooLargeForABackup -> BackupViewModel.TOO_LARGE
+        else -> sentence
+    },
+    operation,
+)
 
 private fun counted(count: UInt, noun: String) = if (count == 1u) "1 $noun" else "$count ${noun}s"
 
@@ -189,9 +229,11 @@ class BackupViewModel(
     fun save(target: SaveTarget) {
         val file = pending
         if (file == null) {
-            // The process was replaced while the save dialog was open; the scratch file went with it.
+            // The process was replaced while the save dialog was open; the scratch file went
+            // with it, and the file the dialog made would stay empty.
             endFlow()
             mutableProblem.value = "That backup is no longer ready. Back up again."
+            viewModelScope.launch(io) { target.discard() }
             return
         }
         work("save a backup", "The backup was not saved. Try again.") {
@@ -328,5 +370,6 @@ class BackupViewModel(
         const val LAST_BACKUP_KEY = "last_backup_at"
         const val WRONG_PASSPHRASE = "That passphrase doesn't open this file. Check it, or pick a different file."
         const val NEWER_BACKUP = "This backup was made by a newer version of Moneytrack. Update the app, then try again."
+        const val TOO_LARGE = "That file is far too large to be a Moneytrack backup."
     }
 }
