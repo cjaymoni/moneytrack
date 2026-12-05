@@ -237,7 +237,10 @@ per row. Two people make concurrent edits normal, not rare, so these get their o
 each decided and tested in `crates/sync` against two in-memory stores before any screen:
 
 - **Planned rows from a series.** Both devices top up the same series, so each planned row's
-  id is derived from the series and its date; both write the same row, not two.
+  id is derived from the series and its date; both write the same row, not two. How far a
+  device has written a series (`generated_through`) is its own progress, not an edit: the
+  sync leaves it out of the row it sends, so one device's progress never overwrites
+  another's.
 - **Counting an account.** Two corrections to the same count must not become two
   adjustments; an adjustment says which count it settles.
 - **Statements.** Inbox lines stay on the device that imported them and do not sync; accepted

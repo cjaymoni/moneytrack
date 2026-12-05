@@ -143,7 +143,8 @@ fn ahead() -> i64 {
 }
 
 fn millis(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap()
+    // Floored, as the store floors (`sql::millis_from_instant`), so it holds before 1970 too.
+    i64::try_from(at.unix_timestamp_nanos().div_euclid(1_000_000)).unwrap()
 }
 
 /// Puts every row of `table` at `at`.

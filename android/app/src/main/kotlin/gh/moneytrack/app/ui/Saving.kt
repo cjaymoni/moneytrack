@@ -8,8 +8,8 @@ import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResultLauncher
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 
 /** Where a made file is written: the system save dialog's answer, behind an interface for tests. */
 interface SaveTarget {
@@ -40,34 +40,66 @@ interface SaveTarget {
  */
 fun isSafeToRemoveUnwritten(sizeInBytes: Long?): Boolean = sizeInBytes == 0L
 
+/** The file the save dialog made, as the three things saving does with it. */
+interface SavedDocument {
+    /** Opens it for writing, emptying it; null if the provider gives no stream. */
+    fun openEmptied(): OutputStream?
+
+    /** Its size in bytes, or null if the provider will not say. */
+    fun sizeInBytes(): Long?
+
+    /** Removes it; false if the provider kept it. */
+    fun delete(): Boolean
+}
+
 /**
- * Writes to the file the save dialog created at [uri]. A write that fails leaves an empty
- * or partial file the person named, so it is removed rather than left to be mistaken for
- * a whole one. [what] names the file in the log: "a backup", "a report".
+ * Writes to the file the save dialog created at [uri]. [what] names the file in the log:
+ * "a backup", "a report".
  */
-fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = object : SaveTarget {
+fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = savingWith(
+    object : SavedDocument {
+        override fun openEmptied(): OutputStream? = resolver.openOutputStream(uri, "wt")
+
+        override fun sizeInBytes(): Long? =
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
+                val column = found.getColumnIndex(OpenableColumns.SIZE)
+                if (found.moveToFirst() && column >= 0 && !found.isNull(column)) found.getLong(column) else null
+            }
+
+        override fun delete(): Boolean = DocumentsContract.deleteDocument(resolver, uri)
+    },
+    what,
+)
+
+/**
+ * Saving into [document]. A write that fails after the file was opened, and so emptied,
+ * leaves an empty or partial file the person named; it is removed rather than left to be
+ * mistaken for a whole one. A failure before that leaves a file the person may have picked
+ * to overwrite, still whole and still theirs, so it is removed only if it was empty.
+ *
+ * Opening empties the file on a provider that writes in place, as this phone's storage
+ * does. A provider that uploads on close (Google Drive, probably) may still hold the old
+ * file when a write fails part way, and removing it then loses that too. The person asked
+ * for it to be replaced, so this is accepted, and said here so it is a choice, not a slip.
+ */
+internal fun savingWith(document: SavedDocument, what: String): SaveTarget = object : SaveTarget {
     override suspend fun write(from: File) {
-        // Opening with "wt" is what empties a file the person chose to overwrite. Until then
-        // it is still theirs, so a failure to open removes it only if it was empty already.
         var isOpened = false
         try {
-            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
+            val stream = document.openEmptied() ?: throw IOException("the provider gave no stream to save to")
             isOpened = true
             stream.use { output -> from.inputStream().use { it.copyTo(output) } }
         } catch (failure: Exception) {
-            if (failure !is CancellationException) {
-                if (isOpened) discard() else discardIfEmpty()
-            }
+            // Cancelled or not, a file opened is emptied or part written: it goes. Neither
+            // removal suspends, so a cancelled caller still gets it done.
+            if (isOpened) discard() else discardIfEmpty()
             throw failure
         }
     }
 
     override suspend fun discardIfEmpty() {
         val size = try {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
-                val column = found.getColumnIndex(OpenableColumns.SIZE)
-                if (found.moveToFirst() && column >= 0 && !found.isNull(column)) found.getLong(column) else null
-            }
+            document.sizeInBytes()
         } catch (refused: Exception) {
             logFailure("ask the size of $what that was not saved", refused)
             null
@@ -81,7 +113,7 @@ fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = ob
 
     override suspend fun discard() {
         try {
-            if (!DocumentsContract.deleteDocument(resolver, uri)) {
+            if (!document.delete()) {
                 logFailure("remove $what that was not saved", IllegalStateException("the provider kept it"))
             }
         } catch (refused: Exception) {
