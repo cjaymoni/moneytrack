@@ -23,4 +23,11 @@ class Reopening<T>(private val scope: CoroutineScope, private val open: suspend 
         if (last != null && !last.isCancelled) return last
         return scope.async { open() }.also { attempt = it }
     }
+
+    /**
+     * Drops the current attempt, so the next [current] opens afresh, and hands it back so
+     * whatever it opened can be closed.
+     */
+    @Synchronized
+    fun forget(): Deferred<T>? = attempt.also { attempt = null }
 }

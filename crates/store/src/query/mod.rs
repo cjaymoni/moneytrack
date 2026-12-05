@@ -5,6 +5,6 @@
 //! a join it wrote itself, because then it would be two joins, written twice, drifting.
 //!
 //! Every answer here is the core's. The store loads the rows and `mt-core` decides what
-//! they add up to, which is the same code the server runs.
+//! they add up to, which is the same code on every device that runs it.
 
 pub mod balances;

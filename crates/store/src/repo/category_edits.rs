@@ -1,5 +1,5 @@
 //! Changing the category list: adding one, renaming one, and deleting one with somewhere
-//! for what was filed under it to go. The same rules the server keeps.
+//! for what was filed under it to go.
 
 use mt_core::enums::CategoryKind;
 use mt_core::ids::CategoryId;
@@ -18,7 +18,7 @@ const ENTITY: &str = "category";
 /// What a person supplies to add a category.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewCategory {
-    /// What it is called. Trimmed; names need not be unique, as on the server.
+    /// What it is called. Trimmed; names need not be unique.
     pub name: String,
     /// Money in or money out.
     pub kind: CategoryKind,
@@ -43,8 +43,8 @@ impl Store {
         if let Some(parent) = &parent {
             refuse_other_kind(parent.kind, new.kind)?;
         }
-        // After every category ever made, deleted ones too, as the server numbers them, so
-        // a new one never takes a position a synced deletion still holds.
+        // After every category ever made, deleted ones too, so a new one never takes a
+        // position a deletion still holds.
         let sort_order: i32 = connection
             .query_row(
                 "SELECT coalesce(max(sort_order) + 1, 0) FROM categories",
@@ -133,7 +133,8 @@ impl Store {
     ///
     /// Its rows, its regular payments and its pending inbox lines move to the target; its
     /// learned rules move with them, or go when there is no target, since a rule that files
-    /// under nothing files nothing. All of it in one transaction, as on the server. A
+    /// under nothing files nothing. All of it in one transaction, so a failure leaves nothing
+    /// half moved. A
     /// category with subcategories or a budget is refused: those are for the person to
     /// move or remove first, not for a delete to decide.
     ///
@@ -252,7 +253,7 @@ fn invalid(reason: &str) -> StoreError {
     }
 }
 
-/// Refuses a category of the other kind, in the server's words.
+/// Refuses a category of the other kind, saying which kind each one is.
 fn refuse_other_kind(found: CategoryKind, wanted: CategoryKind) -> Result<(), StoreError> {
     if found == wanted {
         return Ok(());

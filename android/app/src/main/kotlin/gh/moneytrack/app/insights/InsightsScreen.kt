@@ -34,9 +34,9 @@ import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 
 /**
- * The three views of the money, as tabs: the same three the web groups as "Insights". The
- * web's hint under each title ("One month by category") does not fit three across a phone,
- * so the phone shows the titles alone.
+ * The three views of the money, as tabs, grouped as "Insights". A hint under each title
+ * ("One month by category") does not fit three across a phone, so the phone shows the
+ * titles alone; the Mac has room for the hints.
  */
 enum class InsightsTab(val title: String) {
     SPENDING("Spending"),
@@ -62,8 +62,8 @@ fun InsightsScreen(spending: SpendingViewModel, trends: TrendsViewModel, forecas
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             val palette = MoneytrackTheme.palette
-            // The current tab in ink with an ink rule under it, the others muted, as on the
-            // web: oxblood is for the mark being made, not for where you are.
+            // The current tab in ink with an ink rule under it, the others muted: oxblood is
+            // for the mark being made, not for where you are.
             PrimaryTabRow(
                 selectedTabIndex = tab.ordinal,
                 containerColor = MaterialTheme.colorScheme.background,

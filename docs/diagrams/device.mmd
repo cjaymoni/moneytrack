@@ -19,6 +19,14 @@ erDiagram
         text   status                  "pending | accepted | rejected | merged"
         uuid   transaction_id          FK "set iff accepted"
         uuid   duplicate_of            FK "set iff merged"
+        uuid   import_id               "csv and ofx only: the import it came in"
+        int    line_no                 "csv and ofx only: where it was in the file"
+    }
+
+    import_mappings {
+        uuid account_id PK,FK "one per account"
+        text mapping          "the CSV columns last used, as JSON"
+        ts   updated_at
     }
 
     sms_senders {
@@ -38,14 +46,14 @@ erDiagram
     sync_state {
         int  id             PK "exactly one row"
         text device_id
-        int  pulled_through "highest server_seq seen"
+        int  pulled_through "unused until a sync exists"
         ts   last_pull_at
         ts   last_push_at
         int  pack_version
     }
 
     settings {
-        text key   PK "default account, reporting currency, theme"
+        text key   PK "default account, reporting currency"
         text value
     }
 
@@ -53,3 +61,4 @@ erDiagram
     categories   |o--o{ inbox_items : "proposed as"
     transactions |o--o| inbox_items : "became, on accept"
     transactions |o--o| inbox_items : "merged into, on duplicate"
+    accounts     ||--o| import_mappings : "reads its CSV with"

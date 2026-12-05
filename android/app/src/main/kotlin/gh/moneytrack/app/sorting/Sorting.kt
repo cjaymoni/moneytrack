@@ -44,7 +44,7 @@ data class PayeeGroup(
 )
 
 /**
- * The uncategorised rows grouped by who they were with, as the web groups them: by the
+ * The uncategorised rows grouped by who they were with: by the
  * counterparty, or the label when there is none, ignoring case and the space around it, and
  * never mixing money in with money out. Biggest groups first, then by payee.
  */
@@ -135,7 +135,7 @@ class SortViewModel(
     }
 
     /**
-     * Takes the last filing back. The rule it learned stays, as on the web. If one of its
+     * Takes the last filing back. The rule it learned stays. If one of its
      * rows has since been deleted the filing can no longer be undone as one, and the offer
      * goes rather than failing every time it is tapped.
      */

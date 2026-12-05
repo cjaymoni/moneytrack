@@ -6,8 +6,8 @@
 //! which mints ids, and that is called out where it happens.
 //!
 //! Each function takes owned values and returns owned values. They are pure in the sense
-//! that matters: the same inputs give the same answer on an iPhone, on a handset and on the
-//! server, which is the whole reason the rules live in Rust rather than being written twice.
+//! that matters: the same inputs give the same answer on an Android phone, a Mac and an
+//! iPhone, which is the whole reason the rules live in Rust rather than being written twice.
 
 use mt_core::model::{EARLIEST_BOOKED_AT, LATEST_BOOKED_AT, MAX_AMOUNT_MINOR};
 use mt_core::money::{Currency, Money, MoneyError};

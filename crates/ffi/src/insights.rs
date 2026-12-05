@@ -1,10 +1,10 @@
 //! The reports: money in and out by month, spending by day, by category, and each
 //! account's balance ahead.
 //!
-//! The same four the server answers, worked out here from the phone's own ledger. Every
-//! figure, scale and height is `mt-core`'s, exactly as on the server; what this module adds
-//! is one consistent read of the ledger and the shapes that cross the bridge, which follow
-//! the server's wire shapes so the screens on every platform draw from the same fields.
+//! Worked out here from the device's own ledger. Every figure, scale and height is
+//! `mt-core`'s; what this module adds is one consistent read of the ledger and the shapes
+//! that cross the bridge, which are the same on every platform so the screens all draw from
+//! the same fields.
 //!
 //! ## The zone and the rows a month can hold
 //!

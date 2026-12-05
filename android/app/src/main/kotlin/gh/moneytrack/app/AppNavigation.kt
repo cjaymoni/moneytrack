@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,6 +30,10 @@ import gh.moneytrack.app.categories.CategoriesScreen
 import gh.moneytrack.app.categories.CategoriesViewModel
 import gh.moneytrack.app.entry.EntryScreen
 import gh.moneytrack.app.entry.EntryViewModel
+import gh.moneytrack.app.imports.ImportScreen
+import gh.moneytrack.app.imports.ImportViewModel
+import gh.moneytrack.app.inbox.InboxScreen
+import gh.moneytrack.app.inbox.InboxViewModel
 import gh.moneytrack.app.insights.ForecastViewModel
 import gh.moneytrack.app.insights.InsightsScreen
 import gh.moneytrack.app.insights.SpendingViewModel
@@ -36,14 +41,21 @@ import gh.moneytrack.app.insights.TrendsViewModel
 import gh.moneytrack.app.ledger.CountIt
 import gh.moneytrack.app.ledger.CountItViewModel
 import gh.moneytrack.app.ledger.LedgerScreen
+import gh.moneytrack.app.ledger.LedgerState
 import gh.moneytrack.app.ledger.LedgerViewModel
 import gh.moneytrack.app.plans.BudgetsScreen
 import gh.moneytrack.app.plans.BudgetsViewModel
 import gh.moneytrack.app.plans.RecurringScreen
 import gh.moneytrack.app.plans.RecurringViewModel
+import gh.moneytrack.app.settings.AppearanceSetting
+import gh.moneytrack.app.settings.BACKUP_SCRATCH
+import gh.moneytrack.app.settings.BackupViewModel
+import gh.moneytrack.app.settings.SettingStore
+import gh.moneytrack.app.settings.SettingsScreen
 import gh.moneytrack.app.sorting.SortScreen
 import gh.moneytrack.app.sorting.SortViewModel
 import gh.moneytrack.core.Ledger
+import java.time.ZoneId
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
 internal object Route {
@@ -54,6 +66,9 @@ internal object Route {
     const val NEW_ACCOUNT = "accounts/new"
     const val CATEGORIES = "categories"
     const val SORT = "sort"
+    const val IMPORT = "import"
+    const val INBOX = "inbox"
+    const val SETTINGS = "settings"
     const val ACCOUNT_ID = "accountId"
     const val NEW_ENTRY = "entries/new/{$ACCOUNT_ID}"
 
@@ -65,7 +80,7 @@ internal object Route {
  * closes by popping, so the predictive back gesture shows where it is going.
  */
 @Composable
-fun AppNavigation(ledger: Ledger) {
+fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: SettingStore, onErase: suspend () -> Unit) {
     val navController = rememberNavController()
     // The ledger's ViewModel lives as long as the activity, so the account a person had
     // open is still open when they come back from adding to it.
@@ -100,8 +115,10 @@ fun AppNavigation(ledger: Ledger) {
                         )
                         CountIt(counting, account.name, account.currency, view.balancePlain)
                     },
-                    onCategories = { navController.navigate(Route.CATEGORIES) },
+                    onSettings = { navController.navigate(Route.SETTINGS) },
                     onSort = { navController.navigate(Route.SORT) },
+                    onImport = { navController.navigate(Route.IMPORT) },
+                    onInbox = { navController.navigate(Route.INBOX) },
                 )
             }
             composable(Route.INSIGHTS) {
@@ -118,13 +135,36 @@ fun AppNavigation(ledger: Ledger) {
                 val viewModel: RecurringViewModel = viewModel(factory = viewModelFactory { initializer { RecurringViewModel(ledger) } })
                 RecurringScreen(viewModel)
             }
+            composable(Route.SETTINGS) {
+                val scratch = LocalContext.current.cacheDir.resolve(BACKUP_SCRATCH)
+                val backups: BackupViewModel = viewModel(
+                    factory = viewModelFactory { initializer { BackupViewModel(ledger, scratch, settings, ZoneId.systemDefault()) } },
+                )
+                SettingsScreen(appearance, backups, onCategories = { navController.navigate(Route.CATEGORIES) }, onErase = onErase, onBack = { navController.backToLedger() })
+            }
             composable(Route.CATEGORIES) {
                 val viewModel: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(ledger) } })
-                CategoriesScreen(viewModel, onBack = { navController.backToLedger() })
+                // Opened from Settings, so Back returns there.
+                CategoriesScreen(viewModel, onBack = { navController.popBackStack(Route.SETTINGS, inclusive = false) })
             }
             composable(Route.SORT) {
                 val viewModel: SortViewModel = viewModel(factory = viewModelFactory { initializer { SortViewModel(ledger) } })
                 SortScreen(viewModel, onBack = { navController.backToLedger() })
+            }
+            composable(Route.IMPORT) {
+                // Starts on the account the ledger is showing: the one most often meant.
+                val shown = (ledgerState as? LedgerState.Showing)?.account?.id
+                val viewModel: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel(ledger, initialAccountId = shown) } })
+                ImportScreen(
+                    viewModel,
+                    onBack = { navController.backToLedger() },
+                    // In place of the import, so Back from the inbox goes to the ledger.
+                    onReview = { navController.navigate(Route.INBOX) { popUpTo(Route.IMPORT) { inclusive = true } } },
+                )
+            }
+            composable(Route.INBOX) {
+                val viewModel: InboxViewModel = viewModel(factory = viewModelFactory { initializer { InboxViewModel(ledger) } })
+                InboxScreen(viewModel, onBack = { navController.backToLedger() })
             }
             composable(Route.NEW_ACCOUNT) {
                 val viewModel: NewAccountViewModel = viewModel(factory = viewModelFactory { initializer { NewAccountViewModel(ledger) } })

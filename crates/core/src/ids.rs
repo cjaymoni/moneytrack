@@ -49,7 +49,7 @@ macro_rules! typed_id {
 }
 
 typed_id! {
-    UserId, "A person's account on the server. Absent from the device schema, which holds exactly one person's data.";
+    UserId, "A person's account on the retired server. Unused since `docs/decisions/0004-no-server.md`, and kept until a separate change removes it; the device schema holds exactly one person's data and has no such column.";
     DeviceId, "One installation. Carried on every synced row as the last writer.";
     AccountId, "A cash, mobile-money, bank or card account.";
     TxId, "A transaction row.";

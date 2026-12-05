@@ -4,8 +4,8 @@ import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.CategoryKind
 import uniffi.mt_ffi.Direction
 
-// The Kotlin twin of `web/src/ui/CategoryPicker.tsx`'s helpers: both clients have to list
-// and name categories the same way, or a person moving between them finds things moved.
+// How categories are listed and named. The Mac app has to do it the same way, or a person
+// moving between the two finds things moved.
 
 /** Money out is filed under spending, money in under income. */
 fun kindFor(direction: Direction): CategoryKind = when (direction) {

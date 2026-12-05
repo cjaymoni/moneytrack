@@ -17,14 +17,13 @@ import uniffi.mt_ffi.TrendDto
 import uniffi.mt_ffi.TrendMonthDto
 
 // What the insights screens say, as plain functions of Rust's figures, so the words can be
-// tested without a screen. The wording follows the web's, word for word where the phone
-// offers the same thing.
+// tested without a screen. This wording is the app's own, and the one the Mac app follows.
 
 /** Whether nothing came in or went out in any month of a trend. */
 fun isQuiet(trend: TrendDto): Boolean =
     trend.months.all { it.income.minorUnits == 0L && it.spending.minorUnits == 0L }
 
-/** The picked month's figures under the chart, standing in for the web's hover card. */
+/** The picked month's figures under the chart, standing in for a hover card. */
 fun monthFigures(month: TrendMonthDto, currency: String): String =
     "${monthName(yearMonth(month.month))}: ${balanceText(month.income)} $currency in, " +
         "${balanceText(month.spending)} $currency out, ${balanceText(month.net)} $currency difference."

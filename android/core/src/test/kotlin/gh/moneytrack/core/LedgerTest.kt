@@ -384,6 +384,39 @@ class LedgerTest {
         assertTrue(ledger.stopRecurring(rule.id) > 0)
     }
 
+    @Test
+    fun `deleting a ledger removes it and the files beside it, and a fresh one opens in its place`() = runBlocking {
+        val ledger = Ledger.open(file, key)
+        ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        ledger.close()
+        directory.resolve("ledger.db-journal").writeText("a journal from a crash")
+        val other = directory.resolve("notes.txt").apply { writeText("not the ledger's") }
+
+        Ledger.deleteFiles(file)
+
+        assertEquals(listOf("notes.txt"), directory.list()!!.toList())
+        assertTrue(other.exists())
+        Ledger.open(file, key).use { assertTrue(it.accounts().isEmpty()) }
+    }
+
+    @Test
+    fun `deleting a ledger that is not there is fine`() {
+        Ledger.deleteFiles(file)
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `a file that will not delete is named, and the database is kept until its log is gone`() {
+        file.writeText("the database")
+        // A folder with something in it is a file `delete` refuses.
+        directory.resolve("ledger.db-wal").apply { mkdirs() }.resolve("inside").writeText("x")
+
+        val refused = assertFailsWith<java.io.IOException> { Ledger.deleteFiles(file) }
+
+        assertEquals("could not delete ledger.db-wal", refused.message)
+        assertTrue(file.exists())
+    }
+
     private companion object {
         /** How long to wait to be sure a signal is not coming. */
         const val QUIET_MILLIS = 300L

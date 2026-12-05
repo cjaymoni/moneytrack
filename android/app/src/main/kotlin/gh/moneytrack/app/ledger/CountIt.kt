@@ -65,7 +65,7 @@ data class CountState(
     val isUndoing: Boolean = false,
 )
 
-/** The sentence a count ends with, in the web's words. */
+/** The sentence a count ends with. */
 fun countSentence(result: CountResult): String = when (result) {
     is CountResult.Agreed -> "Already right: the balance here is also ${balanceText(result.counted)} ${result.counted.currency}."
     is CountResult.Adjusted ->
@@ -100,7 +100,7 @@ class CountItViewModel(
 
     fun open() = mutableState.update { it.copy(isOpen = true) }
 
-        /** Folds the form away. The last result is kept, and shown again when it reopens, as on the web. */
+        /** Folds the form away. The last result is kept, and shown again when it reopens. */
     fun close() = mutableState.update { it.copy(isOpen = false, problem = null) }
 
     fun setTyped(typed: String) = mutableState.update { it.copy(typed = typed, problem = null) }
@@ -187,7 +187,7 @@ fun CountIt(viewModel: CountItViewModel, accountName: String, currency: String, 
             }
         }
                 state.problem?.let { Problem(it) }
-        // Only while the form is open, as on the web: folded away, it is just the link.
+        // Only while the form is open: folded away, it is just the link.
         state.result?.takeIf { state.isOpen }?.let { result ->
             Text(countSentence(result), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (result is CountResult.Adjusted) {

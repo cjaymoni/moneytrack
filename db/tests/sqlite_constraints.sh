@@ -44,7 +44,9 @@ must_equal() {
     fi
 }
 
-sqlite3 "$db" < "$here/db/sqlite/0001_init.sql" || { echo "FAIL: schema did not apply"; exit 1; }
+for revision in "$here"/db/sqlite/0*.sql; do
+    sqlite3 "$db" < "$revision" || { echo "FAIL: $(basename "$revision") did not apply"; exit 1; }
+done
 
 DEV="'0d000000-0000-7000-8000-000000000001'"
 MOMO="'0a000000-0000-7000-8000-000000000001'"
@@ -254,6 +256,53 @@ must_fail "an accepted inbox item must name the row it became" \
 
 must_pass "accepting an inbox item links it to its transaction" \
     "UPDATE inbox_items SET status = 'accepted', transaction_id = $(tx 01) WHERE id = '0e100000-0000-7000-8000-000000000001';"
+
+IMPORT="'0e200000-0000-7000-8000-000000000001'"
+
+must_pass "a statement line with its import, line number and account inserts" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, account_id, direction, amount_minor, currency, booked_at, label, import_id, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000003', 'csv', 0, 'fp-3', $MOMO, 'out', 2000, 'GHS', 0, 'SHOPRITE', $IMPORT, 2, 0, 0, $DEV);"
+
+must_fail "a statement line without its import is refused" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, account_id, direction, amount_minor, currency, booked_at, label, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'ofx', 0, 'fp-4', $MOMO, 'out', 2000, 'GHS', 0, 'SHOPRITE', 2, 0, 0, $DEV);"
+
+must_fail "a statement line without a line number is refused" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, account_id, direction, amount_minor, currency, booked_at, label, import_id, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'csv', 0, 'fp-4', $MOMO, 'out', 2000, 'GHS', 0, 'SHOPRITE', $IMPORT, 0, 0, $DEV);"
+
+must_fail "a statement line without an account is refused" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, direction, amount_minor, currency, booked_at, label, import_id, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'csv', 0, 'fp-4', 'out', 2000, 'GHS', 0, 'SHOPRITE', $IMPORT, 2, 0, 0, $DEV);"
+
+must_fail "line numbers count from 1" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, account_id, direction, amount_minor, currency, booked_at, label, import_id, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'csv', 0, 'fp-4', $MOMO, 'out', 2000, 'GHS', 0, 'SHOPRITE', $IMPORT, 0, 0, 0, $DEV);"
+
+must_fail "an SMS candidate carries no import" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, direction, amount_minor, currency, booked_at, label, import_id, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'sms', 0, 'fp-4', 'out', 2000, 'GHS', 0, 'MTN', $IMPORT, 2, 0, 0, $DEV);"
+
+must_fail "an import id that is not a UUID is refused" \
+    "INSERT INTO inbox_items (id, source, received_at, fingerprint, account_id, direction, amount_minor, currency, booked_at, label, import_id, line_no, created_at, updated_at, device_id)
+     VALUES ('0e100000-0000-7000-8000-000000000004', 'csv', 0, 'fp-4', $MOMO, 'out', 2000, 'GHS', 0, 'SHOPRITE', 'import-1', 2, 0, 0, $DEV);"
+
+must_pass "an account's column mapping is kept as a JSON object" \
+    "INSERT INTO import_mappings (account_id, mapping, updated_at) VALUES ($MOMO, '{\"delimiter\":\"comma\"}', 0);"
+
+must_fail "one mapping per account" \
+    "INSERT INTO import_mappings (account_id, mapping, updated_at) VALUES ($MOMO, '{}', 0);"
+
+must_fail "a mapping that is not a JSON object is refused" \
+    "INSERT INTO import_mappings (account_id, mapping, updated_at) VALUES ($BANK, '[1, 2]', 0);"
+
+must_fail "a mapping that is not JSON at all is refused" \
+    "INSERT INTO import_mappings (account_id, mapping, updated_at) VALUES ($BANK, 'date=0', 0);"
+
+must_fail "a mapping for an account that does not exist is refused" \
+    "INSERT INTO import_mappings (account_id, mapping, updated_at) VALUES ('0a000000-0000-7000-8000-0000000000ff', '{}', 0);"
+
+must_equal "the schema is at revision 2" "PRAGMA user_version;" "2"
 
 must_pass "an unparsed message can be tallied before any pack is installed" \
     "INSERT INTO unparsed_counts (sender, on_date, tally) VALUES ('MTN', '2026-11-10', 1);"

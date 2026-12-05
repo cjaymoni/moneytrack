@@ -241,7 +241,8 @@ impl Store {
         })
     }
 
-    /// Deletes a row, keeping a tombstone for sync, as the server does.
+    /// Deletes a row, keeping a tombstone so the deletion can be undone, and so a later sync
+    /// between a person's devices cannot bring it back.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] if the row does not exist, [`StoreError::Invalid`] for one
@@ -272,8 +273,7 @@ impl Store {
     /// Files a row under a category, or under none, and returns the row as it now stands.
     ///
     /// A transfer leg is refused a category: a move between a person's own accounts is
-    /// netted, not spent, and filing one leg would count it in the breakdown. The server
-    /// refuses the same thing in the same words.
+    /// netted, not spent, and filing one leg would count it in the breakdown.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] if the row or the category does not exist,
@@ -303,8 +303,8 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now)?;
         connection
             .execute(
-                // The device moves to this one, as on the server: sync settles two edits of
-                // one row by when they were made and where, so the row must say it was here.
+                // The device moves to this one: a later sync would settle two edits of one
+                // row by when they were made and where, so the row must say it was here.
                 "UPDATE transactions
                  SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
@@ -338,7 +338,7 @@ impl Store {
             return Ok(row);
         }
         // Settling one leg of a transfer would leave the pair half planned, half happened,
-        // and the walk nets the two only as a pair. The server refuses it the same way.
+        // and the walk nets the two only as a pair.
         if row.transfer_id.is_some() {
             return Err(StoreError::Invalid {
                 entity: ENTITY,
@@ -426,6 +426,25 @@ pub(crate) fn all(connection: &rusqlite::Connection) -> Result<Vec<Transaction>,
     )
 }
 
+/// Every live row booked from `from` to `through`, both included, planned rows too, on a
+/// connection the caller already holds.
+pub(crate) fn between(
+    connection: &rusqlite::Connection,
+    from: OffsetDateTime,
+    through: OffsetDateTime,
+) -> Result<Vec<Transaction>, StoreError> {
+    query(
+        connection,
+        "SELECT * FROM transactions
+         WHERE deleted_at IS NULL AND booked_at BETWEEN ?1 AND ?2
+         ORDER BY booked_at, id",
+        rusqlite::params![
+            sql::millis_from_instant(ENTITY, from)?,
+            sql::millis_from_instant(ENTITY, through)?
+        ],
+    )
+}
+
 /// Every live row filed under no category and not a transfer leg, oldest first, on a
 /// connection the caller already holds. Filtered in SQL: it reruns on every write while
 /// the sorting screen is open.
@@ -505,6 +524,51 @@ pub(crate) fn insert_generated(
         )
         .map_err(|error| StoreError::database("insert a generated transaction", &error))?;
     Ok(written == 1)
+}
+
+/// Writes a row accepted from the inbox, with its bank reference and where it came from, on
+/// a connection the caller holds inside its own transaction.
+///
+/// No `ON CONFLICT`: the caller has already decided which reference each row keeps, so a
+/// clash with the unique reference index is a bug in that decision and fails loudly.
+pub(crate) fn insert_accepted(
+    connection: &rusqlite::Connection,
+    row: &Transaction,
+) -> Result<(), StoreError> {
+    row.validate()
+        .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
+    let stamped = sql::millis_from_instant(ENTITY, row.sync.created_at)?;
+    connection
+        .execute(
+            "INSERT INTO transactions (
+                 id, account_id, direction, amount_minor, currency, booked_at,
+                 category_id, label, counterparty, note, status, source,
+                 source_ref, external_id, recurring_id, transfer_id,
+                 created_at, updated_at, deleted_at, device_id
+             ) VALUES (
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?11,
+                 ?12, ?13, NULL, NULL, ?14, ?14, NULL, ?15
+             )",
+            rusqlite::params![
+                row.id.to_string(),
+                row.account_id.to_string(),
+                row.direction.as_str(),
+                row.amount.minor(),
+                row.amount.currency().code(),
+                sql::millis_from_instant(ENTITY, row.booked_at)?,
+                row.category_id.map(|id| id.to_string()),
+                row.label,
+                row.counterparty,
+                row.status.as_str(),
+                row.source.as_str(),
+                row.source_ref,
+                row.external_id,
+                stamped,
+                row.sync.device_id.to_string(),
+            ],
+        )
+        .map_err(|error| StoreError::database("insert an accepted transaction", &error))?;
+    Ok(())
 }
 
 /// Reads one row.

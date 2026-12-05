@@ -9,6 +9,8 @@ pub mod accounts;
 pub mod budgets;
 pub mod categories;
 pub mod category_edits;
+pub mod inbox;
+pub mod mappings;
 pub mod recurring;
 pub mod snapshot;
 pub mod sorting;

@@ -20,7 +20,7 @@ pub trait Clock: Debug + Send + Sync {
 /// The device's own clock.
 ///
 /// Skewed clocks are a sync problem rather than a storage one: a row carries the instant
-/// the device that wrote it believed in, and the merge resolves it. See `crates/sync`.
+/// the device that wrote it believed in, and a later sync's merge would resolve it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemClock;
 

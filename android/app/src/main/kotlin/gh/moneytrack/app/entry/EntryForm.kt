@@ -141,7 +141,7 @@ sealed interface EntryCheck {
  * The fast path is amount, category, done: with a category chosen and no words of its own,
  * the row is labelled with the category's name, [categoryName]. Making someone type
  * "Transport" under the Transport chip they just pressed is the slow path the plan warns
- * about. The web labels such a row the same way.
+ * about.
  */
 fun checkEntry(
     fields: EntryFields,
@@ -188,7 +188,7 @@ fun checkEntry(
  *
  * Today means now, so two entries typed today keep the order they were typed in. Any other
  * day is midday there: far enough from midnight that no zone change moves it onto a
- * neighbouring date. The web client books the same way.
+ * neighbouring date.
  */
 fun bookedAt(day: LocalDate, now: Instant, zone: ZoneId): Instant =
     if (day == now.atZone(zone).toLocalDate()) now else day.atTime(LocalTime.NOON).atZone(zone).toInstant()

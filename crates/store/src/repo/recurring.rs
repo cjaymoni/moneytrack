@@ -3,8 +3,8 @@
 //! A series writes real planned rows rather than being projected at read time, so the
 //! ledger, the forecast and budgets see them without knowing series exist. The rows are
 //! kept between [`TOP_UP_BELOW_DAYS`] and [`AHEAD_DAYS`] ahead: [`Store::top_up`] writes the
-//! next stretch for any series that has fallen below the first, through to the second —
-//! the same numbers the server keeps, so a phone's year ahead looks like the browser's.
+//! next stretch for any series that has fallen below the first, through to the second, so
+//! every device that holds the ledger keeps the same year ahead.
 
 use mt_core::enums::{Direction, RecurrenceFreq, TxStatus};
 use mt_core::ids::{AccountId, CategoryId, RecurringId, TxId};
@@ -38,7 +38,7 @@ pub const EARLIEST_START_DAYS: i64 = 366;
 /// The longest a series' name is kept to; the label itself may be longer.
 const NAME_CHARS: usize = 64;
 
-/// The most periods a series may skip between rows, as the server allows.
+/// The most periods a series may skip between rows.
 pub const MOST_INTERVAL: u16 = 99;
 
 /// What one top-up did: how many rows it wrote, and each series that would not top up.
@@ -311,7 +311,7 @@ fn generate_ahead(
     now: time::OffsetDateTime,
 ) -> Result<usize, StoreError> {
     // Reckoned in the series' own stored zone, not wherever the phone is now, so a series
-    // lands on the same days on every device and on the server.
+    // lands on the same days on every device.
     let zone = series_zone(&rule.timezone).ok_or_else(|| StoreError::Rule {
         rule: "repeating",
         reason: format!(

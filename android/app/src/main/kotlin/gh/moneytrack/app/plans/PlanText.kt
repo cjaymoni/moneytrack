@@ -14,9 +14,8 @@ import uniffi.mt_ffi.BudgetStatusDto
 import uniffi.mt_ffi.BudgetViewDto
 import uniffi.mt_ffi.RecurrenceFreq
 
-// What the budgets and repeating screens say, as plain functions of Rust's figures. The
-// wording follows the web's, except where the web's reads badly and the phone says it
-// better; those places say so.
+// What the budgets and repeating screens say, as plain functions of Rust's figures. This
+// wording is the app's own, and the one the Mac app follows.
 
 /** Basis points in a whole, and in each tenth of the meter. */
 private const val WHOLE_BPS = 10_000
@@ -42,7 +41,7 @@ fun usedLabel(usedBps: Int): String = if (usedBps >= FAR_PAST_BPS) "far past" el
 
 /**
  * The meter, as whole tenths: filled up to the limit, then past it, with a half cell for
- * a part-tenth past it. Partial tenths before the limit are not drawn, as on the web: a
+ * a part-tenth past it. Partial tenths before the limit are not drawn: a
  * cell is either spent or not.
  */
 data class Meter(val filled: Int, val past: Int, val hasHalf: Boolean)
@@ -58,9 +57,9 @@ fun meter(usedBps: Int): Meter {
 data class BudgetFoot(val left: String, val right: String, val isOver: Boolean)
 
 /**
- * Where a budget stands, in words. Two lines read better than the web's: the last day of a
- * period says "last day today" rather than "today is the last day to go", and spending
- * exactly the limit says "Limit reached" rather than "0.00 left".
+ * Where a budget stands, in words. The last day of a period says "last day today" rather
+ * than "today is the last day to go", and spending exactly the limit says "Limit reached"
+ * rather than "0.00 left".
  */
 fun budgetFoot(now: BudgetStatusDto, today: LocalDate): BudgetFoot {
     val isOver = now.level == BudgetLevel.OVER

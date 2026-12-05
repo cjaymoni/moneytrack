@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import uniffi.mt_ffi.CategoryDto
 
-/** How many categories show before "More categories": the web shows the same number. */
+/** How many categories show before "More categories". */
 const val CHIPS_AT_FIRST = 7
 
 /**

@@ -1,7 +1,7 @@
 # 0002 — The web client first, and a server under it
 
 **Date:** 2026-11-15
-**Status:** accepted
+**Status:** superseded by [0004-no-server.md](0004-no-server.md), 2026-12-02
 **Supersedes:** the "web and desktop are dropped" decision in
 [0001-native-uis.md](0001-native-uis.md) and the phasing in PLAN.md that put the server at
 phase 5

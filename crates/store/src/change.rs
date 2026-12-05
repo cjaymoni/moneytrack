@@ -42,6 +42,46 @@ pub enum Table {
     InboxItems,
 }
 
+impl Table {
+    /// Every table, for a write that replaces them all: a restore.
+    pub const ALL: [Self; 7] = [
+        Self::Accounts,
+        Self::Transactions,
+        Self::Categories,
+        Self::CategoryRules,
+        Self::Recurring,
+        Self::Budgets,
+        Self::InboxItems,
+    ];
+
+    /// Where the table sits in [`Table::ALL`]. The match is exhaustive, so a new table does
+    /// not compile until it has a place, and the test below holds the list to it.
+    #[must_use]
+    pub const fn position(self) -> usize {
+        match self {
+            Self::Accounts => 0,
+            Self::Transactions => 1,
+            Self::Categories => 2,
+            Self::CategoryRules => 3,
+            Self::Recurring => 4,
+            Self::Budgets => 5,
+            Self::InboxItems => 6,
+        }
+    }
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::Table;
+
+    #[test]
+    fn every_table_is_in_the_list_once_in_its_place() {
+        for (at, table) in Table::ALL.iter().enumerate() {
+            assert_eq!(table.position(), at, "{table:?}");
+        }
+    }
+}
+
 /// One committed write, as a subscriber sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {

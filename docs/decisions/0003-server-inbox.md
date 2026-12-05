@@ -1,7 +1,7 @@
 # 0003 — An inbox on the server, for uploaded statements only
 
 **Date:** 2026-11-23
-**Status:** accepted
+**Status:** superseded by [0004-no-server.md](0004-no-server.md), 2026-12-02
 **Amends:** "Device only, never synced: `inbox_items`" in [SCHEMA.md](../SCHEMA.md), and rule 4
 at the head of `db/postgres/0001_init.sql`
 

@@ -6,13 +6,12 @@ Revision 1. Generated from `docs/diagrams/*.mmd` by `docs/diagrams/build.py` —
 GitHub renders the diagrams below. For a local render, open `docs/diagrams/index.html` in a
 browser.
 
-Every synced table also carries `created_at`, `updated_at`, `deleted_at` and `device_id`; the
-Postgres copies carry `user_id` and `server_seq` as well. Those are left off the diagrams so
-the shape stays readable.
+Every ledger table also carries `created_at`, `updated_at`, `deleted_at` and `device_id`.
+Those are left off the diagrams so the shape stays readable.
 
 ## The ledger
 
-Seven tables that exist in both databases and sync between them, plus the reporting rates. This is the part of the schema the product is actually about.
+Seven tables that make up a person's ledger, plus the reporting rates. This is the part of the schema the product is actually about.
 
 ```mermaid
 erDiagram
@@ -23,8 +22,8 @@ erDiagram
         char3  currency              "one currency per account, fixed"
         bigint opening_balance_minor "the walk starts here"
         ts     archived_at           "hidden, not deleted"
-        bigint server_seq            "per-user, stamped in commit order"
-        bool   dirty                 "device only -- not yet pushed"
+        bigint server_seq            "unused; kept for a later sync"
+        bool   dirty                 "unused; kept for a later sync"
     }
 
     categories {
@@ -65,8 +64,8 @@ erDiagram
         text   external_id  "unique per account"
         uuid   recurring_id FK
         uuid   transfer_id  "shared by the two legs"
-        bigint server_seq   "per-user, stamped in commit order"
-        bool   dirty        "device only -- not yet pushed"
+        bigint server_seq   "unused; kept for a later sync"
+        bool   dirty        "unused; kept for a later sync"
     }
 
     recurring {
@@ -127,9 +126,9 @@ erDiagram
     transactions }o--o| transactions   : "paired by transfer_id"
 ```
 
-## On the device only
+## The inbox and the rest
 
-The review inbox and the SMS machinery. None of it syncs: only a confirmed transaction is allowed to leave the handset.
+The review inbox — statement lines and, later, SMS — the SMS machinery, and local bookkeeping. Nothing here ever leaves the device.
 
 ```mermaid
 erDiagram
@@ -153,6 +152,14 @@ erDiagram
         text   status                  "pending | accepted | rejected | merged"
         uuid   transaction_id          FK "set iff accepted"
         uuid   duplicate_of            FK "set iff merged"
+        uuid   import_id               "csv and ofx only: the import it came in"
+        int    line_no                 "csv and ofx only: where it was in the file"
+    }
+
+    import_mappings {
+        uuid account_id PK,FK "one per account"
+        text mapping          "the CSV columns last used, as JSON"
+        ts   updated_at
     }
 
     sms_senders {
@@ -172,14 +179,14 @@ erDiagram
     sync_state {
         int  id             PK "exactly one row"
         text device_id
-        int  pulled_through "highest server_seq seen"
+        int  pulled_through "unused until a sync exists"
         ts   last_pull_at
         ts   last_push_at
         int  pack_version
     }
 
     settings {
-        text key   PK "default account, reporting currency, theme"
+        text key   PK "default account, reporting currency"
         text value
     }
 
@@ -187,73 +194,5 @@ erDiagram
     categories   |o--o{ inbox_items : "proposed as"
     transactions |o--o| inbox_items : "became, on accept"
     transactions |o--o| inbox_items : "merged into, on duplicate"
-```
-
-## On the server only
-
-Identity, rule packs, and the columns every synced row carries. `ledger_tables` stands in for all seven, which share the same ownership and sync columns.
-
-```mermaid
-erDiagram
-    users {
-        uuid id                PK
-        text email             "unique while live"
-        text password_hash     "argon2id"
-        int  sync_seq          "per-user counter; locked until commit"
-        ts   email_verified_at
-        ts   deleted_at        "frees the address for re-use"
-    }
-
-    devices {
-        uuid id             PK
-        uuid user_id        PK "part of the key, not just a column"
-        text name
-        text platform       "android | ios | macos | windows | linux | web"
-        int  pulled_through "server's half of the watermark"
-        ts   last_seen_at
-        ts   revoked_at
-    }
-
-    refresh_tokens {
-        uuid  id           PK
-        uuid  user_id      FK
-        uuid  device_id    FK
-        bytea token_hash   "SHA-256; the token itself is never stored"
-        ts    expires_at
-        ts    revoked_at
-        uuid  rotated_from "reuse of a rotated token means theft"
-    }
-
-    rule_packs {
-        uuid  id           PK
-        int   version      "unique per channel"
-        text  channel      "stable | beta"
-        jsonb manifest     "patterns and categories, validated before publish"
-        bytea signature    "detached; clients verify before applying"
-        ts    published_at
-    }
-
-    redacted_samples {
-        uuid id            PK
-        text sender
-        text redacted_body "digits and names stripped ON THE DEVICE"
-        text app_version
-        int  pack_version
-        ts   resolved_at
-    }
-
-    ledger_tables {
-        uuid   user_id    PK "accounts, categories, category_rules,"
-        uuid   id         PK "recurring, transactions, budgets, attachments"
-        bigint server_seq "stamped by trigger on INSERT *and* UPDATE"
-        ts     updated_at "last-write-wins tiebreak"
-        ts     deleted_at "soft, so a delete is not resurrected"
-        uuid   device_id  "last writer"
-    }
-
-    users ||--o{ devices        : "signs in from"
-    users ||--o{ refresh_tokens : "holds sessions"
-    users ||--o{ ledger_tables  : "owns every row of"
-    devices ||--o{ refresh_tokens : "issued to"
-    refresh_tokens |o--o| refresh_tokens : "rotated_from"
+    accounts     ||--o| import_mappings : "reads its CSV with"
 ```

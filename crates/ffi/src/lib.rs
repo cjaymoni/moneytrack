@@ -28,8 +28,8 @@
 //! ## What is not here
 //!
 //! No rule. Every decision about what a number is lives in `mt-core` and is reached from
-//! here by one call, so the server — which links `mt-core` directly and never sees this
-//! crate — cannot disagree with a handset about someone's balance.
+//! here by one call, so the Android app and the Mac app cannot disagree about someone's
+//! balance.
 //!
 //! ## The codegen contract
 //!
@@ -56,9 +56,11 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod backups;
 pub mod dto;
 pub mod enums;
 pub mod error;
+pub mod imports;
 pub mod insights;
 pub mod plans;
 pub mod scalar;

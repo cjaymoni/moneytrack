@@ -1,11 +1,10 @@
 //! The rows, as the core sees them.
 //!
-//! These structs are the single description of the shape of the data. The Postgres schema in
-//! `db/postgres/` and the SQLite schema in `db/sqlite/` are the same tables; `docs/SCHEMA.md`
-//! maps one onto the other and records where they deliberately differ.
+//! These structs are the single description of the shape of the data. The SQLite schema in
+//! `db/sqlite/` stores the same tables, and `docs/SCHEMA.md` describes them.
 //!
 //! Everything here is plain owned data with public fields, because these values cross the
-//! `flutter_rust_bridge` boundary: values cross, handles do not.
+//! UniFFI boundary: values cross, handles do not.
 
 use crate::enums::{
     AccountKind, BudgetPeriod, CategoryKind, Direction, InboxSource, InboxStatus, MatchedField,
@@ -849,8 +848,8 @@ impl Budget {
 
     /// Checks one budget against the budgets already stored.
     ///
-    /// Postgres enforces this with an exclusion constraint. SQLite cannot express one, so on
-    /// the device this function is the enforcement, and it runs before the insert.
+    /// SQLite cannot express this as a constraint, so this function is the enforcement, and
+    /// it runs before the insert.
     ///
     /// # Errors
     /// [`ValidationError::EndsBeforeStart`] and the rest from [`Budget::validate`], or

@@ -217,7 +217,7 @@ data class RecurringData(
     val categories: List<CategoryDto>,
 )
 
-/** The "repeats every" counts a person can pick, as on the web. */
+/** The "repeats every" counts a person can pick. */
 val INTERVAL_CHOICES = listOf(1, 2, 3, 4, 6)
 
 /** The add form, as typed. */
@@ -310,7 +310,7 @@ class RecurringViewModel(
             interval = current.interval.toUShort(),
             startsOn = current.startsOn.toString(),
             endsOn = current.endsOn?.toString(),
-                        // Reckoned for good at the offset the person is at now, as on the web.
+                        // Reckoned for good at the offset the person is at now; see `series_zone_name` in mt-core.
             offsetSeconds = clock.zone.rules.getOffset(clock.instant()).totalSeconds,
         )
         mutableForm.update { it.copy(isSaving = true, problem = null) }

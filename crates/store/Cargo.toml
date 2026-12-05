@@ -10,6 +10,10 @@ publish.workspace = true
 [dependencies]
 mt-core.workspace = true
 rusqlite.workspace = true
+# A saved CSV column mapping is kept as the JSON of mt-core's `Mapping`, so the shape lives in
+# one place and is validated there on every read.
+serde_json.workspace = true
+unicode-normalization.workspace = true
 thiserror.workspace = true
 time.workspace = true
 uuid.workspace = true

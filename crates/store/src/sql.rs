@@ -201,7 +201,7 @@ pub(crate) fn date_text(entity: &'static str, date: Date) -> Result<String, Stor
 }
 
 /// Reads milliseconds since the epoch.
-fn instant_from_millis(millis: i64) -> Result<OffsetDateTime, String> {
+pub(crate) fn instant_from_millis(millis: i64) -> Result<OffsetDateTime, String> {
     let nanos = i128::from(millis)
         .checked_mul(NANOS_PER_MILLI)
         .ok_or_else(|| format!("{millis} is not an instant"))?;

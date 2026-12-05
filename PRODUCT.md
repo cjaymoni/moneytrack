@@ -8,11 +8,11 @@ adaptive
 
 ## Stack
 
-A browser client (TypeScript, React, Vite) over a Rust server (Axum, Postgres) that links the
-`mt-core` rules directly, plus native apps — SwiftUI on iOS, Jetpack Compose on Android — that
-carry their own encrypted SQLite copy through UniFFI. The browser is thin: it renders what the
-server computes and runs no rules of its own. The web client is being built first and the apps
-are paused; see `docs/ARCHITECTURE.md` and `docs/decisions/0002-web-first.md`. Design artifacts
+Native apps over a shared Rust core and store, with no server: Jetpack Compose on Android
+and one SwiftUI codebase for macOS and iPhone. Each device carries its
+own encrypted SQLite ledger through UniFFI, and nothing leaves it unless the person saves a
+report or backup somewhere — on the device or in their own Google Drive. The browser client
+and its server were retired; see `docs/decisions/0004-no-server.md`. Design artifacts
 and screen mockups are built as local static HTML/CSS in `design/`, then implemented per
 platform. No hosted artifacts — everything stays in the repo.
 
@@ -75,10 +75,12 @@ and receipt capture. Everything parsed lands in a review inbox before it reaches
   parsing, and unmatched messages are counted rather than stored. This is a Google Play policy
   requirement for the "SMS-based money management" permission exception, not a preference.
 - Budgets are per category and per currency; a cedi cap and a dollar cap are separate budgets.
-- Bank and wallet SMS formats ship as versioned rule packs fetched at runtime, so supporting a
-  new bank is a server release rather than a store review.
-- Undecided: whether the web client runs the core as WASM or defers to the server; whether a
-  self-hosted option ships alongside the published product.
+- Bank and wallet SMS formats ship as versioned rule packs inside the app, so supporting a new
+  bank is an app update.
+- No server and no accounts. Each device holds its own ledger and do not share
+  one; reports and backups are files the person saves. Backups are encrypted under a
+  passphrase they choose, because the ledger's own key never leaves the device.
+- Undecided: whether a person's devices ever sync, through a file in the person's own Drive.
 
 ## Brand Commitments
 

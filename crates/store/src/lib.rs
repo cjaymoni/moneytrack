@@ -21,7 +21,7 @@
 //! ## What is here
 //!
 //! - [`open`] — opening, the key, the pragmas, and the handle itself.
-//! - [`migrate`] — `db/sqlite/0001_init.sql`, compiled in and run.
+//! - [`migrate`] — the revisions in `db/sqlite/`, compiled in and run in order.
 //! - [`repo`] — one module per table, rows in and out as core values.
 //! - [`query`] — the reads behind the screens.
 //! - [`change`] — the revision counter and the change bus, which is what replaces drift's
@@ -42,6 +42,7 @@
     )
 )]
 
+pub mod backup;
 pub mod change;
 pub mod clock;
 pub mod error;
@@ -51,6 +52,7 @@ pub mod query;
 pub mod repo;
 mod sql;
 
+pub use backup::{BackupSummary, MIN_PASSPHRASE_CHARS, inspect_backup};
 pub use change::{Change, ChangeObserver, SubscriptionId, Table};
 pub use clock::{Clock, SystemClock};
 pub use error::StoreError;
@@ -59,6 +61,10 @@ pub use open::{KEY_LEN, Store};
 pub use repo::accounts::NewAccount;
 pub use repo::budgets::{DEFAULT_WARN_BPS, NewBudget};
 pub use repo::category_edits::NewCategory;
+pub use repo::inbox::{
+    Acceptance, INBOX_PAGE, Imported, Inbox, InboxCount, InboxLine, LineSuspect, MOST_ACCEPTED,
+    MOST_PROBLEMS_SHOWN, StatementImport, Twin,
+};
 pub use repo::recurring::{
     AHEAD_DAYS, EARLIEST_START_DAYS, MOST_INTERVAL, NewRecurring, TOP_UP_BELOW_DAYS, TopUp,
 };

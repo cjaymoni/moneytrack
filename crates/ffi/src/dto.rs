@@ -544,6 +544,25 @@ pub struct CandidateDto {
 }
 
 impl CandidateDto {
+    /// Renders a candidate outward.
+    ///
+    /// # Errors
+    /// [`BridgeError`] if an instant will not render.
+    pub fn from_core(candidate: &Candidate) -> Result<Self, BridgeError> {
+        Ok(Self {
+            account_id: candidate.account_id.map(|id| id.to_string()),
+            direction: candidate.direction.into(),
+            amount: candidate.amount.into(),
+            booked_at: scalar::format_instant("candidate.booked_at", candidate.booked_at)?,
+            label: candidate.label.clone(),
+            counterparty: candidate.counterparty.clone(),
+            category_id: candidate.category_id.map(|id| id.to_string()),
+            category_confidence_bps: candidate.category_confidence_bps,
+            external_id: candidate.external_id.clone(),
+            reported_balance: candidate.reported_balance.map(MoneyDto::from),
+        })
+    }
+
     /// Converts and validates.
     ///
     /// # Errors

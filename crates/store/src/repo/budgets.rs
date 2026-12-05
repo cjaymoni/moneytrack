@@ -232,7 +232,7 @@ fn first_period_start(period: BudgetPeriod, today: Date) -> Date {
     }
 }
 
-/// Refuses a budget that another live one already covers, in the server's words.
+/// Refuses a budget that another live one already covers, pointing at the one to change.
 fn refuse_overlap(budget: &Budget, existing: &[Budget]) -> Result<(), StoreError> {
     budget
         .validate_against(existing)

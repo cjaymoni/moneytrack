@@ -112,17 +112,21 @@ class PlansViewModelsTest {
     fun `a series from the form writes its planned rows, and stopping it removes what is to come`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
-        val viewModel = viewModels.keep { RecurringViewModel(ledger, clock) }
+        // The real date, not the fixed one: stopping removes rows after the store's own now,
+        // which is the wall clock, so a fixed date here is overtaken by the calendar.
+        val realClock = Clock.system(clock.zone)
+        val startsOn = LocalDate.now(realClock).plusDays(10)
+        val viewModel = viewModels.keep { RecurringViewModel(ledger, realClock) }
         val data = viewModel.report.ready()
 
         viewModel.setAmount("1500")
         viewModel.setLabel("Rent")
-        viewModel.setStartsOn(LocalDate.of(2026, 12, 1))
+        viewModel.setStartsOn(startsOn)
         viewModel.add(data)
 
         val view = viewModel.report.ready { it.views.isNotEmpty() }.views.single()
         assertEquals("Rent", view.rule.label)
-        assertEquals("2026-12-01", view.nextOn)
+        assertEquals(startsOn.toString(), view.nextOn)
         assertEquals(RecurrenceFreq.MONTHLY, view.rule.freq)
         assertTrue(ledger.transactions(account.id).all { it.status == TxStatus.PENDING && it.recurringId == view.rule.id })
 

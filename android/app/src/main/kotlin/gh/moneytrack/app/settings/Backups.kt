@@ -1,0 +1,332 @@
+package gh.moneytrack.app.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.logFailure
+import gh.moneytrack.app.ui.longDate
+import gh.moneytrack.app.ui.refusalOr
+import gh.moneytrack.core.Ledger
+import java.io.File
+import java.text.Normalizer
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeParseException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.mt_ffi.BackupSummaryDto
+import uniffi.mt_ffi.StoreException
+
+/** The suffix every backup is saved under, so the save dialog suggests one. */
+const val BACKUP_EXTENSION = "mtbackup"
+
+/** The folder under the app's cache where a backup sits between Rust and a system dialog. */
+const val BACKUP_SCRATCH = "backups"
+
+/** What the save and open dialogs are told a backup is: an opaque file. */
+const val BACKUP_MIME_TYPE = "application/octet-stream"
+
+/** Said with every passphrase prompt, because it is the one thing that cannot be undone. */
+const val PASSPHRASE_WARNING =
+    "You'll need this passphrase to restore. It isn't stored anywhere, and no one can recover it if you forget it."
+
+/** A backup older than this, or none at all, gets a nudge in Settings. */
+val BACKUP_DUE_AFTER: Duration = Duration.ofDays(30)
+
+/** Where the chosen file is written: the system save dialog's answer, behind an interface for tests. */
+fun interface SaveTarget {
+    /** Copies [from] to the chosen place. */
+    suspend fun write(from: File)
+}
+
+/** The file chosen in the system open dialog, behind an interface for tests. */
+fun interface PickedBackup {
+    /** Copies the chosen file to [to]. */
+    suspend fun copyTo(to: File)
+}
+
+/** Where the backup flow is. Holds nothing secret: the passphrase is kept out of it. */
+sealed interface BackupStep {
+    data object Idle : BackupStep
+
+    /** Asking for a new passphrase, twice; [problem] says what was wrong with the last try. */
+    data class ChoosingPassphrase(val problem: String? = null) : BackupStep
+
+    /** The backup is written to a scratch file; the save dialog should open with [fileName]. */
+    data class ReadyToSave(val fileName: String) : BackupStep
+
+    /** A picked file is copied; asking for its passphrase. */
+    data class Unlocking(val problem: String? = null) : BackupStep
+
+    /** The passphrase opened it; asking whether to replace everything with what it holds. */
+    data class Confirming(val summary: BackupSummaryDto) : BackupStep
+}
+
+/**
+ * Why [passphrase] cannot be used for a new backup, or null if it can. Characters are
+ * counted as the store counts them, after composing accents, so the two never disagree.
+ */
+fun passphraseProblem(passphrase: String, confirmation: String, fewest: Int): String? {
+    val composed = Normalizer.normalize(passphrase, Normalizer.Form.NFC)
+    return when {
+        composed.codePointCount(0, composed.length) < fewest -> "Use at least $fewest characters."
+        passphrase != confirmation -> "The two passphrases don't match."
+        else -> null
+    }
+}
+
+/** The name the save dialog suggests for a backup made on [day]. */
+fun backupFileName(day: LocalDate): String = "moneytrack-backup-$day.$BACKUP_EXTENSION"
+
+/** "From Wednesday 2 December 2026: 3 accounts and 412 transactions." */
+fun backupSummaryText(summary: BackupSummaryDto, zone: ZoneId): String {
+    val holds = "${counted(summary.accounts, "account")} and ${counted(summary.transactions, "transaction")}"
+    return try {
+        "From ${longDate(Instant.parse(summary.writtenAt), zone)}: $holds."
+    } catch (unreadable: DateTimeParseException) {
+        logFailure("read when a backup was written", unreadable)
+        "It holds $holds."
+    }
+}
+
+/** When the last backup was saved, and whether another is due, for the line under the button. */
+fun lastBackupText(last: Instant?, now: Instant, zone: ZoneId): String = when {
+    last == null -> "Not backed up yet."
+    Duration.between(last, now) > BACKUP_DUE_AFTER -> "Last backed up ${longDate(last, zone)}. It's time for a new one."
+    else -> "Last backed up ${longDate(last, zone)}."
+}
+
+/**
+ * What to tell the person when a backup step fails: a backup from a newer build says so,
+ * the store's own refusal is shown when there is one, and otherwise [sentence].
+ */
+fun backupRefusal(failure: Exception, sentence: String, operation: String): String =
+    refusalOr(failure, if (failure is StoreException.SchemaTooNew) BackupViewModel.NEWER_BACKUP else sentence, operation)
+
+private fun counted(count: UInt, noun: String) = if (count == 1u) "1 $noun" else "$count ${noun}s"
+
+/**
+ * Backing up to a file the person saves where they like, and restoring from one they pick.
+ *
+ * Both directions go through a scratch file in [scratch], a directory this owns: Rust writes
+ * and reads plain paths, and the system dialogs hand back content URIs. A scratch file
+ * lives only as long as one flow, and any left by a process that died mid-flow are removed
+ * when this starts. A backup file is encrypted, so a leftover was never readable, but it
+ * still takes space nobody can see.
+ *
+ * The passphrase is held in memory only between being typed and being used, never in
+ * [step] (whose `toString` might reach a log), and never written anywhere.
+ */
+class BackupViewModel(
+    private val ledger: Ledger,
+    private val scratch: File,
+    private val history: SettingStore,
+    private val zone: ZoneId,
+    private val now: () -> Instant = Instant::now,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
+    private val mutableStep = MutableStateFlow<BackupStep>(BackupStep.Idle)
+    val step: StateFlow<BackupStep> = mutableStep.asStateFlow()
+
+    private val mutableLastBackup = MutableStateFlow(readLastBackup())
+
+    /** When a backup was last saved from this phone, or null if never. */
+    val lastBackup: StateFlow<Instant?> = mutableLastBackup.asStateFlow()
+
+    private val mutableDone = MutableStateFlow<String?>(null)
+    val done: StateFlow<String?> = mutableDone.asStateFlow()
+
+    private val mutableProblem = MutableStateFlow<String?>(null)
+    val problem: StateFlow<String?> = mutableProblem.asStateFlow()
+
+    private val mutableIsBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = mutableIsBusy.asStateFlow()
+
+    /** The fewest characters a passphrase may have, as the store will check it. */
+    val fewestCharacters: Int = Ledger.minPassphraseChars()
+
+    /** The scratch file of the flow under way: the written backup, or the picked copy. */
+    private var pending: File? = null
+
+    /** The passphrase that opened [pending], between inspecting it and restoring it. */
+    private var unlockedWith: String? = null
+
+    private val swept: Job = viewModelScope.launch(io) { sweepScratch() }
+
+    /** Starts a backup by asking for its passphrase. */
+    fun startBackup() {
+        if (mutableIsBusy.value) return
+        endFlow()
+        clearMessages()
+        mutableStep.value = BackupStep.ChoosingPassphrase()
+    }
+
+    /** Writes the backup under [passphrase] to a scratch file, then asks where to save it. */
+    fun backUp(passphrase: String, confirmation: String) {
+        val refused = passphraseProblem(passphrase, confirmation, fewestCharacters)
+        if (refused != null) {
+            mutableStep.value = BackupStep.ChoosingPassphrase(refused)
+            return
+        }
+        work("write a backup", "The backup was not made. Try again.") {
+            val file = scratchFile("backup")
+            ledger.backUp(file, passphrase)
+            pending = file
+            mutableStep.value = BackupStep.ReadyToSave(backupFileName(now().atZone(zone).toLocalDate()))
+        }
+    }
+
+    /** Copies the written backup to where the person chose, and remembers when. */
+    fun save(target: SaveTarget) {
+        val file = pending
+        if (file == null) {
+            // The process was replaced while the save dialog was open; the scratch file went with it.
+            endFlow()
+            mutableProblem.value = "That backup is no longer ready. Back up again."
+            return
+        }
+        work("save a backup", "The backup was not saved. Try again.") {
+            withContext(io) { target.write(file) }
+            val savedAt = now()
+            history.write(LAST_BACKUP_KEY, savedAt.toEpochMilli().toString())
+            mutableLastBackup.value = savedAt
+            endFlow()
+            mutableDone.value = "Backup saved. Keep the passphrase somewhere safe."
+        }
+    }
+
+    /** Copies the picked file to a scratch file, then asks for its passphrase. */
+    fun picked(source: PickedBackup) {
+        if (mutableIsBusy.value) return
+        endFlow()
+        work("copy a picked backup", "That file could not be read. Try again.") {
+            val file = scratchFile("restore")
+            pending = file
+            withContext(io) { source.copyTo(file) }
+            mutableStep.value = BackupStep.Unlocking()
+        }
+    }
+
+    /** Opens the picked backup with [passphrase] and shows what it holds. */
+    fun unlock(passphrase: String) {
+        val file = pending
+        if (file == null) {
+            endFlow()
+            mutableProblem.value = "Pick the backup again."
+            return
+        }
+        if (passphrase.isEmpty()) {
+            mutableStep.value = BackupStep.Unlocking("Enter the backup's passphrase.")
+            return
+        }
+        work("read a backup", "That backup could not be read. Try again.") {
+            try {
+                val summary = Ledger.inspectBackup(file, passphrase)
+                unlockedWith = passphrase
+                mutableStep.value = BackupStep.Confirming(summary)
+            } catch (locked: StoreException.Unreadable) {
+                // A wrong passphrase and a file that is not a database look the same, by design.
+                logFailure("read a backup", locked)
+                mutableStep.value = BackupStep.Unlocking(WRONG_PASSPHRASE)
+            }
+        }
+    }
+
+    /** Replaces everything on this phone with the backup being confirmed. */
+    fun restore() {
+        val file = pending
+        val passphrase = unlockedWith
+        val confirming = mutableStep.value as? BackupStep.Confirming
+        if (file == null || passphrase == null || confirming == null) {
+            endFlow()
+            mutableProblem.value = "Pick the backup again."
+            return
+        }
+        work("restore a backup", "That backup could not be restored. Nothing on this phone was changed.") {
+            ledger.restore(file, passphrase)
+            endFlow()
+            mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
+        }
+    }
+
+    /** Stops the flow under way, at any step, and removes its scratch file. */
+    fun cancel() {
+        if (mutableIsBusy.value) return
+        endFlow()
+    }
+
+    override fun onCleared() {
+        pending?.let(::remove)
+    }
+
+    /**
+     * Runs one step of a flow, holding every other until it ends. A refusal that means the
+     * flow cannot go on ends it and says why; the scratch file goes with it.
+     */
+    private fun work(operation: String, sentence: String, step: suspend () -> Unit) {
+        if (mutableIsBusy.value) return
+        mutableIsBusy.value = true
+        clearMessages()
+        viewModelScope.launch {
+            try {
+                swept.join()
+                step()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                endFlow()
+                mutableProblem.value = backupRefusal(failure, sentence, operation)
+            } finally {
+                mutableIsBusy.value = false
+            }
+        }
+    }
+
+    private fun endFlow() {
+        pending?.let(::remove)
+        pending = null
+        unlockedWith = null
+        mutableStep.value = BackupStep.Idle
+    }
+
+    private fun clearMessages() {
+        mutableDone.value = null
+        mutableProblem.value = null
+    }
+
+    /** A fresh name in [scratch]; the store refuses to write over a file, so it must not exist. */
+    private fun scratchFile(purpose: String): File {
+        check(scratch.isDirectory || scratch.mkdirs()) { "could not make the backup scratch directory" }
+        return scratch.resolve("$purpose-${UUID.randomUUID()}.$BACKUP_EXTENSION")
+    }
+
+    private fun sweepScratch() {
+        scratch.listFiles()?.forEach(::remove)
+    }
+
+    private fun remove(file: File) {
+        if (file.exists() && !file.delete()) logFailure("remove a backup scratch file", IllegalStateException(file.name))
+    }
+
+    private fun readLastBackup(): Instant? {
+        val stored = history.read(LAST_BACKUP_KEY) ?: return null
+        return stored.toLongOrNull()?.let(Instant::ofEpochMilli) ?: null.also {
+            logFailure("read when the last backup was saved", IllegalStateException("unreadable “$stored”"))
+        }
+    }
+
+    companion object {
+        const val LAST_BACKUP_KEY = "last_backup_at"
+        const val WRONG_PASSPHRASE = "That passphrase doesn't open this file. Check it, or pick a different file."
+        const val NEWER_BACKUP = "This backup was made by a newer version of Moneytrack. Update the app, then try again."
+    }
+}

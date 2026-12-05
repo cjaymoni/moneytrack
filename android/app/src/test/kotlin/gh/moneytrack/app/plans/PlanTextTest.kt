@@ -27,7 +27,7 @@ class PlanTextTest {
         )
 
     @Test
-    fun `a cadence reads as the web says it`() {
+    fun `a cadence reads in plain words`() {
         val friday = LocalDate.of(2026, 11, 20)
         assertEquals("Every day", cadence(RecurrenceFreq.DAILY, 1, friday))
         assertEquals("Every 3 days", cadence(RecurrenceFreq.DAILY, 3, friday))

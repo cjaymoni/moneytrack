@@ -2,8 +2,8 @@
 //!
 //! The rules are `mt-core`'s and the writes `mt-store`'s; this module carries them across
 //! and shapes what the screens show — each budget with its name and where it stands now and
-//! with planned payments, each series with its account and next date — the same pieces the
-//! web's screens are drawn from.
+//! with planned payments, each series with its account and next date — the same pieces on
+//! every platform.
 
 use std::collections::HashMap;
 
@@ -30,10 +30,10 @@ pub const ALL_SPENDING: &str = "All spending";
 /// What a budget is called when its category has since been removed.
 pub const REMOVED_CATEGORY: &str = "A removed category";
 
-/// How far ahead a series' next date is looked for, as on the server.
+/// How far ahead a series' next date is looked for.
 const NEXT_WITHIN_DAYS: i64 = 366;
 
-/// The shorter look the server falls back to when a year holds too many rows to generate.
+/// The shorter look to fall back to when a year holds too many rows to generate.
 const NEXT_FALLBACK_DAYS: i64 = 31;
 
 /// What a person supplies to set a budget.
@@ -325,7 +325,7 @@ impl Store {
     }
 }
 
-/// A series' next date from `today`, as the server finds it: within a year, or within a
+/// A series' next date from `today`: within a year, or within a
 /// month when a year holds more rows than one call generates (a daily series). `None` means
 /// it has ended; anything that will not generate is an error, never a quiet "ended".
 fn next_on(rule: &mt_core::model::RecurringRule, today: Date) -> Result<Option<Date>, BridgeError> {
