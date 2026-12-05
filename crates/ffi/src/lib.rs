@@ -63,6 +63,7 @@ pub mod error;
 pub mod imports;
 pub mod insights;
 pub mod plans;
+pub mod reports;
 pub mod scalar;
 pub mod store;
 pub mod upkeep;

@@ -134,7 +134,10 @@ class PlansViewModelsTest {
         viewModel.stop()
         viewModel.report.ready { it.views.isEmpty() }
         assertTrue(ledger.transactions(account.id).isEmpty())
+        // The list can refresh from the store's commit before the stop clears its question.
+        viewModel.isStopping.reaches { !it }
         assertNull(viewModel.stopping.value)
+        assertNull(viewModel.stopProblem.value)
     }
 
     @Test

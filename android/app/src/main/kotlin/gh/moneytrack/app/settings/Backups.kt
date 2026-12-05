@@ -2,6 +2,8 @@ package gh.moneytrack.app.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import gh.moneytrack.app.ui.SaveTarget
+import gh.moneytrack.app.ui.ScratchFolder
 import gh.moneytrack.app.ui.logFailure
 import gh.moneytrack.app.ui.longDate
 import gh.moneytrack.app.ui.refusalOr
@@ -16,7 +18,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -44,18 +45,6 @@ const val PASSPHRASE_WARNING =
 
 /** A backup older than this, or none at all, gets a nudge in Settings. */
 val BACKUP_DUE_AFTER: Duration = Duration.ofDays(30)
-
-/** Where the chosen file is written: the system save dialog's answer, behind an interface for tests. */
-interface SaveTarget {
-    /** Copies [from] to the chosen place. */
-    suspend fun write(from: File)
-
-    /**
-     * Removes the file the save dialog made, when there is nothing to write into it, so an
-     * empty file is never left looking like a backup. A refusal is logged, not thrown.
-     */
-    suspend fun discard()
-}
 
 /** The most a picked file may hold: far beyond any ledger, short of filling the phone. */
 const val MOST_BACKUP_BYTES: Long = 512L * 1024 * 1024
@@ -168,12 +157,14 @@ private fun counted(count: UInt, noun: String) = if (count == 1u) "1 $noun" else
  */
 class BackupViewModel(
     private val ledger: Ledger,
-    private val scratch: File,
+    scratch: File,
     private val history: SettingStore,
     private val zone: ZoneId,
     private val now: () -> Instant = Instant::now,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+    private val scratchFolder = ScratchFolder(scratch, "backup")
+
     private val mutableStep = MutableStateFlow<BackupStep>(BackupStep.Idle)
     val step: StateFlow<BackupStep> = mutableStep.asStateFlow()
 
@@ -200,7 +191,7 @@ class BackupViewModel(
     /** The passphrase that opened [pending], between inspecting it and restoring it. */
     private var unlockedWith: String? = null
 
-    private val swept: Job = viewModelScope.launch(io) { sweepScratch() }
+    private val swept: Job = viewModelScope.launch(io) { scratchFolder.sweep() }
 
     /** Starts a backup by asking for its passphrase. */
     fun startBackup() {
@@ -345,19 +336,10 @@ class BackupViewModel(
         mutableProblem.value = null
     }
 
-    /** A fresh name in [scratch]; the store refuses to write over a file, so it must not exist. */
-    private fun scratchFile(purpose: String): File {
-        check(scratch.isDirectory || scratch.mkdirs()) { "could not make the backup scratch directory" }
-        return scratch.resolve("$purpose-${UUID.randomUUID()}.$BACKUP_EXTENSION")
-    }
+    /** A fresh name in the scratch folder; the store refuses to write over a file, so it must not exist. */
+    private fun scratchFile(purpose: String): File = scratchFolder.fresh(purpose, BACKUP_EXTENSION)
 
-    private fun sweepScratch() {
-        scratch.listFiles()?.forEach(::remove)
-    }
-
-    private fun remove(file: File) {
-        if (file.exists() && !file.delete()) logFailure("remove a backup scratch file", IllegalStateException(file.name))
-    }
+    private fun remove(file: File) = scratchFolder.remove(file)
 
     private fun readLastBackup(): Instant? {
         val stored = history.read(LAST_BACKUP_KEY) ?: return null

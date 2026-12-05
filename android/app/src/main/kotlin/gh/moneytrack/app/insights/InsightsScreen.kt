@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -23,13 +25,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import gh.moneytrack.app.reports.ReportFlow
+import gh.moneytrack.app.reports.ReportViewModel
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 
@@ -50,15 +57,28 @@ enum class InsightsTab(val title: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InsightsScreen(spending: SpendingViewModel, trends: TrendsViewModel, forecast: ForecastViewModel) {
+fun InsightsScreen(spending: SpendingViewModel, trends: TrendsViewModel, forecast: ForecastViewModel, reports: ReportViewModel) {
     var tab by rememberSaveable { mutableStateOf(InsightsTab.SPENDING) }
+    val saved by reports.done.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(saved) {
+        val message = saved ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        reports.doneShown()
+    }
+    ReportFlow(reports)
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Insights") },
+                actions = {
+                    // Starts on the month Spending shows: the one most often meant.
+                    TextButton(onClick = { reports.start(spending.month.value) }) { Text("Save report") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             val palette = MoneytrackTheme.palette

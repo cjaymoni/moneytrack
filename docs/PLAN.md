@@ -259,6 +259,17 @@ and on the Mac and the iPhone it is in the Keychain. So a backup is its own file
 passphrase the person chooses, that restores onto any device running the app. A report is the
 insights for a period, as PDF or CSV.
 
+A report covers a month or a year. `mt-core`'s `report` builds it once, and each app only lays it
+out: the rows that happened (confirmed, not deleted, booked on a local date in the period),
+oldest first, with totals taken from the same breakdown the Spending screen shows, so the two
+never disagree. Moves between the person's own accounts are listed and marked but not counted.
+Each currency gets its own section, and a currency with no rows gets none; amounts in two
+currencies are never added together. The CSV is one file with a currency column. It is UTF-8
+with a byte-order mark and RFC 4180 quoting, money in and money out are separate unsigned
+columns, and a text cell a spreadsheet would run as a formula gets a leading apostrophe. The
+PDF is A4, laid out in plain Kotlin that the JVM tests check page by page, then drawn with the
+platform's `PdfDocument`.
+
 Both are saved through the system's own save dialog, which reaches Google Drive with no
 integration of ours: Android's storage picker lists Drive when its app is installed, and
 Google Drive for desktop is an ordinary folder on a Mac, and the iPhone's Files picker lists
@@ -388,7 +399,7 @@ on in `mt-core` and the device's screens use them. From here the order is the tw
 | 2–4 | Server, browser client, analysis, repeating rows, statement import — built, then retired by [0004](decisions/0004-no-server.md) | ✅ (removed) |
 | 6a | Android's screens on the device ledger: ledger, entry, accounts, categories, insights, budgets, repeating rows, counting, sorting | medium ✅ (Android) |
 | A | Android to the browser's old reach: statement import with the review inbox on the device, a Settings screen | medium ✅ (Android) |
-| B | Backups and reports: save a report (PDF/CSV), back up to a passphrase-encrypted file, restore from one, erase everything — all through the system save dialog | medium |
+| B | Backups and reports: save a report (PDF/CSV), back up to a passphrase-encrypted file, restore from one, erase everything — all through the system save dialog | medium ✅ (Android) |
 | C | A shared ledger: two people (or one person's phone and Mac) editing the same ledger, through a Google Drive folder they share, end-to-end encrypted, no server — see Sync above | large |
 | D | The Apple apps: one SwiftUI codebase over `MoneytrackKit` with a Mac and an iPhone target, the ledger key in the Keychain, the Android screens to parity including sync — import and reports laid out for the Mac's big screen, entry kept under five seconds on the iPhone | large |
 | E | SMS ingestion on Android, rules learning from corrections | medium |
@@ -408,8 +419,9 @@ rather than having it fitted afterwards.
 2. **Duplicates across sources.** First-class feature, not a cleanup script. See above.
 3. **Transfers.** Bank → MoMo is neither income nor spending. Get the pairing right early or
    every report is wrong.
-4. **Multi-currency reporting.** Decide once: report in GHS by default at transaction-date
-   rates, and label any total that crosses currencies.
+4. **Multi-currency reporting.** Decided for now: a report keeps each currency in its own
+   section and never converts, because no rates are recorded yet. A converted GHS total, at
+   transaction-date rates and labelled as converted, comes with `fx_rates`.
 5. **Sensitive data stays on the device, so the device is where it is lost.** The ledger is
    encrypted and the app is behind device authentication. A backup file leaves the device by
    design, so it is encrypted under the person's own passphrase, and a forgotten passphrase

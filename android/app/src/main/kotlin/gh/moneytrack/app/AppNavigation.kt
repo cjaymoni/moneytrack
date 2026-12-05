@@ -47,6 +47,9 @@ import gh.moneytrack.app.plans.BudgetsScreen
 import gh.moneytrack.app.plans.BudgetsViewModel
 import gh.moneytrack.app.plans.RecurringScreen
 import gh.moneytrack.app.plans.RecurringViewModel
+import gh.moneytrack.app.reports.PdfReportWriter
+import gh.moneytrack.app.reports.REPORT_SCRATCH
+import gh.moneytrack.app.reports.ReportViewModel
 import gh.moneytrack.app.settings.AppearanceSetting
 import gh.moneytrack.app.settings.BACKUP_SCRATCH
 import gh.moneytrack.app.settings.BackupViewModel
@@ -55,6 +58,7 @@ import gh.moneytrack.app.settings.SettingsScreen
 import gh.moneytrack.app.sorting.SortScreen
 import gh.moneytrack.app.sorting.SortViewModel
 import gh.moneytrack.core.Ledger
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
@@ -125,7 +129,16 @@ fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: Setti
                 val spending: SpendingViewModel = viewModel(factory = viewModelFactory { initializer { SpendingViewModel(ledger) } })
                 val trends: TrendsViewModel = viewModel(factory = viewModelFactory { initializer { TrendsViewModel(ledger) } })
                 val forecast: ForecastViewModel = viewModel(factory = viewModelFactory { initializer { ForecastViewModel(ledger) } })
-                InsightsScreen(spending, trends, forecast)
+                val reportScratch = LocalContext.current.cacheDir.resolve(REPORT_SCRATCH)
+                val reports: ReportViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            val zone = ZoneId.systemDefault()
+                            ReportViewModel(ledger, reportScratch, zone, PdfReportWriter { LocalDate.now(zone) })
+                        }
+                    },
+                )
+                InsightsScreen(spending, trends, forecast, reports)
             }
             composable(Route.BUDGETS) {
                 val viewModel: BudgetsViewModel = viewModel(factory = viewModelFactory { initializer { BudgetsViewModel(ledger) } })

@@ -179,11 +179,10 @@ fn invalid(reason: &str) -> StoreError {
     }
 }
 
-/// Attaches the file at `path` as [`ATTACHED`], keyed by the passphrase. Bound, not spliced:
-/// a passphrase is anything the person typed. Bound as text, SQLCipher runs it through its
-/// key derivation; a blob would be taken as a raw key.
-/// Attaches the backup at `path` under its passphrase, first letting go of one an earlier
-/// call could not detach, so a failed detach never blocks the next backup or restore.
+/// Attaches the file at `path` as [`ATTACHED`], keyed by the passphrase, first letting go of
+/// one an earlier call could not detach, so a failed detach never blocks the next backup or
+/// restore. The passphrase is bound, not spliced: it is anything the person typed. Bound as
+/// text, SQLCipher runs it through its key derivation; a blob would be taken as a raw key.
 fn attach(connection: &Connection, path: &str, passphrase: &str) -> Result<(), StoreError> {
     let is_left_attached = connection
         .query_row(
@@ -422,7 +421,10 @@ fn children_first(connection: &Connection, tables: &[String]) -> Result<Vec<Stri
         // A table is free once no table still to be emptied points at it.
         let free = left.iter().position(|candidate| {
             !references.iter().any(|(child, parent)| {
-                parent == *candidate && child != *candidate && left.contains(&child)
+                // SQLite keeps a REFERENCES name as written, so `Accounts` must still count.
+                parent.eq_ignore_ascii_case(candidate)
+                    && !child.eq_ignore_ascii_case(candidate)
+                    && left.iter().any(|it| it.eq_ignore_ascii_case(child))
             })
         });
         let Some(at) = free else {
@@ -543,6 +545,22 @@ mod tests {
             )
             .unwrap();
         assert!(file.ends_with("second"), "{file}");
+    }
+
+    #[test]
+    fn a_reference_written_in_another_case_still_orders_the_tables() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE accounts (id TEXT PRIMARY KEY);
+                 CREATE TABLE lines (id TEXT PRIMARY KEY, account_id TEXT REFERENCES Accounts (id));",
+            )
+            .unwrap();
+
+        let order =
+            children_first(&connection, &["accounts".to_owned(), "lines".to_owned()]).unwrap();
+
+        assert_eq!(order, ["lines", "accounts"]);
     }
 
     #[test]

@@ -441,7 +441,7 @@ fn span_of(periods: &[Period]) -> Result<Period, BridgeError> {
 
 /// The rows booked close enough to `span` to land in it on some calendar, after checking the
 /// zone table answers for every one of them. See the module docs.
-fn rows_near<'a>(
+pub(crate) fn rows_near<'a>(
     rows: &'a [Transaction],
     span: Period,
     table: &ZoneTable,
@@ -535,7 +535,7 @@ fn share(basis_points: u16) -> ShareDto {
     }
 }
 
-fn breakdown_out(
+pub(crate) fn breakdown_out(
     result: &breakdown::Breakdown,
     categories: &[Category],
 ) -> Result<BreakdownDto, StoreError> {

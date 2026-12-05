@@ -48,6 +48,7 @@ import uniffi.mt_ffi.OutlookDto
 import uniffi.mt_ffi.ReconciledDto
 import uniffi.mt_ffi.RecurringRuleDto
 import uniffi.mt_ffi.RecurringViewDto
+import uniffi.mt_ffi.ReportDto
 import uniffi.mt_ffi.StatementFormat
 import uniffi.mt_ffi.Store
 import uniffi.mt_ffi.TopUpDto
@@ -204,6 +205,18 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         basis: BalanceBasis = BalanceBasis.CONFIRMED,
     ): List<BreakdownDto> =
         store.breakdown(month.year, month.monthValue.toUByte(), basis, zoneTable(zone, month.atDay(1), month.atEndOfMonth()))
+
+    /**
+     * The report on [first] to [last], both local dates in [zone] and inclusive: every row
+     * that happened, one section per currency, totals as [breakdown] gives them.
+     * Rust refuses an end before the start or a span longer than a year.
+     */
+    suspend fun report(first: LocalDate, last: LocalDate, zone: ZoneId): ReportDto =
+        store.report(first.toString(), last.toString(), zoneTable(zone, first, last))
+
+    /** The same report as a CSV file's text, header first, made safe to open in a spreadsheet. */
+    suspend fun reportCsv(first: LocalDate, last: LocalDate, zone: ZoneId): String =
+        store.reportCsv(first.toString(), last.toString(), zoneTable(zone, first, last))
 
     /**
      * Where each account is headed over [days] days from [from], and the first row that runs
@@ -414,8 +427,12 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
      * throw [uniffi.mt_ffi.StoreException.Closed] or [IllegalStateException].
      */
     suspend fun shut() {
-        store.closeLedger()
-        close()
+        try {
+            store.closeLedger()
+        } finally {
+            // Let go of the handle even if the file would not close: nothing can use it now.
+            close()
+        }
     }
 
     /**

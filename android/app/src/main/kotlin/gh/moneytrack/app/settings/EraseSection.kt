@@ -16,10 +16,8 @@ import androidx.compose.runtime.setValue
 import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.ui.Spacing
-import gh.moneytrack.app.ui.reported
 import java.time.Instant
 import java.time.ZoneId
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Said under "Erase everything". */
@@ -29,22 +27,6 @@ const val ERASE_HELP =
 
 /** Said in the confirmation, after when the last backup was saved. */
 const val ERASE_WARNING = "This can't be undone. Without a backup, what's on this phone is gone for good."
-
-/** Said when the erase stopped part way. */
-const val ERASE_FAILED = "Not everything was erased. Try again."
-
-/**
- * Runs [erase], and returns what to tell the person if it failed, or null if it finished.
- * The detail of a failure goes to the log.
- */
-suspend fun eraseOrSay(erase: suspend () -> Unit): String? = try {
-    erase()
-    null
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (failure: Exception) {
-    reported(ERASE_FAILED, "erase everything", failure)
-}
 
 /**
  * Erasing everything, behind a confirmation that says when the last backup was saved.

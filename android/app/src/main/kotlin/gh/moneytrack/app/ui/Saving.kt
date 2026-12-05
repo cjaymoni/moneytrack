@@ -1,0 +1,72 @@
+package gh.moneytrack.app.ui
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+
+/** Where a made file is written: the system save dialog's answer, behind an interface for tests. */
+interface SaveTarget {
+    /** Copies [from] to the chosen place. */
+    suspend fun write(from: File)
+
+    /**
+     * Removes the file the save dialog made, when there is nothing to write into it, so an
+     * empty file is never left looking like a real one. A refusal is logged, not thrown.
+     */
+    suspend fun discard()
+}
+
+/**
+ * Writes to the file the save dialog created at [uri]. A write that fails leaves an empty
+ * or partial file the person named, so it is removed rather than left to be mistaken for
+ * a whole one. [what] names the file in the log: "a backup", "a report".
+ */
+fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = object : SaveTarget {
+    override suspend fun write(from: File) {
+        try {
+            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
+            stream.use { output -> from.inputStream().use { it.copyTo(output) } }
+        } catch (failure: Exception) {
+            if (failure !is CancellationException) discard()
+            throw failure
+        }
+    }
+
+    override suspend fun discard() {
+        try {
+            if (!DocumentsContract.deleteDocument(resolver, uri)) {
+                logFailure("remove $what that was not saved", IllegalStateException("the provider kept it"))
+            }
+        } catch (refused: Exception) {
+            // Whatever stopped the save is the failure reported; this only explains a leftover file.
+            logFailure("remove $what that was not saved", refused)
+        }
+    }
+}
+
+/**
+ * A folder under the app's cache where a made file waits between being written and the
+ * system save dialog copying it out. A file here lives only as long as one flow; [sweep]
+ * removes any left by a process that died mid-flow. [what] names the files in the log.
+ */
+class ScratchFolder(private val folder: File, private val what: String) {
+    /** A fresh path in the folder, made if need be. Nothing is at it yet. */
+    fun fresh(purpose: String, extension: String): File {
+        check(folder.isDirectory || folder.mkdirs()) { "could not make the $what scratch folder" }
+        return folder.resolve("$purpose-${UUID.randomUUID()}.$extension")
+    }
+
+    /** Removes everything in the folder. */
+    fun sweep() {
+        folder.listFiles()?.forEach(::remove)
+    }
+
+    /** Removes [file], logging a refusal: a leftover is only space, not a wrong answer. */
+    fun remove(file: File) {
+        if (file.exists() && !file.delete()) logFailure("remove a $what scratch file", IllegalStateException(file.name))
+    }
+}

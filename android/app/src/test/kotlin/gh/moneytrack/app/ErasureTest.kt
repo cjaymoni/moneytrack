@@ -1,9 +1,7 @@
 package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.BackupViewModel
-import gh.moneytrack.app.settings.ERASE_FAILED
 import gh.moneytrack.app.settings.SettingStore
-import gh.moneytrack.app.settings.eraseOrSay
 import gh.moneytrack.core.Ledger
 import gh.moneytrack.core.LedgerKey
 import java.io.File

@@ -11,7 +11,7 @@ retired. The reversals are argued in
 
 §3, §4 and §4a describe code that exists, and so does most of the Android app. The Mac and
 iPhone screens are not built yet; where this document says how it will be put together, it is a plan. §6 —
-backups and reports — is a plan too.
+backups and reports — is built in Rust and on Android; the Apple screens for it are a plan.
 
 `moneytrack` is a working name.
 
@@ -504,7 +504,8 @@ None. Each device's ledger is its own, and no device sees another's rows.
 
 ## 6. Backups and reports
 
-Both are files the person saves, and both are planned rather than built.
+Both are files the person saves. Both are built in Rust and on Android; the Apple apps will
+call the same Rust.
 
 **A backup is its own file, not a copy of the ledger.** The ledger file is encrypted under a key
 that never leaves the device (§4a), so a copy of it restores nowhere. A backup is the ledger
@@ -513,8 +514,11 @@ new device reads it back in. The writing and reading belong in Rust, so every ap
 makes the same file and any can restore another's — an Android backup onto an iPhone included. Because a lost phone with no backup is
 a lost ledger, the app reminds people to make one.
 
-**A report** is the insights — where it went, budgets, the outlook, balances — saved as PDF or
-CSV, with every figure from the same `mt-core` calls the screens use.
+**A report** covers a month or a year and is saved as PDF or CSV. It gives where the money went
+and came from by category, then every row that happened, one section per currency. The totals
+come from the same `mt-core` breakdown the Spending screen uses, so the screen and the report
+never disagree. `mt-core` builds the report and writes the CSV; each app only lays out the PDF.
+Budgets, the outlook and balances are not in it yet.
 
 **Where they go.** Through the system's own save dialog, which already reaches Google Drive:
 on Android the storage picker lists Drive whenever the Drive app is installed, and on the Mac

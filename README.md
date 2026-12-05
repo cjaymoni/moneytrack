@@ -37,14 +37,16 @@ Built so far:
   label is typed, accounts, categories, insights (spending by category, trends and the
   forecast), budgets, repeating rows with "Mark as paid", "Balance wrong? Correct it", and
   sorting uncategorised rows into categories with a rule learned for next time, importing a
-  CSV or OFX statement into an inbox to check line by line, and Settings.
+  CSV or OFX statement into an inbox to check line by line, Settings, saving a month's or a
+  year's report as a PDF or CSV, backing up to a passphrase-locked file and restoring from it,
+  and erasing everything.
   `./gradlew test` runs its screens' logic on the JVM against the real Rust.
 - `ios/` — the Swift package over the XCFramework, and an app that opens a real encrypted
   ledger and reads a balance back out of Rust. The Mac and iPhone app will be built here,
   one set of SwiftUI views with a target for each; the framework already carries both.
 
-Next, in order: saving reports, backing up and restoring; a ledger two people can share,
-through a Google Drive folder and with no server; then the Mac and iPhone app together. See the phasing in [docs/PLAN.md](docs/PLAN.md).
+Next, in order: a ledger two people can share, through a Google Drive folder and with no
+server; then the Mac and iPhone app together. See the phasing in [docs/PLAN.md](docs/PLAN.md).
 
 `cargo test --workspace` covers the Rust, `db/tests/` covers the database constraints, and
 each app has a round trip that runs on the laptop rather than on a device.

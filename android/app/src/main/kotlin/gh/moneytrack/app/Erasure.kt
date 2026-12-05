@@ -2,10 +2,11 @@ package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
-import gh.moneytrack.app.settings.eraseOrSay
 import gh.moneytrack.app.ui.logFailure
+import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,4 +93,20 @@ class Erasure(
             logFailure("remove the backup scratch folder while erasing", IllegalStateException(scratch.name))
         }
     }
+}
+
+/** Said when the erase stopped part way. */
+const val ERASE_FAILED = "Not everything was erased. Try again."
+
+/**
+ * Runs [erase], and returns what to tell the person if it failed, or null if it finished.
+ * The detail of a failure goes to the log.
+ */
+suspend fun eraseOrSay(erase: suspend () -> Unit): String? = try {
+    erase()
+    null
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    reported(ERASE_FAILED, "erase everything", failure)
 }

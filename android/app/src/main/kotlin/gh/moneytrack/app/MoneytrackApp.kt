@@ -15,8 +15,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * The process, and the one open ledger it holds.
@@ -71,7 +73,9 @@ class MoneytrackApp : Application() {
             ledger.seedCategories()
             topUp(ledger)
         } catch (abandoned: Throwable) {
-            ledger.close()
+            // Shut, not just closed: a call still running would otherwise keep the file open
+            // past the lock, where an erase could delete it. Not cancellable, for the same reason.
+            withContext(NonCancellable) { ledger.shut() }
             throw abandoned
         }
         return ledger

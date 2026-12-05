@@ -2,7 +2,6 @@ package gh.moneytrack.app.settings
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +36,10 @@ import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.ui.Spacing
-import gh.moneytrack.app.ui.logFailure
-import java.io.File
+import gh.moneytrack.app.ui.savingTo
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
-import kotlinx.coroutines.CancellationException
 
 /** Said under "Backups", so it is clear where a backup goes and that nothing goes anywhere by itself. */
 const val BACKUPS_HELP =
@@ -64,7 +61,7 @@ fun BackupSection(viewModel: BackupViewModel) {
     val zone = ZoneId.systemDefault()
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE)) { uri ->
-        if (uri == null) viewModel.cancel() else viewModel.save(savingTo(resolver, uri))
+        if (uri == null) viewModel.cancel() else viewModel.save(savingTo(resolver, uri, "a backup"))
     }
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.picked(pickedFrom(resolver, it)) }
@@ -184,33 +181,6 @@ private fun PassphraseDialog(
         confirmButton = { TextButton(onClick = { onConfirm(passphrase, confirmation) }, enabled = !isBusy) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isBusy) { Text("Cancel") } },
     )
-}
-
-/**
- * Writes to the file the save dialog created. A write that fails leaves an empty or partial
- * file the person named, so it is removed rather than left to be mistaken for a backup.
- */
-private fun savingTo(resolver: ContentResolver, uri: Uri) = object : SaveTarget {
-    override suspend fun write(from: File) {
-        try {
-            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("the provider gave no stream to save to")
-            stream.use { output -> from.inputStream().use { it.copyTo(output) } }
-        } catch (failure: Exception) {
-            if (failure !is CancellationException) discard()
-            throw failure
-        }
-    }
-
-    override suspend fun discard() {
-        try {
-            if (!DocumentsContract.deleteDocument(resolver, uri)) {
-                logFailure("remove a backup that was not saved", IllegalStateException("the provider kept it"))
-            }
-        } catch (refused: Exception) {
-            // Whatever stopped the save is the failure reported; this only explains a leftover file.
-            logFailure("remove a backup that was not saved", refused)
-        }
-    }
 }
 
 private fun pickedFrom(resolver: ContentResolver, uri: Uri) = PickedBackup { to ->
