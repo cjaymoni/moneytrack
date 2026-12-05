@@ -54,6 +54,7 @@ import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.launchOr
 import java.io.IOException
 import uniffi.mt_ffi.CsvDateFormat
 import uniffi.mt_ffi.CsvDelimiter
@@ -95,7 +96,7 @@ fun ImportScreen(viewModel: ImportViewModel, onBack: () -> Unit, onReview: () ->
                 else -> {
                     Help("Bring in a CSV or OFX file exported from your bank or mobile money. New lines wait for you to check them; nothing goes into the ledger until you accept it.")
                     AccountChoice(viewModel)
-                    FileChoice(current, isBusy, onChoose = { chooser.launch(ANY_FILE) }, onPutDown = viewModel::startOver)
+                    FileChoice(current, isBusy, onChoose = { chooser.launchOr(ANY_FILE, viewModel::noFilePicker) }, onPutDown = viewModel::startOver)
                     if (current is ImportStage.Csv) Columns(current, isBusy, viewModel)
                     problem?.let { Problem(it) }
                     if (current is ImportStage.Csv || current is ImportStage.Ofx) {

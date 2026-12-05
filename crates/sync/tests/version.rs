@@ -23,10 +23,7 @@ const PHONE: u128 = 1;
 const MAC: u128 = 2;
 
 fn at(when: OffsetDateTime, by: u128) -> Version {
-    Version {
-        updated_at: when,
-        device_id: device(by),
-    }
+    Version::new(when, device(by))
 }
 
 fn sent(version: Version) -> Option<Local> {
@@ -65,12 +62,25 @@ fn the_later_write_wins_from_either_side() {
 }
 
 #[test]
-fn a_microsecond_is_enough_to_be_later() {
+fn a_millisecond_is_enough_to_be_later() {
     let earlier = at(NOON, MAC);
-    let later = at(NOON + Duration::microseconds(1), PHONE);
+    let later = at(NOON + Duration::milliseconds(1), PHONE);
 
     assert!(later > earlier);
     assert_eq!(decide(sent(later), earlier), Decision::Keep);
+}
+
+#[test]
+fn finer_digits_than_the_store_keeps_are_the_same_write() {
+    let stored = at(NOON + Duration::milliseconds(7), PHONE);
+    let arrived = at(
+        NOON + Duration::milliseconds(7) + Duration::microseconds(450),
+        PHONE,
+    );
+
+    assert_eq!(arrived, stored);
+    assert_eq!(decide(unsent(stored), arrived), Decision::Same);
+    assert_eq!(arrived.updated_at(), NOON + Duration::milliseconds(7));
 }
 
 #[test]
@@ -163,7 +173,7 @@ fn any_two_devices_agree_on_the_winner() {
     // decides the opposite, so both end holding the same copy.
     let times = [
         NOON,
-        NOON + Duration::microseconds(1),
+        NOON + Duration::milliseconds(1),
         NOON + Duration::hours(3),
     ];
     let devices = [PHONE, MAC, 3];

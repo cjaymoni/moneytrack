@@ -261,7 +261,7 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now)?;
         connection
             .execute(
-                "UPDATE transactions SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+                "UPDATE transactions SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![id.to_string(), stamped, self.device_id().to_string()],
             )
@@ -306,7 +306,7 @@ impl Store {
                 // The device moves to this one: a later sync would settle two edits of one
                 // row by when they were made and where, so the row must say it was here.
                 "UPDATE transactions
-                 SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                 SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![
                     id.to_string(),
@@ -352,7 +352,7 @@ impl Store {
         connection
             .execute(
                 "UPDATE transactions
-                 SET status = 'confirmed', updated_at = ?2, device_id = ?3, dirty = 1
+                 SET status = 'confirmed', updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![id.to_string(), stamped, self.device_id().to_string()],
             )

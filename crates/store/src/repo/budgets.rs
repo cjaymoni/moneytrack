@@ -127,7 +127,7 @@ impl Store {
                 .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
             connection
                 .execute(
-                    "UPDATE budgets SET cap_minor = ?2, warn_at_bps = ?3, updated_at = ?4,
+                    "UPDATE budgets SET cap_minor = ?2, warn_at_bps = ?3, updated_at = max(updated_at + 1, ?4),
                          device_id = ?5, dirty = 1
                      WHERE id = ?1 AND deleted_at IS NULL",
                     rusqlite::params![
@@ -171,7 +171,7 @@ impl Store {
                 .map_err(|error| StoreError::database("begin a budget change", &error))?;
             transaction
                 .execute(
-                    "UPDATE budgets SET ends_on = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                    "UPDATE budgets SET ends_on = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                      WHERE id = ?1 AND deleted_at IS NULL",
                     rusqlite::params![
                         id.to_string(),
@@ -203,7 +203,7 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now.max(current.sync.updated_at))?;
         connection
             .execute(
-                "UPDATE budgets SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+                "UPDATE budgets SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![id.to_string(), stamped, self.device_id().to_string()],
             )

@@ -122,7 +122,7 @@ class ReportViewModel(
     fun save(target: SaveTarget) {
         if (mutableIsBusy.value) {
             // Nothing will be written into the file the dialog just made, so it goes.
-            viewModelScope.launch(io) { target.discard() }
+            viewModelScope.launch(io) { target.discardIfEmpty() }
             return
         }
         val file = pending
@@ -131,7 +131,7 @@ class ReportViewModel(
             // went with it; the file the dialog made would stay empty.
             endFlow()
             mutableStep.value = ReportStep.Choosing(NO_LONGER_READY)
-            viewModelScope.launch(io) { target.discard() }
+            viewModelScope.launch(io) { target.discardIfEmpty() }
             return
         }
         work("save a report", NOT_SAVED) {

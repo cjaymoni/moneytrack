@@ -450,7 +450,7 @@ pub(crate) fn rows_near<'a>(
     // year ±9999 is refused rather than allowed to overflow.
     let beyond_calendar = |field: &str, date: time::Date| BridgeError::OutOfRange {
         field: field.to_owned(),
-        value: format!("{date} is too near the end of the calendar"),
+        value: format!("{date} is too near the edge of the calendar"),
     };
     let first = span
         .starts_on

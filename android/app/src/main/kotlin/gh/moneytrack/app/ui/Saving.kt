@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResultLauncher
 import java.io.File
 import java.io.IOException
@@ -20,7 +21,20 @@ interface SaveTarget {
      * empty file is never left looking like a real one. A refusal is logged, not thrown.
      */
     suspend fun discard()
+
+    /**
+     * Like [discard], for when nothing was written: removes the file only if it is empty.
+     * The save dialog lets a person pick an existing file to overwrite, and until something
+     * is written that file is still theirs, untouched.
+     */
+    suspend fun discardIfEmpty()
 }
+
+/**
+ * Whether a file the app never wrote to may be removed: only when it is known to be empty.
+ * A size the provider will not say is treated as a file to keep.
+ */
+fun isSafeToRemoveUnwritten(sizeInBytes: Long?): Boolean = sizeInBytes == 0L
 
 /**
  * Writes to the file the save dialog created at [uri]. A write that fails leaves an empty
@@ -35,6 +49,23 @@ fun savingTo(resolver: ContentResolver, uri: Uri, what: String): SaveTarget = ob
         } catch (failure: Exception) {
             if (failure !is CancellationException) discard()
             throw failure
+        }
+    }
+
+    override suspend fun discardIfEmpty() {
+        val size = try {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
+                val column = found.getColumnIndex(OpenableColumns.SIZE)
+                if (found.moveToFirst() && column >= 0 && !found.isNull(column)) found.getLong(column) else null
+            }
+        } catch (refused: Exception) {
+            logFailure("ask the size of $what that was not saved", refused)
+            null
+        }
+        if (isSafeToRemoveUnwritten(size)) {
+            discard()
+        } else {
+            logFailure("remove $what that was not saved", IllegalStateException("kept: it may be a file the person chose to overwrite"))
         }
     }
 

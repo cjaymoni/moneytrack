@@ -102,7 +102,7 @@ impl Store {
             let stamped = sql::millis_from_instant(ENTITY, now.max(row.sync.updated_at))?;
             changed += transaction
                 .execute(
-                    "UPDATE transactions SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                    "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                      WHERE id = ?1 AND deleted_at IS NULL",
                     rusqlite::params![row.id.to_string(), category.map(|id| id.to_string()), stamped, device.to_string()],
                 )
@@ -209,7 +209,7 @@ pub(crate) fn learn(
         for id in &same {
             connection
                 .execute(
-                    "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+                    "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                      WHERE id = ?1",
                     rusqlite::params![id, category.to_string(), stamped, device.to_string()],
                 )

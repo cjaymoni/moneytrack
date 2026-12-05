@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import gh.moneytrack.app.insights.Report
 import gh.moneytrack.app.insights.failedReport
 import gh.moneytrack.app.ui.LiveRead
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.core.Ledger
 import java.io.IOException
@@ -426,6 +427,11 @@ class ImportViewModel(
             val imported = ledger.importStatement(account, file.name, format, file.bytes, mapping, today(), zone())
             mutableStage.value = ImportStage.Done(file.name, imported)
         }
+    }
+
+    /** The open dialog could not be shown: say so, and keep what was already picked. */
+    fun noFilePicker() {
+        mutableProblem.value = NO_FILE_PICKER
     }
 
     /** Puts the file down, for picking another. */

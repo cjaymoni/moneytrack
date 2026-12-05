@@ -237,7 +237,7 @@ impl Store {
             .map_err(|error| StoreError::database("begin stopping a series", &error))?;
         transaction
             .execute(
-                "UPDATE recurring SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+                "UPDATE recurring SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![id.to_string(), stamped, device],
             )
@@ -246,7 +246,7 @@ impl Store {
         let removed = transaction
             .execute(
                 "UPDATE transactions
-                 SET deleted_at = max(created_at, ?2), updated_at = max(updated_at, ?2),
+                 SET deleted_at = max(created_at, ?2), updated_at = max(updated_at + 1, ?2),
                      device_id = ?3, dirty = 1
                  WHERE recurring_id = ?1 AND deleted_at IS NULL
                    AND status = 'pending' AND booked_at > ?2",

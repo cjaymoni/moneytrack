@@ -556,7 +556,7 @@ impl Store {
             transaction
                 .execute(
                     "UPDATE transactions
-                     SET status = 'confirmed', updated_at = max(updated_at, ?2), device_id = ?3,
+                     SET status = 'confirmed', updated_at = max(updated_at + 1, ?2), device_id = ?3,
                          dirty = 1
                      WHERE id = ?1 AND deleted_at IS NULL",
                     rusqlite::params![into.to_string(), stamped, device.to_string()],

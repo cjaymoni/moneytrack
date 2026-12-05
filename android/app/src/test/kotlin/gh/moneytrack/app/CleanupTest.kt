@@ -71,4 +71,13 @@ class CleanupTest {
         assertFailsWith<CancellationException> { opening.await() }
         assertTrue(cleanupFinished)
     }
+
+    @Test
+    fun `a cleanup that rethrows the very same failure still lets that failure through`() = runBlocking {
+        val failure = IOException("could not write the categories")
+        val thrown = assertFailsWith<IOException> {
+            cleaningUpOnFailure(cleanup = { throw failure }) { throw failure }
+        }
+        assertEquals(failure.message, thrown.message)
+    }
 }

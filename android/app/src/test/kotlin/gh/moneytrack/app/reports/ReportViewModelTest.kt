@@ -69,6 +69,13 @@ class ReportViewModelTest {
         override suspend fun discard() {
             discarded = true
         }
+
+        /** Asked to remove the file only if empty, as when nothing was written to it. */
+        var discardedIfEmpty = false
+
+        override suspend fun discardIfEmpty() {
+            discardedIfEmpty = true
+        }
     }
 
     private fun reports(ledger: Ledger, pdf: ReportWriter = FakePdf(), today: () -> LocalDate = { this.today }) =
@@ -182,7 +189,8 @@ class ReportViewModelTest {
         viewModel.save(target)
 
         assertEquals(ReportStep.Choosing(ReportViewModel.NO_LONGER_READY), viewModel.step.value)
-        withTimeout(5_000) { while (!target.discarded) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (!target.discardedIfEmpty) kotlinx.coroutines.delay(10) }
+        assertTrue(!target.discarded, "nothing was written, so a file the person chose to overwrite must not be removed outright")
     }
 
     @Test
@@ -261,7 +269,8 @@ class ReportViewModelTest {
 
         viewModel.save(target)
 
-        withTimeout(5_000) { while (!target.discarded) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (!target.discardedIfEmpty) kotlinx.coroutines.delay(10) }
+        assertTrue(!target.discarded, "nothing was written, so a file the person chose to overwrite must not be removed outright")
         assertEquals(ReportStep.ReadyToSave("moneytrack-report-2026-11.pdf", ReportFormat.PDF), viewModel.settled())
     }
 

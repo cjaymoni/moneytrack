@@ -432,7 +432,7 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         } catch (refused: Throwable) {
             // Let go of the handle even if the file would not close: nothing can use it now.
             // A failure doing so is attached, so it never hides why the file would not close.
-            runCatching { close() }.exceptionOrNull()?.let(refused::addSuppressed)
+            runCatching { close() }.exceptionOrNull()?.takeIf { it !== refused }?.let(refused::addSuppressed)
             throw refused
         }
         close()

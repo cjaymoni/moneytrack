@@ -8,27 +8,53 @@ use time::OffsetDateTime;
 
 /// When a copy of a row was written, and by which device.
 ///
-/// Ordered by time, then by device id. Two devices can write the same row in the same
-/// microsecond; the device id settles it, arbitrarily but identically everywhere, so no
-/// pair of versions is ever equal unless it is the same write.
+/// Ordered by time, then by device id, so two devices that wrote the same row in the same
+/// millisecond are settled arbitrarily but identically everywhere. Two versions are equal
+/// only for the same write because the store stamps every edit at least a millisecond after
+/// the version it replaces (`crates/store/tests/versions.rs`).
+///
+/// Times are kept to the millisecond, the resolution the store keeps: a copy that arrives
+/// with finer digits is the same write as the one stored, not a newer one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
-    /// The row's `updated_at`, UTC.
-    pub updated_at: OffsetDateTime,
-    /// The device that wrote it.
-    pub device_id: DeviceId,
+    updated_at: OffsetDateTime,
+    device_id: DeviceId,
 }
 
 impl Version {
-    /// The version a row's sync columns record.
+    /// A version written at `updated_at` by `device_id`, the time cut to the millisecond.
     #[must_use]
-    pub const fn of(sync: &SyncMeta) -> Self {
+    pub fn new(updated_at: OffsetDateTime, device_id: DeviceId) -> Self {
+        let millisecond = updated_at.nanosecond() / NANOS_PER_MILLI * NANOS_PER_MILLI;
         Self {
-            updated_at: sync.updated_at,
-            device_id: sync.device_id,
+            // Cannot fail: the cut value is below a second's worth of nanoseconds.
+            updated_at: updated_at
+                .replace_nanosecond(millisecond)
+                .unwrap_or(updated_at),
+            device_id,
         }
     }
+
+    /// The version a row's sync columns record.
+    #[must_use]
+    pub fn of(sync: &SyncMeta) -> Self {
+        Self::new(sync.updated_at, sync.device_id)
+    }
+
+    /// When it was written, to the millisecond, UTC.
+    #[must_use]
+    pub const fn updated_at(&self) -> OffsetDateTime {
+        self.updated_at
+    }
+
+    /// The device that wrote it.
+    #[must_use]
+    pub const fn device_id(&self) -> DeviceId {
+        self.device_id
+    }
 }
+
+const NANOS_PER_MILLI: u32 = 1_000_000;
 
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {

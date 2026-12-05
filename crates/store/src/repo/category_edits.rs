@@ -113,7 +113,7 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now.max(current.sync.updated_at))?;
         connection
             .execute(
-                "UPDATE categories SET name = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                "UPDATE categories SET name = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![
                     id.to_string(),
@@ -198,24 +198,24 @@ impl Store {
         };
         // `max(updated_at, ?3)` keeps each row's timeline whole if the clock was stepped back.
         moving(
-            "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+            "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
              WHERE category_id = ?1 AND deleted_at IS NULL",
             "move a deleted category's rows",
         )?;
         moving(
-            "UPDATE recurring SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+            "UPDATE recurring SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
              WHERE category_id = ?1 AND deleted_at IS NULL",
             "move a deleted category's regular payments",
         )?;
         if move_to.is_some() {
             moving(
-                "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+                "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                  WHERE category_id = ?1 AND deleted_at IS NULL",
                 "move a deleted category's rules",
             )?;
         } else {
             ending(
-                "UPDATE category_rules SET deleted_at = max(created_at, ?2), updated_at = max(updated_at, ?2),
+                "UPDATE category_rules SET deleted_at = max(created_at, ?2), updated_at = max(updated_at + 1, ?2),
                      device_id = ?3, dirty = 1
                  WHERE category_id = ?1 AND deleted_at IS NULL",
                 "remove a deleted category's rules",
@@ -228,7 +228,7 @@ impl Store {
             "move a deleted category's inbox lines",
         )?;
         ending(
-            "UPDATE categories SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+            "UPDATE categories SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
              WHERE id = ?1 AND deleted_at IS NULL",
             "delete a category",
         )?;

@@ -1,5 +1,6 @@
 package gh.moneytrack.app
 
+import gh.moneytrack.app.ui.logFailure
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -16,7 +17,10 @@ suspend fun <T> cleaningUpOnFailure(cleanup: suspend () -> Unit, work: suspend (
         try {
             withContext(NonCancellable) { cleanup() }
         } catch (alsoFailed: Throwable) {
-            stopped.addSuppressed(alsoFailed)
+            // Logged as well as attached: crossing a coroutine boundary in a debug build can
+            // swap the exception for a copy that does not carry what was attached.
+            logFailure("clean up after work that stopped", alsoFailed)
+            if (alsoFailed !== stopped) stopped.addSuppressed(alsoFailed)
         }
         throw stopped
     }

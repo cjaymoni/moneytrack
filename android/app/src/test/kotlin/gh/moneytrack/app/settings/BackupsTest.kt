@@ -82,6 +82,13 @@ class BackupsTest {
         override suspend fun discard() {
             discarded = true
         }
+
+        /** Asked to remove the file only if empty, as when nothing was written to it. */
+        var discardedIfEmpty = false
+
+        override suspend fun discardIfEmpty() {
+            discardedIfEmpty = true
+        }
     }
 
     private fun copyTo(destination: File) = CopyTarget(destination)
@@ -217,6 +224,8 @@ class BackupsTest {
                 override suspend fun write(from: File) = throw IOException("the provider went away")
 
                 override suspend fun discard() = Unit
+
+                override suspend fun discardIfEmpty() = Unit
             },
         )
 
@@ -234,7 +243,8 @@ class BackupsTest {
         saving.save(target)
 
         assertEquals("That backup is no longer ready. Back up again.", saving.problem.value)
-        withTimeout(5_000) { while (!target.discarded) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (!target.discardedIfEmpty) kotlinx.coroutines.delay(10) }
+        assertTrue(!target.discarded, "nothing was written, so a file the person chose to overwrite must not be removed outright")
         assertEquals(BackupStep.Idle, saving.step.value)
         assertTrue(!directory.resolve("chosen.mtbackup").exists())
     }
@@ -367,5 +377,30 @@ class BackupsTest {
         assertEquals(BackupStep.Idle, viewModel.step.value)
         assertEquals(NO_FILE_PICKER, viewModel.problem.value)
         assertTrue(scratch.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a save dialog answered while the backup is still being written removes the file only if empty`() = runBlocking {
+        val viewModel = backups(phone.open().also { it.withOneSpend() })
+        viewModel.startBackup()
+        viewModel.backUp(passphrase, passphrase)
+        assertTrue(viewModel.isBusy.value)
+        val target = copyTo(directory.resolve("early.mtbackup"))
+
+        viewModel.save(target)
+
+        withTimeout(5_000) { while (!target.discardedIfEmpty) kotlinx.coroutines.delay(10) }
+        assertTrue(!target.discarded)
+        assertTrue(viewModel.settled() is BackupStep.ReadyToSave)
+    }
+
+    @Test
+    fun `a phone with no open dialog says so when restoring`() = runBlocking {
+        val viewModel = backups(phone.open())
+
+        viewModel.noFilePicker()
+
+        assertEquals(BackupStep.Idle, viewModel.step.value)
+        assertEquals(NO_FILE_PICKER, viewModel.problem.value)
     }
 }

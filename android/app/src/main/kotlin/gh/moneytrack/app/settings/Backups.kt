@@ -221,7 +221,7 @@ class BackupViewModel(
     fun save(target: SaveTarget) {
         if (mutableIsBusy.value) {
             // Nothing will be written into the file the dialog just made, so it goes.
-            viewModelScope.launch(io) { target.discard() }
+            viewModelScope.launch(io) { target.discardIfEmpty() }
             return
         }
         val file = pending
@@ -230,7 +230,7 @@ class BackupViewModel(
             // with it, and the file the dialog made would stay empty.
             endFlow()
             mutableProblem.value = "That backup is no longer ready. Back up again."
-            viewModelScope.launch(io) { target.discard() }
+            viewModelScope.launch(io) { target.discardIfEmpty() }
             return
         }
         work("save a backup", "The backup was not saved. Try again.") {

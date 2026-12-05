@@ -3,6 +3,7 @@ package gh.moneytrack.app.imports
 import gh.moneytrack.app.MainDispatcherRule
 import gh.moneytrack.app.TestLedger
 import gh.moneytrack.app.TestViewModels
+import gh.moneytrack.app.ui.NO_FILE_PICKER
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.time.LocalDate
@@ -366,5 +367,15 @@ class ImportingTest {
         val offered = viewModel.accounts.reaches { it is gh.moneytrack.app.insights.Report.Ready }
         assertEquals(listOf(wallet.id), (offered as gh.moneytrack.app.insights.Report.Ready).value.map { it.id })
         assertEquals(wallet.id, viewModel.accountId.value)
+    }
+
+    @Test
+    fun `a phone with no open dialog is told so`() = runBlocking {
+        val viewModel = importing(testLedger.open(), accountId = null)
+
+        viewModel.noFilePicker()
+
+        assertEquals(NO_FILE_PICKER, viewModel.problem.value)
+        assertEquals(ImportStage.Empty, viewModel.stage.value)
     }
 }
