@@ -74,8 +74,10 @@ fun LedgerScreen(
     onNoticeShown: () -> Unit,
     onRetry: () -> Unit,
     countIt: @Composable (account: AccountDto, view: LedgerView) -> Unit = { _, _ -> },
-    onCategories: () -> Unit = {},
+    onSettings: () -> Unit = {},
     onSort: () -> Unit = {},
+    onImport: () -> Unit = {},
+    onInbox: () -> Unit = {},
 ) {
     val showing = state as? LedgerState.Showing
     val snackbar = remember { SnackbarHostState() }
@@ -94,7 +96,7 @@ fun LedgerScreen(
                     if (showing != null) {
                         AccountPicker(showing.accounts, showing.account, onChooseAccount, onNewAccount)
                     }
-                    MoreMenu(onCategories, onSort)
+                    MoreMenu(onSort, onImport, onInbox, onSettings)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -405,16 +407,18 @@ private fun FirstAccount(onNewAccount: () -> Unit) {
     }
 }
 
-/** The places a ledger reaches that are not on the bar: the category list and sorting. */
+/** The places a ledger reaches that are not on the bar: importing, the inbox, sorting and Settings. */
 @Composable
-private fun MoreMenu(onCategories: () -> Unit, onSort: () -> Unit) {
+private fun MoreMenu(onSort: () -> Unit, onImport: () -> Unit, onInbox: () -> Unit, onSettings: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     IconButton(onClick = { isOpen = true }) {
         Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
     }
     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-        DropdownMenuItem(text = { Text("Categories") }, onClick = { isOpen = false; onCategories() })
+        DropdownMenuItem(text = { Text("Import a statement") }, onClick = { isOpen = false; onImport() })
+        DropdownMenuItem(text = { Text("Inbox") }, onClick = { isOpen = false; onInbox() })
         DropdownMenuItem(text = { Text("Sort into categories") }, onClick = { isOpen = false; onSort() })
+        DropdownMenuItem(text = { Text("Settings") }, onClick = { isOpen = false; onSettings() })
     }
 }
 

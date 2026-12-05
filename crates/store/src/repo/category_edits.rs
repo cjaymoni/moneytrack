@@ -1,5 +1,5 @@
 //! Changing the category list: adding one, renaming one, and deleting one with somewhere
-//! for what was filed under it to go. The same rules the server keeps.
+//! for what was filed under it to go.
 
 use mt_core::enums::CategoryKind;
 use mt_core::ids::CategoryId;
@@ -18,7 +18,7 @@ const ENTITY: &str = "category";
 /// What a person supplies to add a category.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewCategory {
-    /// What it is called. Trimmed; names need not be unique, as on the server.
+    /// What it is called. Trimmed; names need not be unique.
     pub name: String,
     /// Money in or money out.
     pub kind: CategoryKind,
@@ -43,8 +43,8 @@ impl Store {
         if let Some(parent) = &parent {
             refuse_other_kind(parent.kind, new.kind)?;
         }
-        // After every category ever made, deleted ones too, as the server numbers them, so
-        // a new one never takes a position a synced deletion still holds.
+        // After every category ever made, deleted ones too, so a new one never takes a
+        // position a deletion still holds.
         let sort_order: i32 = connection
             .query_row(
                 "SELECT coalesce(max(sort_order) + 1, 0) FROM categories",
@@ -113,7 +113,7 @@ impl Store {
         let stamped = sql::millis_from_instant(ENTITY, now.max(current.sync.updated_at))?;
         connection
             .execute(
-                "UPDATE categories SET name = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                "UPDATE categories SET name = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![
                     id.to_string(),
@@ -133,7 +133,8 @@ impl Store {
     ///
     /// Its rows, its regular payments and its pending inbox lines move to the target; its
     /// learned rules move with them, or go when there is no target, since a rule that files
-    /// under nothing files nothing. All of it in one transaction, as on the server. A
+    /// under nothing files nothing. All of it in one transaction, so a failure leaves nothing
+    /// half moved. A
     /// category with subcategories or a budget is refused: those are for the person to
     /// move or remove first, not for a delete to decide.
     ///
@@ -195,26 +196,27 @@ impl Store {
                 .map(|_| ())
                 .map_err(|error| StoreError::database(operation, &error))
         };
-        // `max(updated_at, ?3)` keeps each row's timeline whole if the clock was stepped back.
+        // `max(updated_at + 1, ?3)` stamps each row strictly after its own last write, even if
+        // the clock was stepped back: the sync must never read two writes as one.
         moving(
-            "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+            "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
              WHERE category_id = ?1 AND deleted_at IS NULL",
             "move a deleted category's rows",
         )?;
         moving(
-            "UPDATE recurring SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+            "UPDATE recurring SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
              WHERE category_id = ?1 AND deleted_at IS NULL",
             "move a deleted category's regular payments",
         )?;
         if move_to.is_some() {
             moving(
-                "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+                "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                  WHERE category_id = ?1 AND deleted_at IS NULL",
                 "move a deleted category's rules",
             )?;
         } else {
             ending(
-                "UPDATE category_rules SET deleted_at = max(created_at, ?2), updated_at = max(updated_at, ?2),
+                "UPDATE category_rules SET deleted_at = max(created_at, ?2), updated_at = max(updated_at + 1, ?2),
                      device_id = ?3, dirty = 1
                  WHERE category_id = ?1 AND deleted_at IS NULL",
                 "remove a deleted category's rules",
@@ -227,7 +229,7 @@ impl Store {
             "move a deleted category's inbox lines",
         )?;
         ending(
-            "UPDATE categories SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+            "UPDATE categories SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
              WHERE id = ?1 AND deleted_at IS NULL",
             "delete a category",
         )?;
@@ -252,7 +254,7 @@ fn invalid(reason: &str) -> StoreError {
     }
 }
 
-/// Refuses a category of the other kind, in the server's words.
+/// Refuses a category of the other kind, saying which kind each one is.
 fn refuse_other_kind(found: CategoryKind, wanted: CategoryKind) -> Result<(), StoreError> {
     if found == wanted {
         return Ok(());

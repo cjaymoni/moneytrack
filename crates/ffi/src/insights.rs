@@ -1,10 +1,10 @@
 //! The reports: money in and out by month, spending by day, by category, and each
 //! account's balance ahead.
 //!
-//! The same four the server answers, worked out here from the phone's own ledger. Every
-//! figure, scale and height is `mt-core`'s, exactly as on the server; what this module adds
-//! is one consistent read of the ledger and the shapes that cross the bridge, which follow
-//! the server's wire shapes so the screens on every platform draw from the same fields.
+//! Worked out here from the device's own ledger. Every figure, scale and height is
+//! `mt-core`'s; what this module adds is one consistent read of the ledger and the shapes
+//! that cross the bridge, which are the same on every platform so the screens all draw from
+//! the same fields.
 //!
 //! ## The zone and the rows a month can hold
 //!
@@ -441,19 +441,31 @@ fn span_of(periods: &[Period]) -> Result<Period, BridgeError> {
 
 /// The rows booked close enough to `span` to land in it on some calendar, after checking the
 /// zone table answers for every one of them. See the module docs.
-fn rows_near<'a>(
+pub(crate) fn rows_near<'a>(
     rows: &'a [Transaction],
     span: Period,
     table: &ZoneTable,
 ) -> Result<Vec<&'a Transaction>, BridgeError> {
-    let first = span.starts_on.with_time(Time::MIDNIGHT).assume_utc() - COVERAGE_MARGIN;
+    // Checked: at the calendar's ends the margin has no room, and a date that close to
+    // year ±9999 is refused rather than allowed to overflow.
+    let beyond_calendar = |field: &str, date: time::Date| BridgeError::OutOfRange {
+        field: field.to_owned(),
+        value: format!("{date} is too near the edge of the calendar"),
+    };
+    let first = span
+        .starts_on
+        .with_time(Time::MIDNIGHT)
+        .assume_utc()
+        .checked_sub(COVERAGE_MARGIN)
+        .ok_or_else(|| beyond_calendar("starts_on", span.starts_on))?;
     let last = span
         .ends_on
         .next_day()
         .map_or(OffsetDateTime::new_utc(span.ends_on, Time::MAX), |day| {
             day.with_time(Time::MIDNIGHT).assume_utc()
         })
-        + COVERAGE_MARGIN;
+        .checked_add(COVERAGE_MARGIN)
+        .ok_or_else(|| beyond_calendar("ends_on", span.ends_on))?;
     let near: Vec<&Transaction> = rows
         .iter()
         .filter(|row| row.booked_at >= first && row.booked_at <= last)
@@ -462,7 +474,7 @@ fn rows_near<'a>(
         near.iter().map(|row| row.booked_at).min(),
         near.iter().map(|row| row.booked_at).max(),
     ) {
-        table.check_covers("the rows in the months asked about", earliest, latest)?;
+        table.check_covers("the rows near the dates asked about", earliest, latest)?;
     }
     Ok(near)
 }
@@ -535,7 +547,7 @@ fn share(basis_points: u16) -> ShareDto {
     }
 }
 
-fn breakdown_out(
+pub(crate) fn breakdown_out(
     result: &breakdown::Breakdown,
     categories: &[Category],
 ) -> Result<BreakdownDto, StoreError> {

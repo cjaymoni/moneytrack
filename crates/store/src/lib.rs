@@ -21,9 +21,10 @@
 //! ## What is here
 //!
 //! - [`open`] — opening, the key, the pragmas, and the handle itself.
-//! - [`migrate`] — `db/sqlite/0001_init.sql`, compiled in and run.
+//! - [`migrate`] — the revisions in `db/sqlite/`, compiled in and run in order.
 //! - [`repo`] — one module per table, rows in and out as core values.
 //! - [`query`] — the reads behind the screens.
+//! - [`repo::syncing`] — rows out to other devices and back in, settled by `mt-sync`.
 //! - [`change`] — the revision counter and the change bus, which is what replaces drift's
 //!   reactive queries.
 //! - [`clock`] — the one impurity, behind a trait so tests can fix it.
@@ -42,6 +43,7 @@
     )
 )]
 
+pub mod backup;
 pub mod change;
 pub mod clock;
 pub mod error;
@@ -51,6 +53,7 @@ pub mod query;
 pub mod repo;
 mod sql;
 
+pub use backup::{BackupSummary, MIN_PASSPHRASE_CHARS, inspect_backup};
 pub use change::{Change, ChangeObserver, SubscriptionId, Table};
 pub use clock::{Clock, SystemClock};
 pub use error::StoreError;
@@ -59,10 +62,15 @@ pub use open::{KEY_LEN, Store};
 pub use repo::accounts::NewAccount;
 pub use repo::budgets::{DEFAULT_WARN_BPS, NewBudget};
 pub use repo::category_edits::NewCategory;
+pub use repo::inbox::{
+    Acceptance, INBOX_PAGE, Imported, Inbox, InboxCount, InboxLine, LineSuspect, MOST_ACCEPTED,
+    MOST_PROBLEMS_SHOWN, StatementImport, Twin,
+};
 pub use repo::recurring::{
     AHEAD_DAYS, EARLIEST_START_DAYS, MOST_INTERVAL, NewRecurring, TOP_UP_BELOW_DAYS, TopUp,
 };
 pub use repo::snapshot::Snapshot;
 pub use repo::sorting::{LEARNED_PRIORITY, Lesson, MOST_FILED};
 pub use repo::suggest::Suggestion;
+pub use repo::syncing::{Applied, Overwritten};
 pub use repo::transactions::{NewTransaction, Reconciled};

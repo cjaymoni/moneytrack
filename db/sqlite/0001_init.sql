@@ -1,10 +1,10 @@
 -- moneytrack device schema, revision 1.
 --
--- SQLite on the phone, desktop and (via the same drift definitions) anywhere else the app
--- runs. This is the working copy; the server is the merge point. docs/SCHEMA.md maps this
--- onto db/postgres/0001_init.sql and records where the two differ on purpose.
+-- SQLite in every app — Android, the Mac and later the iPhone — run by crates/store and
+-- encrypted with SQLCipher. Each device holds its own ledger; there is no server
+-- (docs/decisions/0004-no-server.md). docs/SCHEMA.md describes the tables.
 --
--- Conventions, chosen once so drift and mt-core agree:
+-- Conventions, chosen once so this file and mt-core agree:
 --   * ids           TEXT, the canonical hyphenated form of a UUIDv7
 --   * instants      INTEGER, milliseconds since the Unix epoch, always UTC
 --   * dates         TEXT, 'YYYY-MM-DD', validated with date() rather than by shape
@@ -15,12 +15,14 @@
 -- There is no user_id here: the device database holds exactly one person's data, and the
 -- file itself is encrypted at rest.
 --
--- Every synced table carries two columns the server schema does not need:
---   * dirty       1 while the row has local changes the server has not acknowledged
---   * server_seq  the number the server gave this row; NULL means it has never been pushed
--- Push reads `WHERE dirty = 1`. It cannot read `updated_at > last_push_at`, because
--- updated_at on a pulled row is another device's clock: a peer running fast would hide a
--- local edit behind a watermark that had already passed it.
+-- Every tracked table carries two change-tracking columns:
+--   * dirty       1 while the row has local changes no other device has seen
+--   * server_seq  a sequence number from another copy of the ledger; NULL means never shared
+-- Nothing reads them yet. They are kept so a later sync between a person's own devices,
+-- through a file they hold in their own Drive, has them to work from. Such a sync would read
+-- `WHERE dirty = 1` rather than `updated_at > last_sync`, because updated_at on a row from
+-- another device is that device's clock: a peer running fast would hide a local edit behind
+-- a watermark that had already passed it.
 
 PRAGMA foreign_keys = ON;
 
@@ -43,7 +45,7 @@ CREATE TABLE accounts (
     dirty                 INTEGER NOT NULL DEFAULT 1 CHECK (dirty IN (0, 1)),
     server_seq            INTEGER,
     -- The parent side of the composite foreign key that pins a row's currency to its
-    -- account's, mirroring accounts_currency_key on the server.
+    -- account's.
     UNIQUE (id, currency)
 ) STRICT;
 
@@ -222,7 +224,7 @@ CREATE TABLE budgets (
     CONSTRAINT budgets_window CHECK (ends_on IS NULL OR ends_on >= starts_on)
 ) STRICT;
 
--- SQLite has no exclusion constraint, so the server's "no two live budgets for the same
+-- SQLite has no exclusion constraint, so the "no two live budgets for the same
 -- scope over overlapping dates" rule is enforced by Budget::validate_against in mt-core,
 -- which runs before the insert. This index catches the exact-duplicate case cheaply; it
 -- deliberately includes starts_on, so replacing a cap with a later one is allowed.
@@ -335,8 +337,8 @@ CREATE TABLE unparsed_counts (
 
 -- --------------------------------------------------------------------------- reference ----
 
--- Rates for reporting. Rows pulled from the server carry origin 'server'; a rate the user
--- types in is theirs alone and is never pushed back.
+-- Rates for reporting. A rate the user types in carries origin 'user'. The 'server' origin
+-- is for rates that arrive from elsewhere, such as a rule pack; none do yet.
 CREATE TABLE fx_rates (
     base        TEXT NOT NULL CHECK (base IN ('GHS', 'NGN', 'XOF', 'XAF', 'KES', 'TZS', 'UGX', 'RWF', 'ZAR', 'EGP', 'MAD', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'CNY', 'INR', 'JPY', 'AED')),
     quote       TEXT NOT NULL CHECK (quote IN ('GHS', 'NGN', 'XOF', 'XAF', 'KES', 'TZS', 'UGX', 'RWF', 'ZAR', 'EGP', 'MAD', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'CNY', 'INR', 'JPY', 'AED')),
@@ -349,7 +351,8 @@ CREATE TABLE fx_rates (
 
 -- ------------------------------------------------------------------------------- local ----
 
--- One row. Everything the sync client needs to resume, and nothing a report reads.
+-- One row. What a later sync would need to resume, and nothing a report reads. Unused while
+-- there is no sync, apart from the device id every row is stamped with.
 CREATE TABLE sync_state (
     id              INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
     device_id       TEXT NOT NULL,

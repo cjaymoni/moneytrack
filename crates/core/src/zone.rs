@@ -124,7 +124,7 @@ impl<Z: Zone + ?Sized> Zone for &Z {
 /// The name a repeating series is stored with when made at `offset`: `Africa/Accra` for
 /// UTC, otherwise the offset itself, `UTC+01:00`.
 ///
-/// Neither the server nor the core carries a zone database, so a series is reckoned at the
+/// The core carries no zone database, so a series is reckoned at the
 /// fixed offset its maker was at. For Ghana that is exact. For a zone with daylight saving,
 /// a row can land on the neighbouring day for the part of the year the clocks have moved.
 /// Every client stores this spelling, so a series made anywhere reads back everywhere.

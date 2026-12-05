@@ -11,6 +11,7 @@
 //! arms, so a variant added to the core without one here does not compile.
 
 use mt_core::enums as core_enums;
+use mt_core::ingest::{DateFormat as CoreDateFormat, csv as core_csv};
 use mt_core::{budget as core_budget, dedup as core_dedup, ledger as core_ledger};
 
 macro_rules! mirror {
@@ -203,6 +204,46 @@ mirror! {
         OverlappingCounterparty,
         /// The labels normalise to the same string.
         SameLabel,
+    }
+}
+
+mirror! {
+    /// Where an inbox line came from.
+    InboxSource <=> core_enums::InboxSource {
+        /// A message the phone received.
+        Sms,
+        /// A CSV statement.
+        Csv,
+        /// An OFX statement.
+        Ofx,
+        /// A photographed receipt.
+        Receipt,
+    }
+}
+
+mirror! {
+    /// What separates the cells of a CSV statement.
+    CsvDelimiter <=> core_csv::Delimiter {
+        /// `,`
+        Comma,
+        /// `;`, as spreadsheets set to a decimal-comma locale export.
+        Semicolon,
+        /// A tab.
+        Tab,
+        /// `|`
+        Pipe,
+    }
+}
+
+mirror! {
+    /// The order of day, month and year in a statement's date column.
+    CsvDateFormat <=> CoreDateFormat {
+        /// `2026-11-03`.
+        YearMonthDay,
+        /// `03/11/2026`, the usual order in Ghana and most of the world.
+        DayMonthYear,
+        /// `11/03/2026`, as some US-built banking systems still export.
+        MonthDayYear,
     }
 }
 

@@ -1,5 +1,7 @@
 //! Accounts: the places money sits.
 
+use std::collections::HashSet;
+
 use mt_core::enums::AccountKind;
 use mt_core::ids::AccountId;
 use mt_core::model::{Account, SyncMeta};
@@ -149,6 +151,34 @@ pub(crate) fn all(connection: &rusqlite::Connection) -> Result<Vec<Account>, Sto
     Ok(accounts)
 }
 
+/// Which of `ids` are live accounts, in one query.
+pub(crate) fn live_among(
+    connection: &rusqlite::Connection,
+    ids: &[AccountId],
+) -> Result<HashSet<AccountId>, StoreError> {
+    let wanted: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    let wanted = serde_json::to_string(&wanted).map_err(|error| StoreError::Invalid {
+        entity: ENTITY,
+        reason: error.to_string(),
+    })?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id FROM accounts
+             WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
+        )
+        .map_err(|error| StoreError::database("prepare to read accounts", &error))?;
+    let rows = statement
+        .query_map([wanted], |row| {
+            Ok(Reader::new(ENTITY, row).and_then(|reader| reader.id::<AccountId>("id")))
+        })
+        .map_err(|error| StoreError::database("read accounts", &error))?;
+    let mut live = HashSet::with_capacity(ids.len());
+    for row in rows {
+        live.insert(row.map_err(|error| StoreError::database("read an account", &error))??);
+    }
+    Ok(live)
+}
+
 /// One account, on a connection the caller already holds.
 pub(crate) fn one(connection: &rusqlite::Connection, id: AccountId) -> Result<Account, StoreError> {
     let found = connection.query_row(
@@ -167,7 +197,7 @@ pub(crate) fn one(connection: &rusqlite::Connection, id: AccountId) -> Result<Ac
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<Account, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<Account, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     let currency = reader.currency("currency")?;
     Ok(Account {

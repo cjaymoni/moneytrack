@@ -6,8 +6,8 @@ erDiagram
         char3  currency              "one currency per account, fixed"
         bigint opening_balance_minor "the walk starts here"
         ts     archived_at           "hidden, not deleted"
-        bigint server_seq            "per-user, stamped in commit order"
-        bool   dirty                 "device only -- not yet pushed"
+        bigint server_seq            "unused; kept for a later sync"
+        bool   dirty                 "unused; kept for a later sync"
     }
 
     categories {
@@ -48,8 +48,8 @@ erDiagram
         text   external_id  "unique per account"
         uuid   recurring_id FK
         uuid   transfer_id  "shared by the two legs"
-        bigint server_seq   "per-user, stamped in commit order"
-        bool   dirty        "device only -- not yet pushed"
+        bigint server_seq   "unused; kept for a later sync"
+        bool   dirty        "unused; kept for a later sync"
     }
 
     recurring {

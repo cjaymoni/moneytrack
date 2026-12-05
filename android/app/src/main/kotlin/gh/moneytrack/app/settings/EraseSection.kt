@@ -1,0 +1,64 @@
+package gh.moneytrack.app.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import gh.moneytrack.app.insights.Help
+import gh.moneytrack.app.insights.SectionHeading
+import gh.moneytrack.app.ui.Spacing
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.launch
+
+/** Said under "Erase everything". */
+const val ERASE_HELP =
+    "Deletes every account, transaction, budget, category and rule on this phone, and the key that locked them. " +
+        "Backups you've saved are not touched."
+
+/** Said in the confirmation, after when the last backup was saved. */
+const val ERASE_WARNING = "This can't be undone. Without a backup, what's on this phone is gone for good."
+
+/**
+ * Erasing everything, behind a confirmation that says when the last backup was saved.
+ * [onErase] returns once the erase has ended; the app then starts afresh whether it worked
+ * or not, and says so if it did not.
+ */
+@Composable
+fun EraseSection(lastBackup: Instant?, onErase: suspend () -> Unit) {
+    var isAsking by remember { mutableStateOf(false) }
+    var isErasing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+        SectionHeading("Erase everything")
+        Help(ERASE_HELP)
+        OutlinedButton(onClick = { isAsking = true }, enabled = !isErasing) {
+            Text("Erase everything…", color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (!isAsking) return
+    AlertDialog(
+        onDismissRequest = { if (!isErasing) isAsking = false },
+        title = { Text("Erase everything on this phone?") },
+        text = { Text(lastBackupText(lastBackup, Instant.now(), ZoneId.systemDefault()) + " " + ERASE_WARNING) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    isErasing = true
+                    scope.launch { onErase() }
+                },
+                enabled = !isErasing,
+            ) { Text(if (isErasing) "Erasing…" else "Erase everything", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { isAsking = false }, enabled = !isErasing) { Text("Cancel") } },
+    )
+}

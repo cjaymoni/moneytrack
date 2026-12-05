@@ -10,11 +10,11 @@ import uniffi.mt_ffi.BridgeException
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
 
-// Presentation, and only presentation — the Kotlin twin of `web/src/ui/format.ts`.
+// Presentation, and only presentation.
 //
 // Nothing here adds, scales or rounds an amount: `mt-core` decides where the decimal point
 // goes and writes the figure, and this file only decides where the thousands commas go and
-// which sign a direction prints. The two clients have to agree on every string below.
+// which sign a direction prints. The Mac app has to agree on every string below.
 
 /** The real minus sign, so a negative figure lines up with the tabular digits beside it. */
 const val MINUS = "−"
@@ -68,7 +68,7 @@ fun longDate(instant: Instant, zone: ZoneId): String = LONG.format(instant.atZon
 /** A day in running text: `10 November`. */
 fun dayMonth(instant: Instant, zone: ZoneId): String = DAY_MONTH.format(instant.atZone(zone))
 
-/** What each kind of account is called on screen; the web's `KIND_NAMES`. */
+/** What each kind of account is called on screen. */
 fun kindName(kind: AccountKind): String = when (kind) {
     AccountKind.CASH -> "Cash"
     AccountKind.MOMO -> "Mobile money"

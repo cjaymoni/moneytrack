@@ -1,9 +1,10 @@
 //! The shape of a row on the wire.
 //!
-//! These values cross the `flutter_rust_bridge` boundary and will be the body of
-//! `/sync/push`, so the encoding is a protocol commitment: changing it after a build ships
-//! breaks every device in the field. The assertions below pin it deliberately rather than
-//! letting it be whatever a dependency's default happens to be.
+//! These values are serialised into backup files, and would be the rows a later sync between
+//! a person's own devices exchanges, so the encoding is a format commitment: changing it after
+//! a build ships means a backup made by one version will not restore on the next. The
+//! assertions below pin it deliberately rather than letting it be whatever a dependency's
+//! default happens to be.
 
 // Restated although the workspace already forbids it: an integration test is its own crate
 // root, and a test is exactly where someone reaches for a shortcut.

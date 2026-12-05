@@ -1,9 +1,8 @@
 //! The closed sets the schema stores as text.
 //!
-//! Both databases keep these as `TEXT` with a `CHECK` constraint rather than a native
-//! Postgres enum: the same spelling then appears in SQLite on the device, in Postgres on the
-//! server and in sync payloads, and adding a variant is a check-constraint change rather
-//! than a type migration that locks the table.
+//! The device database keeps these as `TEXT` with a `CHECK` constraint, so the same
+//! spelling appears in SQLite, across the bridge and in a backup file, and adding a variant
+//! is a check-constraint change that `schema_agreement.rs` holds to the list here.
 
 use core::fmt;
 use core::str::FromStr;
@@ -142,8 +141,7 @@ db_enum! {
 impl Direction {
     /// The kind of category a row going this way is filed under: money in under income,
     /// money out under spending. One place, so the device store's write check and its
-    /// suggestions cannot disagree about it. The server does not apply it yet; see
-    /// `docs/SCHEMA.md`.
+    /// suggestions cannot disagree about it.
     #[must_use]
     pub const fn category_kind(self) -> CategoryKind {
         match self {

@@ -57,6 +57,20 @@ object LedgerKey {
         return fresh
     }
 
+    /**
+     * Forgets the key for good: the wrapped copy and the Keystore key that unwraps it. A
+     * ledger file left anywhere — a remnant the flash kept — can no longer be read. The next
+     * [fromKeystore] makes a new key.
+     *
+     * @throws IllegalStateException if the wrapped copy could not be removed.
+     */
+    fun forget(context: Context) {
+        val removed = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+        check(removed) { "the ledger key could not be removed" }
+        val keystore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        if (keystore.containsAlias(WRAPPING_ALIAS)) keystore.deleteEntry(WRAPPING_ALIAS)
+    }
+
     private fun unwrap(sealed: ByteArray, nonce: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply {
             init(Cipher.DECRYPT_MODE, wrappingKey(), GCMParameterSpec(TAG_BITS, nonce))

@@ -5,6 +5,7 @@
 //! a database exists.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use mt_core::ids::DeviceId;
@@ -35,6 +36,8 @@ const BUSY_TIMEOUT_MS: u32 = 5_000;
 #[derive(Debug)]
 pub struct Store {
     connection: Mutex<Connection>,
+    /// Set by [`Store::close`], under the connection's lock, and read under it.
+    is_closed: AtomicBool,
     device_id: DeviceId,
     clock: Arc<dyn Clock>,
     changes: ChangeBus,
@@ -75,6 +78,7 @@ impl Store {
 
         Ok(Self {
             connection: Mutex::new(connection),
+            is_closed: AtomicBool::new(false),
             device_id,
             clock,
             changes: ChangeBus::default(),
@@ -117,7 +121,41 @@ impl Store {
 
     /// The connection, for the repositories in this crate.
     pub(crate) fn connection(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
-        self.connection.lock().map_err(|_| StoreError::LockPoisoned)
+        let held = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::LockPoisoned)?;
+        if self.is_closed.load(Ordering::Acquire) {
+            return Err(StoreError::Closed);
+        }
+        Ok(held)
+    }
+
+    /// Closes the ledger's file, once the call running now (if any) has finished, and
+    /// refuses every call after with [`StoreError::Closed`]. Closing twice is fine.
+    ///
+    /// Waiting matters: a call still running holds the file open, and when it let go it
+    /// would tidy away the write-ahead log by name — by then, perhaps, the log of a new
+    /// ledger made in the old one's place.
+    ///
+    /// # Errors
+    /// [`StoreError::LockPoisoned`], or [`StoreError::Database`] if SQLite will not close
+    /// the file; the store refuses calls either way.
+    pub fn close(&self) -> Result<(), StoreError> {
+        let mut held = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::LockPoisoned)?;
+        if self.is_closed.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
+        // Something has to stay behind the lock; an empty in-memory database costs nothing.
+        let placeholder = Connection::open_in_memory().map_err(|error| {
+            StoreError::database("make the closed ledger's placeholder", &error)
+        })?;
+        let file = core::mem::replace(&mut *held, placeholder);
+        file.close()
+            .map_err(|(_, error)| StoreError::database("close the ledger", &error))
     }
 
     /// The clock the store stamps rows with.
@@ -204,5 +242,56 @@ fn resolve_device_id(connection: &Connection) -> Result<DeviceId, StoreError> {
                 .map_err(|error| StoreError::database("record the device id", &error))?;
             Ok(minted)
         }
+    }
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn ledger() -> (Arc<Store>, tempfile::TempDir) {
+        let directory = tempfile::TempDir::new().unwrap();
+        let store = Store::open(&directory.path().join("ledger.db"), &[9; KEY_LEN]).unwrap();
+        (Arc::new(store), directory)
+    }
+
+    #[test]
+    fn a_closed_ledger_refuses_calls_and_closing_again_is_fine() {
+        let (store, directory) = ledger();
+
+        store.close().unwrap();
+        store.close().unwrap();
+
+        assert!(matches!(store.connection(), Err(StoreError::Closed)));
+        assert!(
+            !directory.path().join("ledger.db-wal").exists(),
+            "SQLite tidied its log away"
+        );
+    }
+
+    #[test]
+    fn closing_waits_for_the_call_running_now() {
+        let (store, _directory) = ledger();
+        let (started, has_started) = mpsc::channel();
+        let (finished, has_finished) = mpsc::channel();
+        let running = Arc::clone(&store);
+        let call = std::thread::spawn(move || {
+            let held = running.connection().unwrap();
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+            finished.send(()).unwrap();
+            drop(held);
+        });
+        has_started.recv().unwrap();
+
+        store.close().unwrap();
+
+        assert!(
+            has_finished.try_recv().is_ok(),
+            "close returned before the running call ended"
+        );
+        call.join().unwrap();
     }
 }

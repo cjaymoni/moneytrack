@@ -1,15 +1,17 @@
 # Architecture
 
 Companion to [PLAN.md](PLAN.md), which covers *what* is being built and in what order. This
-document covers *how* it is put together and why. Written 2026-11-10 and revised twice on
-2026-11-15: once when the UI decision was reversed, and again when the web client became the
-thing being built. Both reversals are argued in
-[decisions/0001-native-uis.md](decisions/0001-native-uis.md) and
-[decisions/0002-web-first.md](decisions/0002-web-first.md).
+document covers *how* it is put together and why. Written 2026-11-10, revised twice on
+2026-11-15 — once when the UI decision was reversed, and again when the web client became the
+thing being built — and revised again on 2026-12-02, when the server and the web client were
+retired. The reversals are argued in
+[decisions/0001-native-uis.md](decisions/0001-native-uis.md),
+[decisions/0002-web-first.md](decisions/0002-web-first.md) (now superseded) and
+[decisions/0004-no-server.md](decisions/0004-no-server.md).
 
-Phases 0 and 1a are built, so §4, §4a and §3 describe code that exists. §6 and §7 — the server
-and the web client — are the active work and are a sketch that first contact with a compiler
-will change. The mobile apps are paused where 1a left them.
+§3, §4 and §4a describe code that exists, and so does most of the Android app. The Mac and
+iPhone screens are not built yet; where this document says how it will be put together, it is a plan. §6 —
+backups and reports — is built in Rust and on Android; the Apple screens for it are a plan.
 
 `moneytrack` is a working name.
 
@@ -17,49 +19,57 @@ will change. The mobile apps are paused where 1a left them.
 
 ## 1. The decision
 
-**A Rust core and server. A thin browser client first; two native apps, paused, that carry
-their own copy of the database.**
+**A Rust core and store. Native apps — Android in Compose, and macOS and iPhone from one
+SwiftUI codebase — each holding its own encrypted ledger. No server.**
 
 Everything that decides what a number is — money arithmetic, the balance walk, the
-categorisation ladder, recurrence expansion, duplicate scoring, budget evaluation, SMS parsing
-— is one Rust crate, `mt-core`. The Axum server links it directly. The apps compile it in
-through UniFFI along with `mt-store`, which keeps their own SQLite copy so a handset works
-with no signal.
+categorisation ladder, recurrence expansion, duplicate scoring, budget evaluation, statement
+and SMS parsing — is one Rust crate, `mt-core`. The apps compile it in through UniFFI along
+with `mt-store`, which keeps the ledger in an encrypted SQLite file on the device.
 
-The browser keeps nothing and decides nothing. It renders what the server computes, which is
-the same `mt-core` answer a handset computes locally — so the thin client and the offline one
-cannot disagree about a balance, because only one of them is doing arithmetic.
+The Android app is in Jetpack Compose. The Mac and iPhone apps will be one SwiftUI codebase,
+built together. Nothing a person records leaves the device unless they
+send it somewhere themselves: reports and backups are files they save, on the device or in
+their own Google Drive (§6).
 
 ### Why Rust holds this much
 
-The product syncs, which means the client and the server both compute balances, budget state
-and whether two rows are the same transaction. Two implementations of those rules will
-eventually disagree, and a client and server disagreeing about someone's balance is the bug
-class that destroys trust in a finance app and consumes its support budget. One compiled
-implementation cannot drift.
+There are two apps, in two languages, and both compute balances, budget state and whether
+two rows are the same transaction. Two implementations of those rules will eventually
+disagree, and a phone and a Mac disagreeing about someone's balance is the bug class that
+destroys trust in a finance app and consumes its support budget. One compiled implementation
+cannot drift. (The argument was first made about a client and a server; it holds unchanged
+for two clients.)
 
 That argument used to stop at the rules, because a single Flutter tree gave one implementation
 of the storage layer for free. Two native apps do not. Leaving SQLite to the platforms would
 mean the schema, the migration sequence, every query behind every screen and the whole
-push/pull/merge cycle written once in Room and once in GRDB, kept in agreement by discipline —
+import and backup paths written once in Room and once in GRDB, kept in agreement by discipline —
 which is the thing this architecture was shaped to avoid, reintroduced one layer down. So the
 boundary moves: Rust owns the database.
 
-### Why the browser comes first
+### Why there is no server
 
-Because the stores are shut to us. A Play listing needs a review and, for SMS capture, a
-restricted-permissions declaration granted case by case; the App Store needs an account and a
-review of its own. A web app is a URL. Everything built for it — the schema, the tenancy, the
-auth, the deployment — is what mobile sync needs later anyway, so this is a reordering rather
-than a detour. The full argument, including why the browser is thin rather than local-first
-WASM, is in [decisions/0002-web-first.md](decisions/0002-web-first.md).
+Two reasons, argued in full in [decisions/0004-no-server.md](decisions/0004-no-server.md).
+A server is a machine to rent, patch, back up and watch for as long as anyone uses the app,
+and without one the running cost is zero. And a hosted ledger made us a data controller of
+other people's financial records, with everything that brings; with no server, almost all of
+it falls away, and the SMS exception's condition — nothing but a confirmed transaction leaves
+the handset — becomes nothing leaves at all.
+
+### Why a Mac rather than the browser
+
+Without a server the browser client had nothing behind it. A Mac app covers the same
+sit-down case — importing a statement, reviewing a month, setting budgets — keeps its ledger
+in a file rather than in browser storage, and is cheap at the Rust level: the XCFramework
+already carries an `aarch64-apple-darwin` slice, built so `swift test` runs on the laptop.
 
 ### Why the UIs are native
 
 Four reasons, in the order they carry weight.
 
 **The design is already two designs.** `design/ADAPTIVE.md` specifies Material 3 on Android and
-HIG on iOS — different navigation, different sheet behaviour, different icon sets, different
+HIG on Apple platforms — different navigation, different sheet behaviour, different icon sets, different
 back gesture, different type scales — and the review screenshots in `.impeccable/review/` come
 in `phone-ios-*` and `phone-android-*` pairs. Flutter's economy is one widget tree for both
 platforms. We had already given that up on paper before any screen was built.
@@ -69,8 +79,9 @@ broadcast receiver that must survive app kill, and under Flutter had to hop over
 MethodChannel to reach the parser. Native, it calls Rust directly.
 
 **Web was the soft spot and web is gone.** Flutter's WASM target carried the one risk §1 used
-to flag. Dropping desktop and web (PLAN.md, phasing) removes the risk and, with it, most of
-what the single tree was buying.
+to flag. The browser came back once as a thin client over a server and has gone again with
+the server (§1), so the single tree has nothing left to buy. The desktop that replaces it is
+a Mac, and SwiftUI covers a Mac and an iPhone from one codebase.
 
 **A published consumer finance app is judged on feel.** Dynamic Type, predictive back,
 platform haptics, widgets and the system sheet behaviours are what "it feels like a real app"
@@ -78,15 +89,24 @@ is made of, and they are free in the native toolkits and work in Flutter.
 
 ### Alternatives rejected
 
-**Flutter, which is what this document said until today.** Still the better answer for a
+**Flutter, which is what this document said until 2026-11-15.** Still the better answer for a
 product with one design across platforms, a web target and a lone developer counting hours.
-None of those three conditions survived contact with the design work. The switching cost is
-near zero today — `app/` is a scaffold, a wiring check and one round-trip test — and grows
-every week it is deferred.
+None of those three conditions survived contact with the design work.
 
-**Kotlin Multiplatform with the rules in Kotlin.** Would give shared logic across both apps and
-nothing to the server, which would then need a second implementation in a second language. That
-is the Dart-core proposal with a different accent, and it was rejected for the same reason. KMP
+**A thin browser over a hosted server**, which is what this document said from 2026-11-15
+until 2026-12-02, and which was built through phase 4. Rejected for what it costs to run and
+for what it makes us responsible for: other people's financial records on a machine we pay
+for. The code is in git history.
+
+**A local-first browser app** — `mt-core` and `mt-store` compiled to WASM, SQLite kept in the
+browser. Rejected twice now, for the same reason: clearing site data deletes the ledger, and a
+finance app whose records a stray browser setting can erase is not a finance app. A backup
+file would soften that, not fix it.
+
+**Kotlin Multiplatform with the rules in Kotlin.** Would give shared logic across Android and
+the Apple apps only if the Apple side took Kotlin too, and would throw away a Rust core that is
+written and tested. That is the Dart-core proposal with a different accent, and it was rejected
+for the same reason. KMP
 over an *unchanged* Rust core adds a third language to the sandwich for no gain.
 
 **Rust UI — Tauri 2 mobile, Dioxus.** Rejected in the original decision and still rejected: no
@@ -102,14 +122,18 @@ that layer from the same Rust signatures, which is the whole point of it.
 
 ### Cost accepted
 
-Every screen is built twice, and two screen-test suites run on two simulators. Features will be
-tempted to drift between the platforms, and the containment is that nothing a screen *decides*
-lives in a screen: both apps call the same Rust for every number, every list and every
-validation, so divergence shows up as a layout difference rather than as two different answers.
-Feature parity, SMS aside, is a review item at the end of every phase.
+Every screen is built twice — Compose and SwiftUI — and two screen-test suites run. Features
+will be tempted to drift between the platforms, and the containment is that nothing a screen
+*decides* lives in a screen: both apps call the same Rust for every number, every list and
+every validation, so divergence shows up as a layout difference rather than as two different
+answers. Android is the reference the Mac and iPhone apps are built against. Feature parity, SMS aside, is a
+review item at the end of every phase.
 
-The cross-compilation matrix shrinks — Android (NDK) and iOS only, no WASM — but gains an
-XCFramework build step and a Gradle module wrapping a `.so`.
+A person's devices do not share a ledger yet. Each is separate until the phase C sync joins
+them; the merge and the store's side of it exist, the transport does not (§2, `docs/PLAN.md`).
+
+The cross-compilation matrix is Android (NDK) and Apple only, no WASM, with an XCFramework
+build step and a Gradle module wrapping a `.so`.
 
 ---
 
@@ -117,8 +141,9 @@ XCFramework build step and a Gradle module wrapping a `.so`.
 
 ```
    ┌────────────────────────┐          ┌────────────────────────┐
-   │   iOS app (SwiftUI)    │          │  Android app (Compose) │
-   │  paused at phase 1a    │          │  paused at phase 1a    │
+   │  Mac + iPhone (SwiftUI)│          │  Android app (Compose) │
+   │  one codebase,         │          │  the reference app     │
+   │  not built yet         │          │                        │
    └───────────┬────────────┘          └───────────┬────────────┘
                │   UniFFI (Swift)                  │  UniFFI (Kotlin)
                └─────────────────┬─────────────────┘
@@ -126,28 +151,19 @@ XCFramework build step and a Gradle module wrapping a `.so`.
                  │        mt-ffi  ·  mt-store               │
                  │  the handle · SQLite · change bus        │
                  └───────────────┬──────────────────────────┘
-                                 │
-   ┌────────────────────────┐    │
-   │   Browser (React/TS)   │    │      renders what it is told;
-   │  screens · routing     │    │      holds no ledger, runs no rules
-   └───────────┬────────────┘    │
-               │ HTTPS, JSON     │
-               │ session cookie  │
-   ┌───────────▼─────────────────▼──────────────────────────┐
-   │              mt-server (Rust / Axum)                   │
-   │  auth · tenant-scoped repositories · screen queries    │
-   │  later: sync, rule packs            Postgres via sqlx  │
-   └───────────────┬────────────────────────────────────────┘
-   ┌───────────────▼────────────────────────────────────────┐
-   │                   mt-core  (Rust)                      │
-   │  money · ledger · rules · recurrence · dedup · budget  │
-   │             no I/O, no clock, no DB                    │
-   └────────────────────────────────────────────────────────┘
+                 ┌───────────────▼──────────────────────────┐
+                 │              mt-core  (Rust)             │
+                 │  money · ledger · rules · recurrence     │
+                 │  dedup · budget · ingest                 │
+                 │       no I/O, no clock, no DB            │
+                 └──────────────────────────────────────────┘
+
+   Outside the boxes, and only when the person chooses: a report or a backup file,
+   saved through the system's own dialog — to the device, or to their Google Drive.
 ```
 
-`mt-core` is at the bottom of both paths and is the reason they agree. The server reaches it
-directly; a handset reaches it through `mt-store`. Neither route has a second implementation
-of a rule in it, and the browser has no route to one at all.
+`mt-core` is at the bottom of both apps and is the reason they agree. Neither has a second
+implementation of a rule in it.
 
 ### Repository layout
 
@@ -157,22 +173,34 @@ moneytrack/
 ├── crates/
 │   ├── core/              mt-core — pure, no I/O. The only place rules live.
 │   ├── store/             SQLite, migrations, repositories, the change bus.
-│   ├── sync/              wire protocol, watermarks, merge, transport trait.
-│   ├── server/            mt-server — Axum, Postgres, auth, the API.
 │   └── ffi/               UniFFI surface: the published API, nothing else.
-├── web/                   the browser client: TypeScript, React, Vite.
-├── ios/                   Xcode project (app) + MoneytrackKit (the Swift package).
+├── ios/                   Xcode project + MoneytrackKit (the Swift package). The Mac and
+│                          iPhone targets share its SwiftUI views.
 ├── android/               Gradle: `core` (bindings + .so) and `app` (Compose screens).
 ├── tools/                 bindings.sh, ffi-build.sh, android-libs.sh.
-├── db/                    the two schemas: sqlite/ and postgres/.
-├── design/                HTML references, tokens, ADAPTIVE.md.
-├── packs/                 versioned rule packs (patterns, categories) as data.
-└── .github/workflows/     build matrix, rule-pack release, store pipelines.
+├── db/                    the device schema, sqlite/, and its constraint tests.
+└── design/                HTML references, tokens, ADAPTIVE.md.
 ```
 
-`app/` and `crates/bridge/` were what this replaced, and both are gone: the bridge's
-hand-written modules moved to `crates/ffi` with their tests, and the Flutter tree was
-deleted. `site/` is dropped with the web client.
+`crates/server/`, `web/` and `db/postgres/` were removed on 2026-12-02 with
+[decisions/0004-no-server.md](decisions/0004-no-server.md). `app/` and `crates/bridge/` went
+earlier, with Flutter. `packs/` and CI workflows are still to come.
+
+**The Apple apps, as planned.** One set of SwiftUI views in the Xcode project, built for the
+iPhone and for macOS, both depending on `MoneytrackKit` and through it on the XCFramework's
+existing slices — iPhone, simulator and `aarch64-apple-darwin` — so no new Rust target and no
+new build script. The ledger key comes from the Keychain through the `LedgerKey` that
+`MoneytrackKit` already has, on both. Layout differs where the screens do: the Mac gets the
+wide import review and reports, the iPhone the five-second entry. Whether that is one
+multiplatform target or two targets over shared views is decided when the work starts.
+
+**The sync crate, being built (phase C).** `crates/sync` (`mt-sync`) is the merge, kept
+pure: which copy of a row wins (last write per row, then device id; soft deletes are writes
+like any other) and the shape of a row as it travels (`Row`). `mt-store` depends on it, not
+the other way round: the store reads what this device has not sent (`unsent`), marks it sent
+only if it was not edited since (`mark_sent`), and applies what another device sent
+(`apply_incoming`), all or none. The transport — per-device change logs in a Drive folder the
+person shares, encrypted under a key only the devices hold — is still to come (`docs/PLAN.md`).
 
 Nothing generated or built is in source control. `tools/bindings.sh` writes the Swift and
 the Kotlin from the library itself, `tools/ffi-build.sh` assembles the XCFramework, and
@@ -200,8 +228,8 @@ values and still has no idea a database exists.
 - **Queries behind the screens.** The ledger list, the inbox, account balances, the breakdown,
   the outlook. A screen asks for a page of rows already shaped for display; it does not
   assemble one from a join it wrote itself.
-- **Sync.** Watermarks, push and pull, the merge, soft deletes. HTTP is behind a transport
-  trait so the tests run against a fake and the apps hand it a real client.
+- **Backups.** Writing a ledger out as one passphrase-encrypted file and reading it back
+  onto a new device (§6). Not built yet; it belongs here so both apps make the same file.
 - **Every rule**, as before.
 
 ### What stays native
@@ -209,8 +237,11 @@ values and still has no idea a database exists.
 - **Rendering, navigation, state restoration, accessibility.** The entire reason for the pivot.
 - **The SMS broadcast receiver** (Kotlin, Android only), which calls into Rust directly.
 - **Camera, photo library, file picking, share sheets.**
-- **The keychain / keystore** holding the database key, biometric unlock, and the OS scheduler
-  that wakes a sync — `BGTaskScheduler` on iOS, `WorkManager` on Android.
+- **The Keychain / Keystore** holding the database key, biometric unlock, and — when automatic
+  Drive backups come — the OS scheduler that wakes one (`WorkManager` on Android) and the
+  Google sign-in that authorises it.
+- **The save and open dialogs** a person uses to put a report or a backup somewhere, which is
+  how either reaches their Google Drive (§6).
 - **Notifications and widgets.**
 
 ### Reactivity, which drift used to provide
@@ -271,9 +302,10 @@ pub fn parse_amount(input: String, currency: String) -> Result<MoneyDto, BridgeE
 pub fn format_amount(amount: MoneyDto) -> Result<String, BridgeError>;
 ```
 
-Ingestion and sync are not here, because phases 2 and 5 are where they get written. The
-count to watch is the one §10 names: twenty-four published today — fourteen functions and
-ten methods on the store.
+That is the surface as phase 1a left it. The Android screens since have added insights,
+plans, counting, category edits and sorting (`insights.rs`, `plans.rs`, `upkeep.rs`), so the
+count is well past the twenty-four it was then; §10's line in the sand needs a recount before
+import and backups add more.
 
 Every call that touches the database runs on a blocking pool and reaches the apps as `await`
 in Swift and `suspend` in Kotlin. The three that only read something already in memory stay
@@ -302,12 +334,12 @@ the message either way.
 
 ### The unsafe policy under UniFFI
 
-Unchanged in substance. FFI scaffolding is unsafe by construction, so the workspace denies
-rather than forbids `unsafe_code`, and `forbid` is applied one level in, at every crate root
-and at every hand-written module of the FFI crate. The single `allow` moves from
-`frb_generated` to the module holding UniFFI's generated scaffolding. The policy is written out
-in full in the workspace `Cargo.toml`, beside the lint it governs, and the counts there need
-updating with the crates.
+The workspace forbids `unsafe_code` outright, with no exception anywhere. Under
+`flutter_rust_bridge` the FFI crate needed one, because the generated glue was a file in that
+crate. UniFFI writes its scaffolding from a macro instead, and the compiler does not fire lints
+inside another crate's macro expansion, so the boundary's own `unsafe` still exists without any
+code written here needing an `allow`. The policy is written out in full in the workspace
+`Cargo.toml`, beside the lint it governs.
 
 ---
 
@@ -324,7 +356,7 @@ crates/core/src/
 ├── recurrence.rs   cadence expansion + RecurrenceScope edit semantics.
 ├── dedup.rs        duplicate scoring across sources.
 ├── budget.rs       cap evaluation, thresholds.
-└── parse/          sms.rs, csv.rs, ofx.rs — one trait, many handlers.   (phase 2+)
+└── ingest/         CSV with a stored column mapping, OFX; SMS to come.
 ```
 
 ### Money
@@ -363,8 +395,8 @@ Borrowed from Expensave (ideas only — it is GPL-3.0, see PLAN.md). First hit w
 Step 3 is the one that makes it feel clever, and it is a lookup, not machine learning.
 Corrections made in the inbox write back as new rules, so the system learns by being used.
 
-Patterns are data, not code. They live in rule packs (§7) and carry `matched_field` and
-`priority`. A malformed pattern fails loudly at save time — never compiled with errors
+Patterns are data, not code. They live in rule packs (§7) and in rules learned from use, and both carry `matched_field`
+and `priority`. A malformed pattern fails loudly at save time — never compiled with errors
 suppressed, which is the trap in the prior art.
 
 ### Parsing
@@ -384,18 +416,17 @@ corrupts the numbers quietly.
 
 ---
 
-## 4a. The store and sync crates
+## 4a. The store crate
 
-New, and the substance of this revision. `mt-store` is built — the schema runs, the
-repositories and the balance queries are there, and the change bus is wired through to both
-apps. `mt-sync` is phase 5; the layout below is the plan for it.
+`mt-store` is built — the schema runs, the repositories and the balance queries are there, and
+the change bus is wired through to both apps.
 
 ```
 crates/store/src/
 ├── open.rs         opening, the key, the pragmas, and the handle itself
 ├── migrate.rs      the migration sequence; db/sqlite/0001_init.sql is what it runs
 ├── sql.rs          the only place that knows how a column is encoded
-├── repo/           one module per table: accounts, transactions
+├── repo/           one module per table, plus suggestions, sorting and category edits
 ├── query/          the reads behind the screens
 └── change.rs       the revision counter and the change bus
 ```
@@ -405,8 +436,10 @@ as core values, go through the rules, and leave the FFI as DTOs. Encryption is S
 through `rusqlite`, built from source with its own crypto rather than linked against whatever
 the platform ships — an Android handset has no SQLCipher at all, and iOS ships a plain SQLite
 that would open the file unencrypted without saying so. The key is 32 raw bytes, generated on
-first run and kept in the Keychain or wrapped under an Android Keystore key, and handed to
-`open_store` as bytes. Rust never touches the secure enclave.
+first run and kept in the Keychain (iPhone and Mac alike) or wrapped under an Android
+Keystore key, and handed to `open_store` as bytes. Rust never touches the secure enclave.
+Because the key never leaves the device, a copy of the ledger file opens nowhere else — which
+is right, and is why a backup has to be its own file (§6).
 
 Two decisions worth naming, because they are the ones a profile will eventually argue with.
 One connection behind a mutex, which is honest for a database with one writer and queries
@@ -414,19 +447,11 @@ that run in microseconds, and visibly the first thing to change if a screen ever
 And instants are rounded to the millisecond the column holds *before* the row is built, so
 the row a caller is handed back after a write is the row on disk — without that, `updated_at`
 means one thing in memory and another in the file, and `updated_at` is what last-write-wins
-resolves conflicts on.
+would resolve conflicts on if sync between a person's devices is ever built.
 
-```
-crates/sync/src/
-├── wire.rs         the push/pull envelopes, shared with the server
-├── watermark.rs    what has been seen, per device
-├── merge.rs        last-write-wins per row, soft deletes, clock skew handling
-└── transport.rs    the trait; a real HTTP client in the apps, a fake in the tests
-```
-
-Keeping the merge in Rust is what makes the LWW story testable: the awkward cases — two devices
-editing the same row, a delete racing an edit, a device replaying an old watermark — are
-exercised in `cargo test` with two in-memory stores, on every commit, with no handset.
+The schema still carries the columns a sync would need — `dirty`, `server_seq`, the device
+watermarks — and nothing reads them. They are kept so the path in §2 stays open, and removing
+them would be its own change.
 
 ---
 
@@ -443,213 +468,100 @@ BroadcastReceiver (Kotlin)
               └─ inbox_items (SQLite, in Rust)
                  └─ change bus → the Review screen's badge
                     └─ user confirms
-                       └─ transactions  ← only this ever syncs
+                       └─ transactions
 ```
 
-One hop shorter than the Flutter path, which had to cross a MethodChannel into Dart before it
-could reach the parser.
-
-The allow-list check happening *first* is a policy requirement, not an optimisation — the Play
-exception for "SMS-based money management" forbids a budgeting app from exfiltrating
-non-financial or personal SMS history. Raw message text never leaves the device, never reaches
-the server, and is not retained after parsing. An unmatched message is counted, not stored, and
-can only be shared by an explicit user action that sends a redacted sample (§7).
+Not built yet; phase 7. The allow-list check happening *first* is a policy requirement, not an
+optimisation — the Play exception for "SMS-based money management" forbids a budgeting app from
+exfiltrating non-financial or personal SMS history. Raw message text never leaves the device
+and is not retained after parsing; with no server, nothing parsed from it leaves either. An
+unmatched message is counted, not stored, and can only be shared by an explicit user action
+that sends a redacted sample (§7).
 
 ### Manual entry
 
 The target is under five seconds: amount, category, done, with account and date defaulted. One
 `record_transaction` call writes straight to `transactions` as `Confirmed`, bypassing the
-inbox. This path must work perfectly on iOS, where SMS does not exist and never will.
+inbox. This path must work perfectly on the Mac and the iPhone, where SMS does not exist and never will.
 
 ### Import
 
-File → resolver → handler → `Vec<Candidate>` → `score_duplicates` against existing rows →
-suspected pairs surfaced for merge → inbox. Matching is amount + account + a date window of a
-day or two + a counterparty fingerprint. Not amount-and-same-day alone, which would quietly
-merge two separate GHS 20 trotro fares.
+File, picked through the system dialog → `mt-core`'s `ingest` (a CSV through the column
+mapping set once per account, or an OFX with no mapping) → `Vec<Candidate>` →
+`score_duplicates` against existing rows → the device's `inbox_items`, where the person
+accepts, merges or rejects each line. Matching is amount + account + a date window of a day or
+two + a counterparty fingerprint. Not amount-and-same-day alone, which would quietly merge two
+separate GHS 20 trotro fares.
+
+The parsers are built and tested in `mt-core`; the inbox screens on the device are not.
+Statement import used to run on the server, with its own inbox table
+([decisions/0003-server-inbox.md](decisions/0003-server-inbox.md), superseded); it now runs
+in each app against the table the device schema always had.
 
 ### Sync
 
-Local SQLite is the working copy; the server is the merge point. Rows carry `updated_at` and a
-device id. Push what changed since the last watermark, pull the rest, last-write-wins per row.
-Deletes are soft (`deleted_at`) so a delete on one device is not resurrected by another. The
-whole cycle runs in `mt-sync`; the apps supply an HTTP client and an OS scheduler to wake it.
-
-Not a CRDT. For one person's handful of devices, row-level LWW is honest and debuggable, and
-the conflict story is one a support email can explain.
+None. Each device's ledger is its own, and no device sees another's rows.
+§2 says what is kept open for a sync between a person's own devices, through a file they hold.
 
 ---
 
-## 6. Server
+## 6. Backups and reports
 
-Axum, Postgres through `tokio-postgres`, `mt-core` linked in as a library. The spine is
-built: auth, sessions, the tenant-scoped repositories and the first endpoints.
+Both are files the person saves. Both are built in Rust and on Android; the Apple apps will
+call the same Rust.
 
-Not `sqlx`, and the reason is worth recording because it looks like a preference and is not.
-Cargo refuses a dependency graph where two packages claim the same `links` value, and it
-decides that during version selection, before features are considered. `sqlx` names
-`sqlx-sqlite` as an optional dependency; `sqlx-sqlite` links the native `sqlite3`; so does
-the `rusqlite` the device store is built on. Turning the SQLite driver off does not help. The
-choice was to hold the device store hostage to the server's SQL library for ever, or to use
-a Postgres client that has no opinion about SQLite. The queries here are written by hand
-either way.
+**A backup is its own file, not a copy of the ledger.** The ledger file is encrypted under a key
+that never leaves the device (§4a), so a copy of it restores nowhere. A backup is the ledger
+written out and encrypted under a passphrase the person chooses, and "Restore from a file" on a
+new device reads it back in. The writing and reading belong in Rust, so every app
+makes the same file and any can restore another's — an Android backup onto an iPhone included. Because a lost phone with no backup is
+a lost ledger, the app reminds people to make one.
 
-### Tenancy, which is the part to get right first
+**A report** covers a month or a year and is saved as PDF or CSV. It gives where the money went
+and came from by category, then every row that happened, one section per currency. The totals
+come from the same `mt-core` breakdown the Spending screen uses, so the screen and the report
+never disagree. `mt-core` builds the report and writes the CSV; each app only lays out the PDF.
+Budgets, the outlook and balances are not in it yet.
 
-Multi-tenancy is enforced in the repository layer, not the handlers: every query takes a
-`UserId` and there is no accessor that does not. `db/postgres/0001_init.sql` already does its
-half — every per-person table is keyed on `(user_id, id)` and every foreign key carries
-`user_id` through, so a transaction physically cannot reference another user's account — and
-the repository layer has to do the other half from the first commit. Retrofitting an owner
-check onto each query later is how IDOR bugs ship. A test asserts that no query helper exists
-without a `UserId` parameter, and the API tests include an explicit cross-tenant read that
-must fail.
+**Where they go.** Through the system's own save dialog, which already reaches Google Drive:
+on Android the storage picker lists Drive whenever the Drive app is installed, and on the Mac
+Google Drive for desktop is an ordinary folder. No sign-in and no OAuth client for this step.
 
-### Auth
-
-Argon2id for passwords, with the parameters in one place and no second call site.
-
-Sessions are opaque tokens, not JWTs. The token is random bytes from the OS, stored only as a
-SHA-256 hash in `refresh_tokens`, and delivered to the browser as a cookie that is `HttpOnly`,
-`Secure`, `SameSite=Lax` and scoped to the API path. A browser never sees a token in
-JavaScript, which removes the whole class of bug where an XSS becomes a stolen session that
-outlives the fix. Sessions rotate on use, and presenting a rotated token revokes the chain —
-the schema has `rotated_from` for exactly that, because reuse of a rotated token means theft.
-
-State-changing requests carry a CSRF token checked against a second cookie. `SameSite=Lax`
-alone is a browser default, not a guarantee, and this is someone's money.
-
-Auth routes are rate limited per address and per account, and a failed sign-in says the same
-thing whether the address exists or not.
-
-### What the browser asks for
-
-Screen-shaped endpoints, mirroring what `mt-store` answers on a handset:
-
-```
-GET    /csrf                     the CSRF token, for a page that cannot read its cookie
-POST   /auth/register · /auth/login · /auth/logout       (/auth/password: later)
-GET    /me
-
-GET    /currencies               the registry, for a picker
-GET    /accounts                 every account with both balances
-POST   /accounts
-POST   /accounts/{id}/reconcile  a count: the one row that makes the ledger agree, from mt-core
-GET    /ledger                   one account's walk: rows in booked order, balance after each
-GET    /categories               every category, in display order; a new ledger has eighteen
-POST   /categories               one level of nesting, judged by mt-core
-GET    /transactions             the rows, optionally for one account
-POST   /transactions             optionally under a category
-POST   /transactions/{id}/category   file a row under a category, or under none
-PATCH  /transactions/{id}        change a row, sent whole; not its account, not a transfer leg
-DELETE /transactions/{id}        a tombstone, never a DELETE: sync must say the row is gone
-POST   /transactions/{id}/restore    undo a deletion, exactly
-GET    /totals                   per currency, on a basis — never converted into one number
-GET    /breakdown                a month by category, one per currency, shares from mt-core
-
-GET    /outlook                  per account: the walk ahead, its low, the row that runs it short
-GET    /recurring                every repeating series, with its next date
-POST   /recurring                starts one; writes its expected rows a year ahead
-DELETE /recurring/{id}           stops one: its future expected rows go, its past stays
-GET    /budgets                  every cap, where it stands now and once expected rows land
-POST   /budgets                  starts with the current period, so this month's spending counts
-PATCH  /budgets/{id}             a new cap from this period on; past periods keep theirs
-DELETE /budgets/{id}
-```
-
-The CSRF cookie is scoped to `/api` like the session, and `document.cookie` on a page at `/`
-cannot see a cookie scoped to a path the page is not under — so `/csrf` hands the same value
-back in a body. That is no weaker: a cross-site page can make the request, but the
-same-origin policy stops it reading the answer, which is what the cookie relied on too.
-
-Money crosses as minor units plus an ISO code — never a double — and beside it, a `display`
-string the server rendered through `mt-core`. Where the decimal point goes is a property of
-the currency, and a client that divides by a hundred is right until the first CFA franc row
-arrives. The same rule read backwards decides what a typed `12.50` is in minor units, so an
-amount may also arrive as the decimal text a person typed (`amount`, `opening_balance`) and
-be read by `Money::parse` in the account's currency. Finer than the currency is refused, not
-rounded. Ids, instants and dates use the same wire spellings as the sync
-protocol and the FFI, which `crates/core/tests/wire.rs` already fixes.
-
-Errors come back with a stable machine-readable code and a message. The code is what the
-client switches on; the message is for a person.
-
-### Later, on the same server
-
-Sync (`/sync/push`, `/sync/pull`), rule packs, and the redacted-sample endpoint. The schema
-already carries the per-user `sync_seq` counter and the device watermarks they need. Deletion
-and export are phase 5 and are obligations, not features.
-
-## 6a. The browser client
-
-TypeScript, React, Vite. Static files: the build output is HTML, JS and CSS that any host can
-serve, and the API is a separate origin or a path behind the same one.
-
-**One rule, and it is the whole design.** No rule lives here. No money arithmetic, no decision
-about what counts as spending, no transfer filtering, no category ladder, no formatting of an
-amount by dividing by a hundred. If a number appears on a screen, the server computed it and
-the client printed it. The test, when something looks wrong: can the number be traced to one
-`mt-core` call? The moment the answer is no, the product has two implementations of its own
-arithmetic again, which is the thing this architecture exists to prevent.
-
-What the client *is* responsible for: routing, forms and their validation-for-politeness
-(the server validates for real), loading and error states, keyboard and screen-reader
-behaviour, and remembering what the person was looking at.
-
-**Design.** The tokens in `design/tokens/` and the direction in `DESIGN.md` carry over. The
-HTML references in `design/mobile/` do not: they are phone-shaped, and a browser on a laptop
-is a different composition with different densities. New layouts are design work, not a
-port — the type, palette, density and the stamp are what the world lends.
-
-**State.** Server state is fetched and cached per query, invalidated on mutation; there is no
-client-side model of the ledger to keep in step. That is the thin-client discipline paying
-for itself: no cache coherence problem, because there is no second copy. TanStack Query does
-the caching; React Router the routes.
-
-**What the rule allowed, and where the line fell, in 2b.** The client groups thousands into a
-`display` string, because `mt-core` leaves grouping to the screen on purpose. It prefixes `+`
-or `−` from a row's `direction`, a word on the wire, not a negation. It reads whether a
-balance is below zero from the sign of `minor_units`. It splits history from forecast by
-comparing `booked_at` with the reader's clock, which is a question about time, not money. It
-does not draw the magnitude bar under each ledger row the phone references show: a bar's
-width is an amount divided by the largest one, which is arithmetic on money. The breakdown
-shows the way back: `mt-core` works out each share in basis points and the screen turns that
-into a CSS width — a percentage of a bar, not of anyone's money.
-
-**Layout.** A laptop gets a top bar, a rail of accounts with what each holds and the totals
-per currency, and the account's screen: the hero balance, one ruled line to record a row, and
-the ledger. Under 820px the rail stacks above the screen. Fonts are served from the same
-origin, not a font CDN: a finance app's pages should not tell a third party who opened them.
+**Automatic backups to Drive, later and optional,** need Google sign-in with the `drive.file`
+permission, which lets the app see only files it created. Asking for that rather than wider
+Drive access keeps the app out of the paid security assessment Google requires for restricted
+Drive permissions.
 
 ## 7. Rule packs
 
-Every bank and wallet another user has is a format we do not have. That work is unbounded, so
-it is pushed out of the release cycle entirely: SMS patterns and default categories ship as a
-versioned pack the app fetches, signed and verified, so adding a Ghanaian bank is a server-side
-release rather than a store review.
+Every bank and wallet another user has is a format we do not have, and that work is unbounded.
+SMS patterns and default categories ship as a versioned pack inside the app, so a new bank's
+format arrives with an app update. If that proves too slow, a signed pack on free static
+hosting can carry them between releases — a file, not a server.
 
 The feedback loop is explicit and user-initiated: a "this message didn't parse — send a
 redacted sample" action, which strips digits and names locally and shows the user exactly what
-will be sent before it is sent. There is no automatic upload of unmatched text. That is
-precisely what the policy forbids, and it would also be the wrong thing to do.
+will be sent before it is sent. With no server it goes wherever the person sends it, an email
+for instance. There is no automatic upload of unmatched text. That is precisely what the policy
+forbids, and it would also be the wrong thing to do.
 
 ---
 
 ## 8. Security and privacy
 
+- No hosted data. Nothing a person records reaches anything we run, because we run nothing.
 - Local database encrypted at rest with SQLCipher; the key lives in the Keychain or the
   Android Keystore, gated behind device authentication, and reaches Rust as bytes at open.
+- Backups encrypted under the person's own passphrase before they leave the app, so a backup
+  in Drive is unreadable to anyone without it. (§6)
 - On-device parsing, allow-list before read, no raw SMS off the device, ever. (§5)
-- Tenant isolation enforced in the repository layer with no exceptions. (§6)
-- Argon2id for passwords, rotating refresh tokens, rate limiting on auth.
 - No third-party analytics or crash reporter that could carry transaction text or labels.
-- Account deletion and data export are product features, not scripts someone runs.
-- Ghana's Data Protection Act registration as a data controller; GDPR duties from the moment a
-  European user signs up.
+- Deletion is "erase everything" on the device; export is the backup file and the reports.
 
 The Play Data safety form and the App Store privacy labels must describe what the app actually
-does. Keeping them true is easier if the data never leaves the device in the first place, which
-is the main reason the architecture is shaped this way.
+does. With no server they can say that nothing is collected, and keeping that true is the main
+reason the architecture is shaped this way. Google sign-in, if automatic Drive backups are
+built, has to be described there too.
 
 ---
 
@@ -657,41 +569,30 @@ is the main reason the architecture is shaped this way.
 
 | Target | Triple | Produces |
 |---|---|---|
-| Server | host, and the host of wherever it is deployed | the Axum binary |
-| Browser | — | static files from Vite; no Rust in the browser at all |
 | Android arm64 | `aarch64-linux-android` | `.so` via cargo-ndk, in a Gradle module |
 | Android x86_64 | `x86_64-linux-android` | emulator |
 | iOS device | `aarch64-apple-ios` | staticlib, into an XCFramework |
 | iOS simulator | `aarch64-apple-ios-sim` | staticlib, into the same XCFramework |
+| macOS | `aarch64-apple-darwin` | staticlib, into the same XCFramework — today for `swift test`, later for the Mac target |
 
-Still no WASM: the browser runs no Rust, which is what being a thin client means and what
-removes the one risk the original architecture had to keep open. Bindings are generated in the
-same step as the libraries, checked for drift in CI, and never hand-edited.
+No WASM. Bindings are generated in the same step as the libraries and never hand-edited.
 
-Testing follows the boundary, and the boundary has moved down, which means more of the product
-is testable without a device than before:
+Testing follows the boundary, which means most of the product is testable without a device:
 
 - **`mt-core`** carries the rule tests — the balance walk, transfer netting, the categorisation
-  ladder, recurrence scopes, duplicate scoring, budget thresholds, and a corpus of real
-  anonymised SMS bodies per supported format. Seconds, no device, no database, no screen.
+  ladder, recurrence scopes, duplicate scoring, budget thresholds, statement parsing — and
+  `schema_agreement.rs`, which holds the SQLite schema to the core's enums and currencies.
+  Seconds, no device, no database, no screen.
 - **`mt-store`** carries migration tests against a temporary file and query tests against
   seeded fixtures.
-- **`mt-sync`** carries the merge tests: two in-memory stores and a fake transport, driven
-  through the conflict cases.
 - **`mt-ffi`** carries a round-trip test per published function, so the surface is exercised in
   Rust before either app sees it.
-- **`mt-server`** carries API tests against a real Postgres in a container — not a mock, and
-  not SQLite standing in for it, because the constraints doing the tenancy work are Postgres
-  constraints. Every endpoint gets its happy path, its unauthenticated path and its
-  wrong-tenant path, and the wrong-tenant one is the test that matters most.
-- **The browser client** carries component tests over its own behaviour and, where a flow is
-  worth the cost, an end-to-end run against a server with a seeded database. It carries no
-  test of a number, because it computes none.
+- **`db/tests/sqlite_constraints.sh`** proves the device schema's constraints refuse what they
+  should.
 - **The apps** carry screen tests, and one round trip each that opens a real encrypted
   database, writes a transaction and reads the balance back out of Rust. Both run on the
   laptop rather than on a device: the XCFramework carries a macOS slice so `swift test` takes
-  a second, and the Kotlin tests run on the JVM against the same library through JNA. That is
-  what the Flutter `round_trip_test.dart` was for, and the only thing worth keeping from it.
+  a second, and the Kotlin tests run on the JVM against the same library through JNA.
 
 The three commands, in the order a clean checkout needs them:
 
@@ -710,7 +611,7 @@ regression is caught permanently.
 
 ### Keeping two apps honest
 
-At the end of every phase, a parity pass: each screen in that phase exists on both platforms,
+At the end of every phase, a parity pass: each screen in that phase exists on Android, the Mac and the iPhone,
 the numbers on it come from the same FFI call on both, and the only intentional divergence is
 the SMS path and the platform idioms `design/ADAPTIVE.md` prescribes. Divergence found later
 than that gets expensive.
@@ -721,25 +622,25 @@ than that gets expensive.
 
 1. **How wide the store surface gets.** Every screen-shaped query in Rust is one
    implementation and one more published function; a generic row reader is fewer functions and
-   tempts the apps into writing logic. Twenty-four published today, against a line in the
-   sand at about thirty. Phase 1b is where it gets tested, because that is where the screens are.
+   tempts the apps into writing logic. The line in the sand was about thirty, and the Android
+   screens have taken the surface past it (§3) — so either the line moves, with a reason, or
+   some of the surface folds together before import and backups add more.
 2. ~~**UniFFI async arrangement.**~~ Settled: `async_runtime = "tokio"`, which wraps the
    future the foreign side polls in a Tokio context, and the database work runs on
    `spawn_blocking` inside it.
-3. **Self-hosted option alongside the published product?** Costs little given the server is one
-   binary, and it is a credible answer to "where is my financial data".
-4. **Rule pack signing** — simple detached signature, or full transparency log? Start simple.
-5. ~~**Does the sit-down case come back?**~~ Settled by
-   [decisions/0002-web-first.md](decisions/0002-web-first.md): a browser is the first client,
-   and it covers the sit-down case. A native desktop app is still refused.
-6. **Where it is hosted, and what that costs per month.** The deployment has to carry a
-   managed Postgres with backups, TLS, and somewhere to put the static files. Two things in
-   the code are waiting on this answer and are wrong until it arrives: the database
-   connection is plain TCP, which is right for a loopback container and wrong for a managed
-   Postgres across a network, and the rate limiter reads the caller's address from the socket
-   rather than a forwarded header, which behind a proxy is the proxy. Both are marked where
-   they sit.
-7. **Email.** Verification and password reset need a provider. Until there is one, sign-up
-   works without verification and a forgotten password is a support request — acceptable for
-   one user, not for a second.
+3. **Sync between a person's phone and Mac.** Through a file in their own Drive, merged
+   last-write-wins per row (§2). Not scheduled; the first person who uses both will say
+   whether it is needed.
+4. **Apple's developer account.** Required now: the iPhone app reaches people only through
+   the App Store or TestFlight, and the Mac app opens without a warning only if signed with a
+   Developer ID and notarised. One paid account (US$99 a year) covers both. Settled as a
+   cost; what remains is when to pay it — before the Apple apps reach anyone but us.
+5. **The backup file's format and key derivation.** One file both apps write and read, under a
+   passphrase-derived key (Argon2id is already the choice made once for passwords). Decided
+   when §6 is built.
+6. **Rule pack signing** — simple detached signature, or full transparency log? Start simple,
+   and only if packs ever ship outside the app.
+7. ~~**Does the sit-down case come back?**~~ Settled twice: by
+   [decisions/0002-web-first.md](decisions/0002-web-first.md) with a browser, and now by
+   [decisions/0004-no-server.md](decisions/0004-no-server.md) with a Mac app.
 8. **Working name.** `moneytrack` is a placeholder.

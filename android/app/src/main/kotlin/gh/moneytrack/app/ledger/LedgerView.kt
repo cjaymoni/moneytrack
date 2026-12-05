@@ -21,7 +21,7 @@ import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
 
-/** How far ahead the ledger lists expected rows. The web shows the same window. */
+/** How far ahead the ledger lists expected rows. */
 val AHEAD: Duration = Duration.ofDays(45)
 
 /**
@@ -105,7 +105,7 @@ data class LedgerView(
  * the reader's clock: a row booked exactly at [now] is past, and one exactly at the end of
  * [AHEAD] is still ahead.
  *
- * Two different balances appear, on purpose, as on the web. The headline is
+ * Two different balances appear, on purpose. The headline is
  * [confirmedBalance]: what the account holds, counting only what has happened. The figure
  * beside each row is the projected walk, which counts planned rows too — that is what lets
  * one list run on into the outlook. So a planned row dated in the past and still not

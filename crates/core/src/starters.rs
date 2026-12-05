@@ -1,8 +1,8 @@
-//! The categories a new ledger starts with, on every device and on the server.
+//! The categories a new ledger starts with, on every device.
 //!
-//! One list, here, because there are two places that seed a ledger — the server at
-//! registration and a phone on first open — and two copies of a list drift. When sync
-//! arrives, the server's copy and the phone's will meet; they had better already agree.
+//! One list, here, because every app seeds its ledger on first open — Android, the Mac and
+//! later the iPhone — and copies of a list drift. If a person's devices are ever synced,
+//! their lists will meet; they had better already agree.
 //!
 //! Written for the person the product is built for first — a mobile-money wallet in Accra —
 //! so "Airtime & data" and "MoMo & bank fees" are here and a mortgage is not. They are

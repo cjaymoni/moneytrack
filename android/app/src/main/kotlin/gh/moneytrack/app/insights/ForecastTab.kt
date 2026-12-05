@@ -79,7 +79,7 @@ private fun AccountForecast(outlook: OutlookDto, days: Int, zone: ZoneId) {
         }
         val said = verdict(outlook, days, zone)
         if (said.isWarning) {
-            // The grade rule on the left marks it, as on the web; the live region says it.
+            // The grade rule on the left marks it; the live region says it.
             Row(Modifier.height(IntrinsicSize.Min)) {
                 Box(Modifier.width(2.dp).fillMaxHeight().background(palette.grade))
                 Text(

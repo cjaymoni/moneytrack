@@ -1,0 +1,16 @@
+[package]
+name = "mt-sync"
+description = "Merging one ledger edited on several devices: which copy of a row wins, decided the same way everywhere."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mt-core.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

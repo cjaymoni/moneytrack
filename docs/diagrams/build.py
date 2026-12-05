@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the schema diagram pages from the .mmd sources.
 
-The three .mmd files are the only copy of the diagrams. This script inlines them into
+The .mmd files are the only copy of the diagrams. This script inlines them into
 docs/SCHEMA-DIAGRAM.md (which GitHub renders) and docs/diagrams/index.html (which any
 browser renders, offline apart from the Mermaid script itself).
 
@@ -17,20 +17,14 @@ DIAGRAMS = [
     (
         "ledger",
         "The ledger",
-        "Seven tables that exist in both databases and sync between them, plus the reporting "
-        "rates. This is the part of the schema the product is actually about.",
+        "Seven tables that make up a person's ledger, plus the reporting rates. This is the "
+        "part of the schema the product is actually about.",
     ),
     (
         "device",
-        "On the device only",
-        "The review inbox and the SMS machinery. None of it syncs: only a confirmed "
-        "transaction is allowed to leave the handset.",
-    ),
-    (
-        "server",
-        "On the server only",
-        "Identity, rule packs, and the columns every synced row carries. `ledger_tables` "
-        "stands in for all seven, which share the same ownership and sync columns.",
+        "The inbox and the rest",
+        "The review inbox — statement lines and, later, SMS — the SMS machinery, and local "
+        "bookkeeping. Nothing here ever leaves the device.",
     ),
 ]
 
@@ -91,9 +85,8 @@ HTML_TEMPLATE = """<!doctype html>
      <code>docs/diagrams/build.py</code> &mdash; edit the <code>.mmd</code> files, not this page.
      Written up in <code>docs/SCHEMA.md</code>.</p>
 {sections}
-  <footer>Every synced table also carries <code>created_at</code>, <code>updated_at</code>,
-  <code>deleted_at</code> and <code>device_id</code>; the Postgres copies carry
-  <code>user_id</code> and <code>server_seq</code> as well. Those are left off the diagrams so
+  <footer>Every ledger table also carries <code>created_at</code>, <code>updated_at</code>,
+  <code>deleted_at</code> and <code>device_id</code>. Those are left off the diagrams so
   the shape stays readable.</footer>
 </main>
 <script>
@@ -116,9 +109,8 @@ Revision 1. Generated from `docs/diagrams/*.mmd` by `docs/diagrams/build.py` —
 GitHub renders the diagrams below. For a local render, open `docs/diagrams/index.html` in a
 browser.
 
-Every synced table also carries `created_at`, `updated_at`, `deleted_at` and `device_id`; the
-Postgres copies carry `user_id` and `server_seq` as well. Those are left off the diagrams so
-the shape stays readable.
+Every ledger table also carries `created_at`, `updated_at`, `deleted_at` and `device_id`.
+Those are left off the diagrams so the shape stays readable.
 """
 
 

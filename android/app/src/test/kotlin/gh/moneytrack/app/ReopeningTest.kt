@@ -39,4 +39,18 @@ class ReopeningTest {
         assertEquals(2, opens)
         scope.cancel()
     }
+
+    @Test
+    fun `forgetting an attempt that worked hands it back and opens afresh next time`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var opens = 0
+        val reopening = Reopening(scope) { ++opens }
+        val first = reopening.current()
+        first.await()
+
+        assertSame(first, reopening.forget())
+        assertEquals(2, reopening.current().await())
+        assertEquals(null, Reopening(scope) { 0 }.forget())
+        scope.cancel()
+    }
 }

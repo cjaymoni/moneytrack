@@ -1,7 +1,7 @@
 //! Sorting: filing a group of uncategorised rows at once, and learning the rule that files
-//! the next ones the same way. Rules are learned here rather than written by hand, as on
-//! the server; they only ever propose a category for rows still to come, and never re-file
-//! rows already in the ledger.
+//! the next ones the same way. Rules are learned here rather than written by hand; they only
+//! ever propose a category for rows still to come, and never re-file rows already in the
+//! ledger.
 
 use std::collections::HashSet;
 
@@ -19,7 +19,7 @@ use crate::sql;
 /// The table, for error messages.
 const ENTITY: &str = "sorting";
 
-/// The most rows one filing may name, as on the server.
+/// The most rows one filing may name.
 pub const MOST_FILED: usize = 500;
 
 /// The longest a learned pattern may be, as the schema allows.
@@ -102,7 +102,7 @@ impl Store {
             let stamped = sql::millis_from_instant(ENTITY, now.max(row.sync.updated_at))?;
             changed += transaction
                 .execute(
-                    "UPDATE transactions SET category_id = ?2, updated_at = ?3, device_id = ?4, dirty = 1
+                    "UPDATE transactions SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                      WHERE id = ?1 AND deleted_at IS NULL",
                     rusqlite::params![row.id.to_string(), category.map(|id| id.to_string()), stamped, device.to_string()],
                 )
@@ -168,12 +168,12 @@ fn check_lesson(
 }
 
 /// Learns a rule: re-points every one of the person's own plain rules on the same field and
-/// text, or writes a new one, as the server does.
+/// text, or writes a new one.
 ///
 /// The text is compared in Rust with Unicode case folding, the way the matcher reads it:
 /// SQLite's `lower()` folds ASCII only, so "ÉCOBANK" and "écobank" would look like two
 /// payees, a second rule would be written, and the older one would keep winning.
-fn learn(
+pub(crate) fn learn(
     connection: &rusqlite::Connection,
     field: MatchedField,
     pattern: &str,
@@ -209,7 +209,7 @@ fn learn(
         for id in &same {
             connection
                 .execute(
-                    "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at, ?3), device_id = ?4, dirty = 1
+                    "UPDATE category_rules SET category_id = ?2, updated_at = max(updated_at + 1, ?3), device_id = ?4, dirty = 1
                      WHERE id = ?1",
                     rusqlite::params![id, category.to_string(), stamped, device.to_string()],
                 )

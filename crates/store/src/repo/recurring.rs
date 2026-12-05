@@ -3,8 +3,8 @@
 //! A series writes real planned rows rather than being projected at read time, so the
 //! ledger, the forecast and budgets see them without knowing series exist. The rows are
 //! kept between [`TOP_UP_BELOW_DAYS`] and [`AHEAD_DAYS`] ahead: [`Store::top_up`] writes the
-//! next stretch for any series that has fallen below the first, through to the second —
-//! the same numbers the server keeps, so a phone's year ahead looks like the browser's.
+//! next stretch for any series that has fallen below the first, through to the second, so
+//! every device that holds the ledger keeps the same year ahead.
 
 use mt_core::enums::{Direction, RecurrenceFreq, TxStatus};
 use mt_core::ids::{AccountId, CategoryId, RecurringId, TxId};
@@ -38,7 +38,7 @@ pub const EARLIEST_START_DAYS: i64 = 366;
 /// The longest a series' name is kept to; the label itself may be longer.
 const NAME_CHARS: usize = 64;
 
-/// The most periods a series may skip between rows, as the server allows.
+/// The most periods a series may skip between rows.
 pub const MOST_INTERVAL: u16 = 99;
 
 /// What one top-up did: how many rows it wrote, and each series that would not top up.
@@ -237,7 +237,7 @@ impl Store {
             .map_err(|error| StoreError::database("begin stopping a series", &error))?;
         transaction
             .execute(
-                "UPDATE recurring SET deleted_at = ?2, updated_at = ?2, device_id = ?3, dirty = 1
+                "UPDATE recurring SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
                  WHERE id = ?1 AND deleted_at IS NULL",
                 rusqlite::params![id.to_string(), stamped, device],
             )
@@ -246,7 +246,7 @@ impl Store {
         let removed = transaction
             .execute(
                 "UPDATE transactions
-                 SET deleted_at = max(created_at, ?2), updated_at = max(updated_at, ?2),
+                 SET deleted_at = max(created_at, ?2), updated_at = max(updated_at + 1, ?2),
                      device_id = ?3, dirty = 1
                  WHERE recurring_id = ?1 AND deleted_at IS NULL
                    AND status = 'pending' AND booked_at > ?2",
@@ -311,7 +311,7 @@ fn generate_ahead(
     now: time::OffsetDateTime,
 ) -> Result<usize, StoreError> {
     // Reckoned in the series' own stored zone, not wherever the phone is now, so a series
-    // lands on the same days on every device and on the server.
+    // lands on the same days on every device.
     let zone = series_zone(&rule.timezone).ok_or_else(|| StoreError::Rule {
         rule: "repeating",
         reason: format!(
@@ -332,6 +332,10 @@ fn generate_ahead(
             written += 1;
         }
     }
+    // Not stamped and not marked unsent, on purpose: how far this device has written a
+    // series' planned rows is its own progress, not an edit of the series. Each device tops
+    // up a series itself, and phase C gives a planned row an id from its series and date,
+    // so two devices write the same row rather than two (docs/PLAN.md, Sync).
     connection
         .execute(
             "UPDATE recurring SET generated_through = ?2 WHERE id = ?1",
@@ -415,7 +419,7 @@ fn one(connection: &rusqlite::Connection, id: RecurringId) -> Result<RecurringRu
 }
 
 /// Reads one row.
-fn read(row: &rusqlite::Row<'_>) -> Result<RecurringRule, StoreError> {
+pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<RecurringRule, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     let currency = reader.currency("currency")?;
     Ok(RecurringRule {

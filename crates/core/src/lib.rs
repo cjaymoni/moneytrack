@@ -1,9 +1,8 @@
 //! `mt-core` — every rule that decides what a number is.
 //!
 //! Pure: no I/O, no database handle, no socket, no clock. Time is passed in, rows are passed
-//! in, owned values come back. The same crate is compiled into the iOS and Android apps
-//! through UniFFI and linked into the Axum server, so a client and a server cannot disagree
-//! about someone's balance.
+//! in, owned values come back. The same crate is compiled into the Android, macOS and iOS
+//! apps through UniFFI, so no two of them can disagree about someone's balance.
 //!
 //! ## What is here
 //!
@@ -24,7 +23,7 @@
 //! It will not read a clock, generate an id, or resolve a time zone. Each of those is passed
 //! in: `now` as an argument, ids through a closure, and a zone as a function from a local
 //! date to its offset. That is what makes every rule here testable by writing down an input
-//! and an expected output, and it is why the same code can run on a handset and on a server
+//! and an expected output, and it is why the same code can run on a phone and on a Mac
 //! without either of them having to agree about anything but the numbers.
 
 // Restated here although the workspace already forbids it, because this is the crate where
@@ -53,6 +52,7 @@ pub mod model;
 pub mod money;
 pub mod outlook;
 pub mod recurrence;
+pub mod report;
 pub mod starters;
 pub mod trend;
 pub mod zone;

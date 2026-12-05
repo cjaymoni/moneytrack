@@ -8,6 +8,14 @@ Both reversals are argued on their own terms in
 [decisions/0001-native-uis.md](decisions/0001-native-uis.md) and
 [decisions/0002-web-first.md](decisions/0002-web-first.md).
 
+**Revised again on 2026-12-02: there is no server.** The hosted server and the browser
+client are retired, and the product is an Android app plus a Mac and iPhone app from one
+SwiftUI codebase, each holding its own
+encrypted ledger, with reports and backups saved where the person chooses — on the device or
+in their own Google Drive. See [decisions/0004-no-server.md](decisions/0004-no-server.md).
+The status below records what was built, including the server and the browser client that
+have since been removed; their code is in git history.
+
 Status: phase 0 is built and tested in `crates/core` — money, ids, enums, the row types, and
 the five rules that turn rows into answers. Phase 1a is built too: `crates/store` runs the
 SQLite schema and carries the change bus, `crates/ffi` publishes it over UniFFI, and both apps
@@ -76,8 +84,21 @@ the one confirmed adjustment that makes the ledger agree with a count, with Undo
 category list can be added to, renamed, and pruned with somewhere for the rows to go; and
 Sort into categories files a payee's uncategorised rows at once and learns a rule for the
 next ones. The web has no screen for writing rules by hand and neither does the phone: rules
-are learned. Settings is not on the phone yet, so the category list and sorting are reached
-from the ledger's menu.
+are learned.
+
+On 2026-12-02 phase A brought statement import and the review inbox onto the phone, with no
+server. A CSV or OFX file picked through the system's file chooser is read by `mt-core`'s
+`ingest` and staged by `mt-store` into `inbox_items` (schema revision 2 adds each line's
+import and line number, and `import_mappings` keeps the CSV columns last used per account).
+The column form starts from that saved mapping, or from a guess off the header row, and shows
+how the first lines read before anything is imported. The inbox lists each line with the
+category the ladder proposed, the ledger rows it might already be, and any line from another
+file that looks like the same movement; "add all" takes only the lines with neither. Accepting
+learns the payee's category the way sorting does; a line can instead be matched to the row
+already there, or removed for good after a confirmation. Settings holds light or dark (kept
+in the app's preferences, since it applies before the ledger opens), the category list, and
+a line on where the money lives. The ledger's menu reaches import, the inbox, sorting and
+Settings.
 
 Phase 4 is built. `mt-core`'s `ingest` reads a CSV statement through a column mapping the
 person sets once per account, and an OFX statement with no mapping at all; a line it cannot
@@ -92,14 +113,15 @@ rejecting keeps it rejected.
 
 ## What it has to do
 
-Run on Android and iPhone. Take transactions four ways: typed by hand, parsed from MoMo/bank
-SMS, imported from CSV/OFX statements, and scanned off receipts. Answer four questions: where
-did the money go, am I over budget, what does next month look like, and how much is in each
-account and currency.
+Run on Android, on a Mac and on iPhone, with nothing a person records leaving their
+device unless they send it somewhere themselves. Take transactions four ways: typed by hand,
+parsed from MoMo/bank SMS, imported from CSV/OFX statements, and scanned off receipts. Answer
+four questions: where did the money go, am I over budget, what does next month look like, and
+how much is in each account and currency. Let the person save those answers as a report, and
+the whole ledger as a backup, on the device or in their own Google Drive.
 
-Desktop and web are out of scope for now. They were phase 5 "off the same Flutter tree", and
-there is no such tree any more; nothing below the FFI boundary would have to change if they
-come back, so the decision is deferred rather than refused.
+There is no web client and no server. See
+[decisions/0004-no-server.md](decisions/0004-no-server.md).
 
 ## Prior art
 
@@ -116,33 +138,33 @@ amounts are plain floats in one implicit currency.
 
 ## Shape
 
-A Rust core, a Rust server and three clients: a browser, an iPhone and an Android handset.
+A Rust core and store, and native apps over them: Android in Jetpack Compose, and macOS
+and iPhone from one SwiftUI codebase. No server.
 
-Every rule and calculation lives in one Rust crate, `mt-core`. The server links it directly.
-The apps compile it in through UniFFI, along with `mt-store` — the SQLite database, its
-migrations and the queries behind their screens — so a handset works offline. The browser
-holds nothing and runs nothing: it renders what the server computes, which is the same
-`mt-core` answer a handset would have given.
+Every rule and calculation lives in one Rust crate, `mt-core`. The apps compile it in through
+UniFFI, along with `mt-store` — the SQLite database, its migrations and the queries behind
+their screens. Each device keeps its own encrypted ledger and works with no connection at
+all. A person's devices do not share a ledger; see Sync below.
 
-Native apps rather than Flutter, and a thin browser rather than a local-first one. The
-reasoning, the rejected alternatives and the costs are in [ARCHITECTURE.md](ARCHITECTURE.md)
-and the two decision records. The short version: the design was already two designs, so one
-widget tree bought nothing; and a browser-local ledger is one browser profile on one machine,
-where "clear site data" means "delete everything I have ever recorded".
+Native apps rather than Flutter, and no browser client. The reasoning, the rejected
+alternatives and the costs are in [ARCHITECTURE.md](ARCHITECTURE.md) and the decision records.
+The short version: the design was already two designs, so one widget tree bought nothing; a
+server costs money every month and makes us the keeper of other people's financial records;
+and a browser-local ledger is one browser profile, where "clear site data" means "delete
+everything I have ever recorded".
 
 ### Layout
 
 - `crates/core/` — pure Rust, no I/O, no clock, no DB. Money, categorisation, balance walk,
   recurrence, dedup, budgets, parsers. Where every rule lives.
 - `crates/store/` — SQLite, migrations, repositories, the screen queries, the change bus.
-- `crates/sync/` — wire protocol, watermarks, merge, transport behind a trait.
-- `crates/server/` — Axum, Postgres, auth, the API the browser calls, later sync and rule
-  packs. Links `core` directly.
 - `crates/ffi/` — the UniFFI surface, and nothing else.
-- `web/` — the browser client: TypeScript, React, Vite. Static files over an HTTP API.
-- `ios/` — SwiftUI app.
 - `android/` — Compose app, plus the Kotlin SMS broadcast receiver.
-- `packs/` — versioned rule packs: SMS patterns and default categories, shipped as data.
+- `ios/` — the Swift package over the XCFramework, and the SwiftUI app with an iPhone and a
+  Mac target sharing its views; the framework already carries the iPhone, simulator and macOS
+  slices.
+- `packs/` — versioned rule packs: SMS patterns and default categories, shipped inside the
+  apps as data.
 
 ## Data model
 
@@ -181,10 +203,9 @@ denormalised balance column and ships a cron command to fix it when it drifts; t
 warning, not a pattern. If performance ever demands a cached balance, update it inside the
 same database transaction as the row that changed.
 
-The schema is written down three times — the Rust types, `db/postgres/0001_init.sql` and
-`db/sqlite/0001_init.sql` — and kept in agreement by a test rather than by care. See
-[SCHEMA.md](SCHEMA.md). The SQLite file stops being a statement of intent that a Dart schema
-mirrors, and becomes the thing `crates/store` actually runs.
+The schema is written down twice — the Rust types and `db/sqlite/0001_init.sql`, which is
+the thing `crates/store` actually runs — and kept in agreement by a test rather than by care.
+See [SCHEMA.md](SCHEMA.md).
 
 ### Recurrence editing
 
@@ -194,21 +215,100 @@ and having it as an explicit prompt at edit time is the right answer.
 
 ### Sync
 
-Local SQLite is the working copy, the server is the merge point. Rows carry `updated_at` and
-a device id; sync pushes what changed since the last watermark and pulls the rest, last-write-
-wins per row. Deletes are soft so a delete on one device isn't resurrected by another. Not a
-CRDT — for one person with a few devices, row-level LWW is honest and debuggable.
+Not yet joined up: each device's ledger is its own. Phase C changes that, for two people
+sharing one ledger and for one person's phone and Mac alike — to the sync, both are just two
+devices.
 
-The whole cycle lives in `crates/sync`, which means the awkward cases — two devices editing one
-row, a delete racing an edit, a replayed watermark — are exercised by `cargo test` against two
-in-memory stores, on every commit, with no handset involved. The apps supply an HTTP client and
-an OS scheduler to wake it: `WorkManager` on Android, `BGTaskScheduler` on iOS.
+**Built so far.** Which copy of a row wins (`mt_sync::version`), every edit stamped strictly
+after the one before it, and the store's side of the exchange: the rows this device has not
+sent, parents first and in batches; marking them sent only if they were not edited since; and
+applying another device's rows all or none, references checked once the whole batch is in,
+a series keeping each device's own progress. An unsent edit that loses to a newer one is
+reported, not yet shown. Tested with two and three stores trading rows
+(`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
+second row for one bank reference or one planned date, or a second live limit on the same
+spending over overlapping dates, is refused whole as a conflict, naming the rows.
 
-Publishing changes the ceiling here. Row-level LWW is fine for one person's three devices; for
-other people's money it needs per-user isolation enforced server-side on every query, a
-conflict story you can explain in a support email, and backups you have actually restored from.
-Build the sync layer tenant-aware from the first commit — retrofitting an owner check onto every
-query is how IDOR bugs ship.
+**Transport: a shared Google Drive folder, one change log per device.** One person creates the
+folder and shares it; the other opens it through Google's picker, which should let the app
+reach it under `drive.file` alone — to be confirmed first in this phase, since a broader
+Drive scope would mean Google's app verification. Each device appends only to its own log and reads the
+others', so no file is ever written by two devices and Drive never sees a conflict. Nothing we
+host is involved, and at a ledger's size Drive costs nothing. The transport sits behind a
+trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
+refusal it is. *Waiting*: a row points at one in another device's log not yet read (a row
+edited on one device whose parent came from a third), so the transport tries again after
+the other logs. *Conflict*: two devices made rows that cannot both stand — overlapping
+limits on the same spending, two rows for one bank reference or planned date, a row and its
+account in different currencies — and no log will settle it, so the transport stops on that
+log and the screens show the person which rows, until the merge rules below take these
+over. A row the model refuses is neither, and means a device wrote something it should not
+have.
+
+**End-to-end encryption.** The logs are encrypted under a ledger key only the devices hold;
+Google stores ciphertext. The key reaches a new device by a QR code shown on one and scanned
+by the other, or a passphrase, as phase B's backups carry theirs. Removing someone cannot
+take back what they have seen: it means a new key and a new folder.
+
+**Merging.** Rows already carry `updated_at`, a device id and a `dirty` flag, and deletes are
+soft so one device does not resurrect what another removed. The default is last write wins
+per row. Two people make concurrent edits normal, not rare, so these get their own rules,
+each decided in `crates/sync` and tested against two stores before any screen:
+
+- **Starter categories.** Each device seeds them on first open with fresh ids, so two devices
+  joining one ledger would each bring a full set. Their ids are derived from the starter's
+  name and the ledger, as planned rows' are from the series and the date, so both seed the
+  same rows; a device joining an existing ledger does not seed at all.
+
+- **Planned rows from a series.** Both devices top up the same series, so each planned row's
+  id is derived from the series and its date; both write the same row, not two. How far a
+  device has written a series (`generated_through`) is its own progress, not an edit: the
+  sync leaves it out of the row it sends, so one device's progress never overwrites
+  another's.
+- **Counting an account.** Two corrections to the same count must not become two
+  adjustments; an adjustment says which count it settles.
+- **Statements.** Inbox lines stay on the device that imported them and do not sync; accepted
+  rows do, and are checked against what the other device accepted, by fingerprint and bank
+  reference, so one statement imported on both phones is booked once.
+- **An edit lost to a newer one.** Last write wins silently; whether the row shows "changed
+  on the other device" is decided in this phase.
+- **Deleting a category** moves its rows, rules and budgets; the moves must apply cleanly
+  wherever they arrive.
+- **Budgets on the same spending.** Two devices can each set a limit on one category over
+  overlapping dates; today the batch is refused, naming both. The rule settles which stands.
+- **Rules that span rows, with the edits that need them.** Categories nest one level only,
+  and a transfer is two legs that agree; neither is checked on rows that arrive, because
+  nothing can yet move a category under another or record a transfer. Each check lands with
+  its edit, since two devices could otherwise nest two categories under each other, or send
+  one leg of a transfer without the other.
+
+**What it is not.** Changes arrive when the app syncs — on opening and periodically in the
+background — so in minutes, not seconds. Everyone sharing a ledger can edit all of it; there
+are no roles.
+
+### Backups and reports
+
+The ledger file cannot be copied to a new device: its key is wrapped by the Android Keystore,
+and on the Mac and the iPhone it is in the Keychain. So a backup is its own file, encrypted under a
+passphrase the person chooses, that restores onto any device running the app. A report is the
+insights for a period, as PDF or CSV.
+
+A report covers a month or a year. `mt-core`'s `report` builds it once, and each app only lays it
+out: the rows that happened (confirmed, not deleted, booked on a local date in the period),
+oldest first, with totals taken from the same breakdown the Spending screen shows, so the two
+never disagree. Moves between the person's own accounts are listed and marked but not counted.
+Each currency gets its own section, and a currency with no rows gets none; amounts in two
+currencies are never added together. The CSV is one file with a currency column. It is UTF-8
+with a byte-order mark and RFC 4180 quoting, money in and money out are separate unsigned
+columns, and a text cell a spreadsheet would run as a formula gets a leading apostrophe. The
+PDF is A4, laid out in plain Kotlin that the JVM tests check page by page, then drawn with the
+platform's `PdfDocument`.
+
+Both are saved through the system's own save dialog, which reaches Google Drive with no
+integration of ours: Android's storage picker lists Drive when its app is installed, and
+Google Drive for desktop is an ordinary folder on a Mac, and the iPhone's Files picker lists
+Drive when its app is installed. Automatic backups to Drive come
+later, through Google sign-in with the `drive.file` permission only.
 
 ## Ingestion
 
@@ -287,8 +387,9 @@ things.
 on review via the Call Log & SMS Permissions Declaration Form, and the spyware policy says a
 budgeting app "may not exfiltrate or share non-financial or personal SMS history". So: parsing
 runs entirely on-device, the receiver filters to known financial senders before anything is
-read into memory, and the only thing that may ever reach the server is a parsed transaction —
-never raw message text, never an unmatched message, never a sender list. Prominent disclosure
+read into memory, and nothing parsed from a message leaves the device except as a confirmed
+row inside a backup or report the person saves themselves — never raw message text, never an
+unmatched message, never a sender list. Prominent disclosure
 and consent on first run, separate from the system permission dialog. Plan for the exception to
 be questioned at some review, because it is described as temporary and granted case by case.
 
@@ -299,48 +400,51 @@ Building both apps in parallel enforces this: a feature that only works on Andro
 as a hole in the iOS build the same week it is written.
 
 **Rule distribution becomes a support problem.** Every bank and wallet another user has is a
-format you don't have. Ship `category_rules` and SMS patterns as a versioned pack the app
-fetches, so adding a bank is a server-side release rather than a store review. Pair it with an
-explicit, user-initiated "this message didn't parse — send a redacted sample" action. Never an
-automatic upload of unmatched text; that is exactly the thing the policy forbids.
+format you don't have. `category_rules` and SMS patterns ship as a versioned pack inside the
+app, so adding a bank is an app update. If that proves too slow, a signed pack file on free
+static hosting can carry them between releases without becoming a server. Pair it with an
+explicit, user-initiated "this message didn't parse — share a redacted sample" action, which
+hands the person a file or an email to send themselves. Never an automatic upload of
+unmatched text; that is exactly the thing the policy forbids.
 
-**Compliance furniture, none of it optional.** Privacy policy URL, Play Data safety form and
-App Store privacy labels that match what the app actually does, in-app account deletion and
-data export, Ghana's Data Protection Act registration as a data controller, and GDPR duties
-the moment a European user signs up. Budget real time for this; it is a phase, not a checkbox.
+**Compliance furniture, much lighter now.** With nothing stored by us, the Play Data safety
+form and App Store privacy labels can say no data is collected, and must stay true. A privacy
+policy URL is still needed, and still has to describe what happens: the ledger stays on the
+device, and backups and reports go only where the person sends them. "Erase everything" on
+the device is the deletion feature and the backup file is the export.
 
-**The public web surface is a static site**, written whenever launch approaches. It was never
-going to be the app's framework anyway, and now there is no app framework that could have
-tempted it.
+**Apple's developer account is required.** The iPhone app reaches people only through the
+App Store or TestFlight, and both need Apple's paid developer account (US$99 a year). The
+same account signs and notarises the Mac app so it opens without a warning. It is the one
+running cost the product keeps; budget for it before the Apple apps reach anyone else.
+
+**The public web surface is a static site**, written whenever launch approaches: what the app
+is and where to get it. It is not the app.
 
 ## Phasing
 
-Phases 0 through 4 are built. What follows is reordered around the browser, because that is the
-channel that is open. Nothing in 1a is wasted: the apps resume against the same server.
+Phases 0 through 4 were built against the server and the browser; the rules they wrote live
+on in `mt-core` and the device's screens use them. From here the order is the two apps.
 
 | Phase | Deliverable | Rough size |
 |---|---|---|
 | 0 | `core`: money, balance walk, categorisation ladder, recurrence, budgets, dedup — tested | small ✅ |
 | 1a | The turn to native: `crates/ffi` over UniFFI, `crates/store` with the SQLite schema and the change bus, an app on each platform that opens an encrypted ledger and reads a balance back | medium ✅ |
-| 2a | The server's spine: Axum, Postgres, the schema migrated, sign-up and sign-in, sessions, and tenant-scoped repositories with no accessor that takes no `UserId` | medium ✅ |
-| 2b | The first useful screen, end to end: accounts, manual entry, the ledger list and a running balance, in the browser against the server | medium ✅ |
-| 3 | Budgets, the outlook, the category breakdown, reconciliation entries — the analysis the product exists for | medium ✅ |
-| 3b | Repeating rows: series, a year of expected rows, confirming one when it happens | small ✅ |
-| 4 | CSV + OFX import, the review inbox, duplicate merging | medium ✅ |
-| 5 | Deletion, export, and the compliance furniture a hosted service cannot open without | medium |
-| 6a | Android's screens on the device ledger: theme, ledger with the TODAY rule, entry, accounts, categories — local only | medium ✅ (Android) |
-| 6b | `crates/sync` and the push/pull cycle against this server; sign-in on the phone; the iOS screens to parity | large |
-| 7 | SMS ingestion on Android, rules learning from corrections | medium |
-| 8 | Receipt scanning | medium |
+| 2–4 | Server, browser client, analysis, repeating rows, statement import — built, then retired by [0004](decisions/0004-no-server.md) | ✅ (removed) |
+| 6a | Android's screens on the device ledger: ledger, entry, accounts, categories, insights, budgets, repeating rows, counting, sorting | medium ✅ (Android) |
+| A | Android to the browser's old reach: statement import with the review inbox on the device, a Settings screen | medium ✅ (Android) |
+| B | Backups and reports: save a report (PDF/CSV), back up to a passphrase-encrypted file, restore from one, erase everything — all through the system save dialog | medium ✅ (Android) |
+| C | A shared ledger: two people (or one person's phone and Mac) editing the same ledger, through a Google Drive folder they share, end-to-end encrypted, no server — see Sync above | large |
+| D | The Apple apps: one SwiftUI codebase over `MoneytrackKit` with a Mac and an iPhone target, the ledger key in the Keychain, the Android screens to parity including sync — import and reports laid out for the Mac's big screen, entry kept under five seconds on the iPhone | large |
+| E | SMS ingestion on Android, rules learning from corrections | medium |
+| F | Automatic backups to the person's Google Drive (`drive.file` only), optional; smaller than it was, since C brings the Drive sign-in | small |
+| G | Receipt scanning | medium |
 
-Two things moved and both moved for the same reason. Deletion and export are no longer part of
-a launch-readiness phase at the end: the moment a second person's records are in a database we
-host, those are obligations rather than features. And SMS — the feature that made the product
-feel magic — is now last of the ingestion work, because it is Android-only and the apps are
-paused.
-
-Phases 0 through 4 give a genuinely useful product to anyone with a browser. Phase 6 is where
-the work already done in 1a comes back.
+Backups come before the Apple apps because a phone lost without one loses everything, and that
+stops being hypothetical the day a second person uses the app. The shared ledger comes after
+backups because it is built from the same pieces — an encrypted file and a key carried by a
+passphrase or a QR code — and before the Apple apps so they are built with sync from the start
+rather than having it fitted afterwards.
 
 ## Things that will bite
 
@@ -349,21 +453,20 @@ the work already done in 1a comes back.
 2. **Duplicates across sources.** First-class feature, not a cleanup script. See above.
 3. **Transfers.** Bank → MoMo is neither income nor spending. Get the pairing right early or
    every report is wrong.
-4. **Multi-currency reporting.** Decide once: report in GHS by default at transaction-date
-   rates, and label any total that crosses currencies.
-5. **Sensitive data, and now other people's.** This changed with the server. A hosted
-   database holding other people's financial records makes us a data controller in fact:
-   encryption in transit and at rest, backups that have actually been restored from, deletion
-   and export that work, and registration under Ghana's Data Protection Act. On the device
-   side the old answers still hold — the local database is encrypted and the app is behind
-   device authentication. No analytics, and no third-party crash reporter that could carry
-   transaction text or labels, anywhere.
+4. **Multi-currency reporting.** Decided for now: a report keeps each currency in its own
+   section and never converts, because no rates are recorded yet. A converted GHS total, at
+   transaction-date rates and labelled as converted, comes with `fx_rates`.
+5. **Sensitive data stays on the device, so the device is where it is lost.** The ledger is
+   encrypted and the app is behind device authentication. A backup file leaves the device by
+   design, so it is encrypted under the person's own passphrase, and a forgotten passphrase
+   cannot be recovered by us — say so plainly when they set it. No analytics, and no
+   third-party crash reporter that could carry transaction text or labels, anywhere.
 6. **Other people's banks.** Unbounded format work once published. Rule packs and a redacted
    user-submitted sample flow are the containment; there is no version where you parse every
    Ghanaian bank correctly on day one.
 7. **Discipline, not software, is the usual failure.** Manual entry has to be under five
    seconds: amount, category, done, with account and date defaulted.
-8. **Two apps drifting.** New with this plan. The containment is that no screen decides
+8. **Two codebases drifting** — Kotlin on Android, Swift on the Mac and iPhone. The containment is that no screen decides
    anything — every number, list and validation comes from the same Rust call on both — plus a
    parity pass at the end of every phase. Drift found later than that is expensive.
 9. **The FFI surface growing without limit.** Each screen-shaped query is one more published
@@ -378,24 +481,21 @@ into one "calendar" object, which is precisely what blocks the multi-currency ca
 
 ## Settled
 
-- **The server is Rust/Axum, not Dart.** A syncing product has the client and the server both
-  computing balances and budget state, and two implementations of those rules eventually
-  disagree about someone's money. One `mt-core`, linked into both, removes the class of bug
-  rather than testing for it. Phase 0 settles it in practice too: the rules are written, in
-  Rust, and there is nothing to port.
+- **No server.** Each device keeps its own ledger; reports and backups go where the person
+  sends them. See [decisions/0004-no-server.md](decisions/0004-no-server.md).
+- **One set of rules, in Rust.** Two implementations of the arithmetic eventually disagree
+  about someone's money. One `mt-core`, compiled into both apps, removes the class of bug
+  rather than testing for it.
 - **The UIs are native and the storage layer is not.** See
   [decisions/0001-native-uis.md](decisions/0001-native-uis.md).
-- **The web client is the first client**, as a thin SPA against the server rather than a
-  local-first WASM build. See [decisions/0002-web-first.md](decisions/0002-web-first.md). A
-  browser-local ledger would have been cheaper and is one browser profile on one machine,
-  which is not a place to keep someone's records. Desktop is still dropped; a browser covers
-  the sit-down case.
-- **iPhone is in the picture, from phase 1, alongside Android.** It changes nothing except that
-  the SMS story is Android-only and the product has to be good without it.
+- **Android, then the Mac and iPhone together from one SwiftUI codebase.** The Mac takes
+  the sit-down place the browser held; the iPhone is the phone app for everyone without
+  Android. The SMS story is Android-only and the product has to be good without it.
 
 ## Open questions
 
-- Self-hosted server alongside the published one, or only the hosted product? Costs little
-  given the server is one binary, and it is a credible answer to "where is my financial data".
-- Rule pack signing: a detached signature, or something closer to a transparency log?
+- For the shared ledger: whether an edit lost to a newer one is shown, and how; and what the
+  person who removes someone sees happen to the folder.
+- Rule pack signing, if packs are ever fetched rather than bundled: a detached signature, or
+  something closer to a transparency log?
 - The working name.

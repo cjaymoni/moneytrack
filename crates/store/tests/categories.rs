@@ -209,8 +209,12 @@ fn refiling_stamps_the_row_and_never_backwards_in_time() {
 
     // The handset's clock steps back an hour, as a phone's does when it finds the network.
     clock.advance(Duration::hours(-1));
+    // Still a millisecond on: the same stamp would read to the sync as the same write.
     let stepped_back = store.set_category(row.id, None).unwrap();
-    assert_eq!(stepped_back.sync.updated_at, later.sync.updated_at);
+    assert_eq!(
+        stepped_back.sync.updated_at,
+        later.sync.updated_at + Duration::milliseconds(1)
+    );
 }
 
 fn named(store: &Store, name: &str) -> CategoryId {

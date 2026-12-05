@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use mt_core::categorise::{self, HistoryIndex, RuleSet, Subject, Verdict};
 use mt_core::enums::{CategoryKind, Direction};
 use mt_core::ids::CategoryId;
-use mt_core::model::{CategoryRule, SyncMeta};
+use mt_core::model::{CategoryRule, SyncMeta, Transaction};
 
 use crate::error::StoreError;
 use crate::open::Store;
@@ -51,48 +51,108 @@ impl Store {
         counterparty: Option<&str>,
         direction: Direction,
     ) -> Result<Suggestion, StoreError> {
-        let connection = self.connection()?;
-        let rules = live_rules(&connection)?;
-        let history = transactions::all(&connection)?;
-        let wanted = direction.category_kind();
-        let kinds = category_kinds(&connection)?;
-        drop(connection);
+        let ladder = Ladder::read(&*self.connection()?)?;
+        Ok(Suggestion {
+            verdict: ladder.propose(label, counterparty, direction),
+            skipped_rules: ladder.skipped_rules,
+        })
+    }
+}
 
-        // A broken rule is reported whichever way this row goes and whatever it points at:
-        // the notice says a stored rule has stopped working, which is true of the ledger,
-        // not of this question. So the skipped list comes from every rule.
+/// The ladder's inputs, read once and narrowed for each direction, so many rows can be asked
+/// about without reading the rules and the history again for each — a statement of a
+/// thousand lines asks a thousand times.
+pub(crate) struct Ladder {
+    money_in: Rung,
+    money_out: Rung,
+    /// Stored rules that would not compile, one message each.
+    ///
+    /// A broken rule is reported whichever way a row goes and whatever it points at: the
+    /// notice says a stored rule has stopped working, which is true of the ledger, not of
+    /// one question. So the list comes from every rule.
+    pub(crate) skipped_rules: Vec<String>,
+}
+
+/// What the ladder is given for one direction: only rules and history that point at a live
+/// category of the kind that direction wants.
+struct Rung {
+    rules: RuleSet,
+    history: HistoryIndex,
+    kinds: HashMap<CategoryId, CategoryKind>,
+    wanted: CategoryKind,
+}
+
+impl Ladder {
+    /// Reads the rules, the history and the categories on a connection the caller holds.
+    pub(crate) fn read(connection: &rusqlite::Connection) -> Result<Self, StoreError> {
+        let rules = live_rules(connection)?;
+        let history = transactions::all(connection)?;
+        let kinds = category_kinds(connection)?;
         let (_, skipped) = RuleSet::compile_lenient(&rules);
+        Ok(Self {
+            money_in: Rung::narrowed(&rules, &history, &kinds, Direction::In),
+            money_out: Rung::narrowed(&rules, &history, &kinds, Direction::Out),
+            skipped_rules: skipped.iter().map(ToString::to_string).collect(),
+        })
+    }
 
-        let fits = |id: &CategoryId| kinds.get(id) == Some(&wanted);
-        let rules: Vec<CategoryRule> = rules
-            .into_iter()
-            .filter(|rule| fits(&rule.category_id))
-            .collect();
-        let history = history
-            .iter()
-            .filter(|row| row.direction == direction && row.category_id.as_ref().is_some_and(fits));
-
-        let (compiled, _) = RuleSet::compile_lenient(&rules);
-        let index = HistoryIndex::build(history);
+    /// What the ladder proposes for a row with this label and counterparty, going
+    /// `direction`; [`Verdict::unmatched`] when there is nothing worth proposing.
+    pub(crate) fn propose(
+        &self,
+        label: &str,
+        counterparty: Option<&str>,
+        direction: Direction,
+    ) -> Verdict {
+        let rung = match direction {
+            Direction::In => &self.money_in,
+            Direction::Out => &self.money_out,
+        };
         let subject = Subject {
             label,
             counterparty,
             raw_text: None,
             explicit: None,
         };
-        let verdict = categorise::categorise(&subject, &compiled, &index);
-
+        let verdict = categorise::categorise(&subject, &rung.rules, &rung.history);
         // Both inputs are already narrowed, so this only holds the line if the ladder ever
         // grows a step that proposes a category from somewhere else.
-        let verdict = if verdict.category_id.as_ref().is_some_and(fits) {
+        if verdict.category_id.as_ref().is_some_and(|id| rung.fits(id)) {
             verdict
         } else {
             Verdict::unmatched()
-        };
-        Ok(Suggestion {
-            verdict,
-            skipped_rules: skipped.iter().map(ToString::to_string).collect(),
-        })
+        }
+    }
+}
+
+impl Rung {
+    fn narrowed(
+        rules: &[CategoryRule],
+        history: &[Transaction],
+        kinds: &HashMap<CategoryId, CategoryKind>,
+        direction: Direction,
+    ) -> Self {
+        let wanted = direction.category_kind();
+        let fits = |id: &CategoryId| kinds.get(id) == Some(&wanted);
+        let rules: Vec<CategoryRule> = rules
+            .iter()
+            .filter(|rule| fits(&rule.category_id))
+            .cloned()
+            .collect();
+        let (rules, _) = RuleSet::compile_lenient(&rules);
+        let history = HistoryIndex::build(history.iter().filter(|row| {
+            row.direction == direction && row.category_id.as_ref().is_some_and(fits)
+        }));
+        Self {
+            rules,
+            history,
+            kinds: kinds.clone(),
+            wanted,
+        }
+    }
+
+    fn fits(&self, id: &CategoryId) -> bool {
+        self.kinds.get(id) == Some(&self.wanted)
     }
 }
 
@@ -144,7 +204,7 @@ fn live_rules(connection: &rusqlite::Connection) -> Result<Vec<CategoryRule>, St
 }
 
 /// Reads one rule.
-fn read_rule(row: &rusqlite::Row<'_>) -> Result<CategoryRule, StoreError> {
+pub(crate) fn read_rule(row: &rusqlite::Row<'_>) -> Result<CategoryRule, StoreError> {
     let reader = Reader::new(ENTITY, row)?;
     Ok(CategoryRule {
         id: reader.id("id")?,

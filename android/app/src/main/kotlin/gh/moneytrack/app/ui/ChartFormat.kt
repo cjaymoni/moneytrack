@@ -8,8 +8,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import uniffi.mt_ffi.MoneyDto
 
-// The words and labels around the charts — the Kotlin twin of `web/src/ui/charts.ts` and
-// the month helpers beside the web's breakdown screen. Nothing here measures money: a
+// The words and labels around the charts, and the month helpers the breakdown uses.
+// Nothing here measures money: a
 // gridline's label is the amount Rust put there, with the pennies dropped when there are
 // none to show.
 
