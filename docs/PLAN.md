@@ -223,7 +223,12 @@ devices.
 after the one before it, and the store's side of the exchange: the rows this device has not
 sent, parents first and in batches; marking them sent only if they were not edited since; and
 applying another device's rows all or none, references checked once the whole batch is in,
-a series keeping each device's own progress. An unsent edit that loses to a newer one is
+a series keeping each device's own progress. Planned rows are named by their series and
+date and stamped when the series was made, by no device, so every device writes the same
+ones and none sends them until someone edits one (`crates/store/tests/planned.rs`); rows
+written before that were renamed to match by schema revision 3. Starter categories work the
+same way: an id from the starter's key, an early stamp, no device, so every device seeds the
+same rows and none sends an untouched one (`crates/store/tests/starter_ids.rs`). An unsent edit that loses to a newer one is
 reported, not yet shown. Tested with two and three stores trading rows
 (`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
 second row for one bank reference or one planned date, or a second live limit on the same
@@ -255,18 +260,26 @@ soft so one device does not resurrect what another removed. The default is last 
 per row. Two people make concurrent edits normal, not rare, so these get their own rules,
 each decided in `crates/sync` and tested against two stores before any screen:
 
-- **Starter categories.** Each device seeds them on first open with fresh ids, so two devices
+- **Starter categories** (built). Each device seeds them on first open, so two devices
   joining one ledger would each bring a full set. Their ids are derived from the starter's
-  name and the ledger, as planned rows' are from the series and the date, so both seed the
-  same rows; a device joining an existing ledger does not seed at all.
+  key, as planned rows' are from the series and the date, and an untouched one is stamped
+  2000-01-01 by no device: every device seeds the same rows and none sends them. A rename or
+  a deletion is stamped later, so it wins everywhere. A device that seeds after joining still
+  only seeds an empty ledger; the rows it would write are the same ones anyway.
 
-- **Planned rows from a series.** Both devices top up the same series, so each planned row's
-  id is derived from the series and its date; both write the same row, not two. How far a
-  device has written a series (`generated_through`) is its own progress, not an edit: the
-  sync leaves it out of the row it sends, so one device's progress never overwrites
-  another's.
-- **Counting an account.** Two corrections to the same count must not become two
-  adjustments; an adjustment says which count it settles.
+- **Planned rows from a series** (built). Both devices top up the same series, so each
+  planned row's id is derived from the series and its date, and an untouched one is stamped
+  when the series was made, by no device: both write the same row, not two, and neither sends
+  it. An edit is stamped later, so it wins everywhere. How far a device has written a series
+  (`generated_through`) is its own progress, not an edit: the sync leaves it out of the row it
+  sends, so one device's progress never overwrites another's. Changing a series' amount or
+  dates does not yet touch the planned rows already written; that comes with editing a series.
+- **Counting an account** (built). A count sets the balance. An adjustment keeps what was
+  counted, and its amount is the gap from the balance just before it, worked out again on
+  each device whenever a row lands before it; that is not an edit, so it is not stamped or
+  sent. Two counts of one wallet correct it once, and a row from the other device dated
+  before a count is absorbed by it. An adjustment's amount can therefore change after a sync
+  (-20.00 becoming 0.00). A count that agrees still writes nothing.
 - **Statements.** Inbox lines stay on the device that imported them and do not sync; accepted
   rows do, and are checked against what the other device accepted, by fingerprint and bank
   reference, so one statement imported on both phones is booked once.

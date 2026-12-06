@@ -14,7 +14,9 @@ use std::sync::Arc;
 
 use common::{account_input, london, money, transaction_input, uuid};
 use mt_ffi::enums::{CsvDateFormat, CsvDelimiter, InboxSource, TxSource, TxStatus};
-use mt_ffi::imports::{AcceptanceDto, CsvAmountColumns, CsvMappingDto, StatementFormat};
+use mt_ffi::imports::{
+    AcceptanceDto, CsvAmountColumns, CsvMappingDto, StatementFormat, csv_dates_fit,
+};
 use mt_ffi::store::{Store, StoreError, open_store};
 use mt_ffi::zone::ZoneDto;
 use tempfile::TempDir;
@@ -559,4 +561,29 @@ async fn the_count_says_how_many_wait_for_each_account() {
     let mut expected = vec![(wallet.id, 2), (bank.id, 1)];
     expected.sort();
     assert_eq!(by_account, expected);
+}
+
+#[test]
+fn a_saved_mapping_fits_only_a_file_whose_dates_it_reads() {
+    let rows = |date: &str| {
+        vec![
+            vec![
+                "Date".to_owned(),
+                "Description".to_owned(),
+                "Amount".to_owned(),
+            ],
+            vec![date.to_owned(), "TROTRO".to_owned(), "-5.00".to_owned()],
+        ]
+    };
+
+    assert!(csv_dates_fit(rows("2026-11-03"), mapping()));
+    assert!(!csv_dates_fit(rows("03/11/2026"), mapping()));
+    let unusable = CsvMappingDto {
+        amount: CsvAmountColumns::Signed { column: 0 },
+        ..mapping()
+    };
+    assert!(
+        !csv_dates_fit(rows("2026-11-03"), unusable),
+        "a mapping reading the date as the amount fits no file"
+    );
 }

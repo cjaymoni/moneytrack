@@ -18,9 +18,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use mt_core::ids::TransferId;
 use mt_core::ids::{AccountId, CategoryId, TxId};
 use mt_core::model::{Account, Category, Transaction};
-use mt_store::{NewAccount, NewTransaction, Store as DeviceStore, StoreError as DeviceError};
+use mt_store::{
+    NewAccount, NewTransaction, NewTransfer, Store as DeviceStore, StoreError as DeviceError,
+    TransactionEdit,
+};
 
 use crate::api::{AccountBalanceDto, CategorisationDto, categorisation_out};
 use crate::dto::{AccountDto, CategoryDto, TransactionDto};
@@ -129,7 +133,8 @@ pub enum StoreError {
         reason: String,
     },
 
-    /// Two devices made rows that cannot both stand; a person settles it.
+    /// Two devices made rows that cannot both stand, or an edit was made over a row that
+    /// changed after it was opened; a person settles it.
     #[error("{entity} conflicts: {reason}")]
     Conflict {
         /// Which table.
@@ -350,6 +355,86 @@ impl NewTransactionDto {
     }
 }
 
+/// What a caller supplies to change a row already written. The account stays the row's own:
+/// money is not moved from one account to another by editing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TransactionEditDto {
+    /// In or out, from the account's point of view.
+    pub direction: Direction,
+    /// Always positive, in the account's currency.
+    pub amount: MoneyDto,
+    /// When it happened, or is expected to. RFC 3339.
+    pub booked_at: String,
+    /// The category, absent for uncategorised.
+    pub category_id: Option<String>,
+    /// What it was.
+    pub label: String,
+    /// Merchant, sender or recipient.
+    pub counterparty: Option<String>,
+    /// Free text.
+    pub note: Option<String>,
+    /// Pending or confirmed.
+    pub status: TxStatus,
+    /// The row's `sync.updated_at` as it was read when the person opened it, RFC 3339; or
+    /// absent to write regardless. With it, an edit over a row that changed meanwhile, on
+    /// this device or by sync, is refused instead of putting back what that change took out.
+    pub expected_updated_at: Option<String>,
+}
+
+impl TransactionEditDto {
+    /// Converts and validates.
+    fn to_core(&self) -> Result<TransactionEdit, BridgeError> {
+        Ok(TransactionEdit {
+            direction: self.direction.into(),
+            amount: self.amount.parse("edit.amount")?,
+            booked_at: scalar::instant("edit.booked_at", &self.booked_at)?,
+            category_id: scalar::optional_id("edit.category_id", self.category_id.as_ref())?,
+            label: self.label.clone(),
+            counterparty: self.counterparty.clone(),
+            note: self.note.clone(),
+            status: self.status.into(),
+            expected_updated_at: scalar::optional_instant(
+                "edit.expected_updated_at",
+                self.expected_updated_at.as_ref(),
+            )?,
+        })
+    }
+}
+
+/// What a caller supplies to move money between two of their own accounts.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NewTransferDto {
+    /// The account the money leaves.
+    pub from_account_id: String,
+    /// The account it arrives in, in the same currency.
+    pub to_account_id: String,
+    /// Always positive.
+    pub amount: MoneyDto,
+    /// When it happened, or is expected to. RFC 3339.
+    pub booked_at: String,
+    /// What it was.
+    pub label: String,
+    /// Free text.
+    pub note: Option<String>,
+    /// Pending for a planned move, confirmed for one already made.
+    pub status: TxStatus,
+}
+
+impl NewTransferDto {
+    /// Converts and validates.
+    fn to_core(&self) -> Result<NewTransfer, BridgeError> {
+        Ok(NewTransfer {
+            from: scalar::id("transfer.from_account_id", &self.from_account_id)?,
+            to: scalar::id("transfer.to_account_id", &self.to_account_id)?,
+            amount: self.amount.parse("transfer.amount")?,
+            booked_at: scalar::instant("transfer.booked_at", &self.booked_at)?,
+            label: self.label.clone(),
+            note: self.note.clone(),
+            status: self.status.into(),
+        })
+    }
+}
+
 /// One person's ledger, open.
 #[derive(Debug, uniffi::Object)]
 pub struct Store {
@@ -477,6 +562,69 @@ impl Store {
         transaction_out(&written)
     }
 
+    /// Changes a row already written and returns it as it now stands. Its account, source
+    /// and id stay as they were.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for a value that will not convert, [`StoreError::NotFound`] if
+    /// the row or the category does not exist, [`StoreError::Invalid`] for one side of a
+    /// transfer, a balance correction, a currency that does not match the account, a
+    /// category of the other kind or a row the model refuses; [`StoreError::Conflict`] for a
+    /// row that changed since `expected_updated_at`; or [`StoreError::Database`].
+    pub async fn edit_transaction(
+        &self,
+        transaction_id: String,
+        edit: TransactionEditDto,
+    ) -> Result<TransactionDto, StoreError> {
+        let id: TxId = scalar::id("transaction_id", &transaction_id)?;
+        let change = edit.to_core()?;
+        let store = Arc::clone(&self.inner);
+        let edited = blocking("edit a transaction", move || {
+            store.edit_transaction(id, &change)
+        })
+        .await?;
+        transaction_out(&edited)
+    }
+
+    /// Moves money between two of the person's own accounts: writes both sides at once and
+    /// returns them, the side leaving first.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for a value that will not convert, [`StoreError::NotFound`] if
+    /// either account does not exist, [`StoreError::Invalid`] for the same account twice, an
+    /// amount that is not above zero or accounts in different currencies, or
+    /// [`StoreError::Database`]; neither side is kept when one is refused.
+    pub async fn record_transfer(
+        &self,
+        transfer: NewTransferDto,
+    ) -> Result<Vec<TransactionDto>, StoreError> {
+        let new = transfer.to_core()?;
+        let store = Arc::clone(&self.inner);
+        let legs = blocking("record a transfer", move || store.record_transfer(&new)).await?;
+        legs.iter().map(transaction_out).collect()
+    }
+
+    /// Removes both sides of a transfer.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for an id that will not parse, [`StoreError::NotFound`] if no
+    /// live side carries it, or [`StoreError::Database`].
+    pub async fn delete_transfer(&self, transfer_id: String) -> Result<(), StoreError> {
+        let id: TransferId = scalar::id("transfer_id", &transfer_id)?;
+        let store = Arc::clone(&self.inner);
+        blocking("delete a transfer", move || store.delete_transfer(id)).await
+    }
+
+    /// Marks both sides of a planned transfer as having happened.
+    ///
+    /// # Errors
+    /// As [`Store::delete_transfer`].
+    pub async fn settle_transfer(&self, transfer_id: String) -> Result<(), StoreError> {
+        let id: TransferId = scalar::id("transfer_id", &transfer_id)?;
+        let store = Arc::clone(&self.inner);
+        blocking("settle a transfer", move || store.settle_transfer(id)).await
+    }
+
     /// Gives a new ledger its starting categories, once. Returns whether it wrote any.
     ///
     /// Safe to call on every open: a ledger that has ever had a category is left alone,
@@ -546,6 +694,18 @@ impl Store {
             &suggestion.verdict,
             suggestion.skipped_rules,
         ))
+    }
+
+    /// One live row by id.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for an id that is not a UUID, [`StoreError::NotFound`] if no live
+    /// row has it, [`StoreError::Database`], or [`StoreError::UnreadableRow`].
+    pub async fn transaction(&self, transaction_id: String) -> Result<TransactionDto, StoreError> {
+        let id: TxId = scalar::id("transaction_id", &transaction_id)?;
+        let store = Arc::clone(&self.inner);
+        let row = blocking("read a transaction", move || store.transaction(id)).await?;
+        transaction_out(&row)
     }
 
     /// Every live row in one account, oldest first.

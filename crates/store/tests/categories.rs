@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{FixedClock, NOW, change_directly, key, spend, store, wallet};
 use mt_core::enums::{CategoryKind, Direction};
-use mt_core::ids::{CategoryId, TxId};
+use mt_core::ids::{CategoryId, NO_DEVICE, TxId};
 use mt_core::starters;
 use mt_store::{Change, ChangeObserver, Store, StoreError, Table};
 use tempfile::TempDir;
@@ -28,22 +28,34 @@ fn a_new_ledger_is_seeded_with_the_starters_in_their_order() {
     assert!(store.seed_categories().unwrap());
     let categories = store.categories().unwrap();
 
-    let seeded: Vec<(CategoryKind, &str)> = categories
+    let seeded: Vec<(CategoryId, CategoryKind, &str)> = categories
         .iter()
-        .map(|category| (category.kind, category.name.as_str()))
+        .map(|category| (category.id, category.kind, category.name.as_str()))
         .collect();
-    assert_eq!(seeded, starters::CATEGORIES.to_vec());
+    let expected: Vec<(CategoryId, CategoryKind, &str)> = starters::CATEGORIES
+        .iter()
+        .map(|starter| {
+            (
+                starters::starter_id(starter.key),
+                starter.kind,
+                starter.name,
+            )
+        })
+        .collect();
+    assert_eq!(seeded, expected);
     assert!(
         categories
             .iter()
             .all(|category| category.parent_id.is_none())
     );
     assert!(categories.iter().all(|category| !category.is_system));
-    assert!(
-        categories
-            .iter()
-            .all(|category| category.sync.device_id == store.device_id())
-    );
+    // Written as every device writes them: stamped early, by no device, and not to be sent.
+    assert!(categories.iter().all(|category| {
+        category.sync.created_at == starters::SEEDED_AT
+            && category.sync.updated_at == starters::SEEDED_AT
+            && category.sync.device_id == NO_DEVICE
+    }));
+    assert!(store.unsent(usize::MAX).unwrap().is_empty());
 }
 
 #[test]

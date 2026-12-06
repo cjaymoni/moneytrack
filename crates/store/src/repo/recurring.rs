@@ -7,7 +7,7 @@
 //! every device that holds the ledger keeps the same year ahead.
 
 use mt_core::enums::{Direction, RecurrenceFreq, TxStatus};
-use mt_core::ids::{AccountId, CategoryId, RecurringId, TxId};
+use mt_core::ids::{AccountId, CategoryId, RecurringId};
 use mt_core::model::{RecurringRule, SyncMeta};
 use mt_core::money::Money;
 use mt_core::recurrence;
@@ -175,7 +175,7 @@ impl Store {
             .transaction()
             .map_err(|error| StoreError::database("begin a series", &error))?;
         insert(&transaction, &rule)?;
-        generate_ahead(&transaction, &rule, today, now)?;
+        generate_ahead(&transaction, &rule, today)?;
         transaction
             .commit()
             .map_err(|error| StoreError::database("commit a series", &error))?;
@@ -196,7 +196,6 @@ impl Store {
     /// # Errors
     /// [`StoreError::Database`] if the series cannot be listed.
     pub fn top_up(&self, today: Date) -> Result<TopUp, StoreError> {
-        let now = sql::to_stored_precision(ENTITY, self.now())?;
         let below = today + Duration::days(TOP_UP_BELOW_DAYS);
         let mut connection = self.connection()?;
         let due: Vec<RecurringRule> = all(&connection)?
@@ -208,7 +207,7 @@ impl Store {
             failed: Vec::new(),
         };
         for rule in &due {
-            match top_up_one(&mut connection, rule, today, now) {
+            match top_up_one(&mut connection, rule, today) {
                 Ok(written) => result.written += written,
                 Err(error) => result.failed.push((rule.id, error.to_string())),
             }
@@ -282,12 +281,11 @@ fn top_up_one(
     connection: &mut rusqlite::Connection,
     rule: &RecurringRule,
     today: Date,
-    now: time::OffsetDateTime,
 ) -> Result<usize, StoreError> {
     let transaction = connection
         .transaction()
         .map_err(|error| StoreError::database("begin a top-up", &error))?;
-    let written = generate_ahead(&transaction, rule, today, now)?;
+    let written = generate_ahead(&transaction, rule, today)?;
     transaction
         .commit()
         .map_err(|error| StoreError::database("commit a top-up", &error))?;
@@ -308,7 +306,6 @@ fn generate_ahead(
     connection: &rusqlite::Connection,
     rule: &RecurringRule,
     today: Date,
-    now: time::OffsetDateTime,
 ) -> Result<usize, StoreError> {
     // Reckoned in the series' own stored zone, not wherever the phone is now, so a series
     // lands on the same days on every device.
@@ -320,8 +317,8 @@ fn generate_ahead(
         ),
     })?;
     let through = today + Duration::days(AHEAD_DAYS);
-    let generation = recurrence::generate(rule, through, now, zone, || TxId::from(Uuid::now_v7()))
-        .map_err(|reason| StoreError::Rule {
+    let generation =
+        recurrence::generate(rule, through, zone).map_err(|reason| StoreError::Rule {
             rule: "repeating",
             reason: reason.to_string(),
         })?;
@@ -334,8 +331,8 @@ fn generate_ahead(
     }
     // Not stamped and not marked unsent, on purpose: how far this device has written a
     // series' planned rows is its own progress, not an edit of the series. Each device tops
-    // up a series itself, and phase C gives a planned row an id from its series and date,
-    // so two devices write the same row rather than two (docs/PLAN.md, Sync).
+    // up a series itself, and a planned row's id comes from its series and date, so two
+    // devices write the same row rather than two (`mt_core::recurrence`).
     connection
         .execute(
             "UPDATE recurring SET generated_through = ?2 WHERE id = ?1",

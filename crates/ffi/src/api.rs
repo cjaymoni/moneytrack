@@ -12,7 +12,6 @@
 use mt_core::model::{EARLIEST_BOOKED_AT, LATEST_BOOKED_AT, MAX_AMOUNT_MINOR};
 use mt_core::money::{Currency, Money, MoneyError};
 use mt_core::{budget, categorise, dedup, ledger, recurrence};
-use uuid::Uuid;
 
 use crate::dto::{
     AccountDto, BudgetDto, CandidateDto, CategoryDto, CategoryRuleDto, MatchRulesDto,
@@ -332,10 +331,9 @@ pub(crate) fn budget_status_out(status: &budget::Status) -> Result<BudgetStatusD
 
 /// Expands a recurring template into the concrete pending rows the balance walk then sees.
 ///
-/// This is the one function here that is not pure: it mints a UUIDv7 per row, because a row
-/// needs an id before it can be written and asking Dart for a list of ids whose length is
-/// only known after the expansion would be worse. Nothing else about it depends on the
-/// machine — `now` is passed in, and the zone comes from the caller's table.
+/// Pure: each row's id comes from the template and its date, and its stamps from the
+/// template's creation, so every device expanding the same template gets the same rows
+/// (`mt_core::recurrence`). The zone comes from the caller's table.
 ///
 /// # Errors
 /// [`BridgeError`] for a value that will not convert, [`BridgeError::OutOfRange`] naming
@@ -348,12 +346,10 @@ pub(crate) fn budget_status_out(status: &budget::Status) -> Result<BudgetStatusD
 pub fn expand_recurrence(
     rule: RecurringRuleDto,
     through: String,
-    now: String,
     zone: ZoneDto,
 ) -> Result<GenerationDto, BridgeError> {
     let rule = rule.to_core()?;
     let through = scalar::date("through", &through)?;
-    let now = scalar::instant("now", &now)?;
 
     // The instants this window can produce, not the dates it is written in. A generated
     // row is booked at local midnight, which is up to 26 hours either side of its date's
@@ -396,7 +392,7 @@ pub fn expand_recurrence(
     // in it into an instant at local midnight, so the table has to be right for all of it.
     table.check_covers("the generation window", earliest, latest)?;
 
-    let generation = recurrence::generate(&rule, through, now, &table, || Uuid::now_v7().into())
+    let generation = recurrence::generate(&rule, through, &table)
         .map_err(|reason| BridgeError::rule("recurrence", reason))?;
 
     Ok(GenerationDto {

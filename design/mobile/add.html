@@ -1,57 +1,42 @@
 <!doctype html>
 <html lang="en">
 <head>
-<title>moneytrack — Add</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — New entry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Stardos+Stencil:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../tokens/app.css">
-<script src="../tokens/theme.js" defer></script>
+<script src="../tokens/theme.js"></script>
 </head>
 <body>
-<main class="mt-app">
-  <div class="mt-statusbar" aria-hidden="true"><span>09:41</span><span>5G&nbsp;&nbsp;86%</span></div>
-
-  <div class="mt-topbar">
-    <button class="mt-back" type="button" aria-label="Cancel" onclick="history.back()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <h1 style="flex:1">New entry</h1>
-    <button class="mt-chip" type="button">Cash</button>
+<main class="mt-app" aria-label="New entry">
+<div class="mt-status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+<div class="mt-bar"><button class="mt-icon-btn" type="button" aria-label="Cancel" onclick="history.back()"><svg class="mt-i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h1>New entry</h1><button class="mt-chip" type="button">Cash<svg class="mt-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+<div class="mt-entry">
+  <div class="mt-fig" aria-live="polite"><span class="cur">GH₵</span><span data-amount>5</span><span class="mt-caret" aria-hidden="true"></span></div>
+  <div class="mt-meta" style="color:var(--mt-ink-3);margin-top:6px">Today, from Cash</div>
+</div>
+<div class="mt-dir" role="group" aria-label="Direction" data-choice>
+  <button type="button" aria-pressed="true">Money out</button><button type="button" aria-pressed="false">Money in</button><button type="button" aria-pressed="false">Move</button>
+</div>
+<div class="mt-section" style="padding-top:14px">
+  <p style="margin:0">Transport, from your last trotro fare</p>
+  <div class="mt-seals" role="group" aria-label="Category" data-choice style="margin-top:8px">
+    <button class="mt-seal-btn" type="button" aria-pressed="true"><svg class="mt-seal" data-seal="T" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Transport</button><button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="G" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Groceries</button><button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="E" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Eating out</button><button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="A" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Airtime</button>
   </div>
-
-  <section class="mt-sheet">
-    <div class="mt-entryfig" aria-label="Amount, 5 cedis">
-      <span class="cur" style="font-size:22px;font-weight:600;color:var(--mt-ink-secondary)">GHS</span>5<span class="mt-caret" aria-hidden="true"></span>
-    </div>
-
-    <div class="mt-segs" role="group" aria-label="Direction">
-      <button class="mt-seg" type="button" aria-pressed="true">Out</button>
-      <button class="mt-seg" type="button" aria-pressed="false">In</button>
-      <button class="mt-seg" type="button" aria-pressed="false">Transfer</button>
-    </div>
-
-    <div class="mt-label" style="padding-bottom:6px">Category</div>
-    <p style="font-size:12.5px;color:var(--mt-ink-secondary);padding-bottom:var(--mt-c3)">Transport, from your last trotro fare.</p>
-    <div class="mt-cats">
-      <button class="mt-cat" type="button" aria-pressed="true">Transport</button>
-      <button class="mt-cat" type="button" aria-pressed="false">Groceries</button>
-      <button class="mt-cat" type="button" aria-pressed="false">Utilities</button>
-      <button class="mt-cat" type="button" aria-pressed="false">Airtime</button>
-      <button class="mt-cat" type="button" aria-pressed="false">Eating out</button>
-      <button class="mt-cat" type="button" aria-pressed="false">Family</button>
-      <button class="mt-cat" type="button" disabled>Rent &mdash; recurring</button>
-    </div>
-
-    <p style="font-size:12.5px;color:var(--mt-ink-secondary);padding-top:var(--mt-c4)">
-      Dated today. Tap the date to change it, or set it ahead to make this a pending entry the outlook will count.
-    </p>
-
-    <div style="margin-top:auto;padding:var(--mt-c5) 0 var(--mt-c6)">
-      <button class="mt-btn" type="button">Save entry</button>
-    </div>
-  </section>
+</div>
+<div class="mt-keys" role="group" aria-label="Amount keypad">
+  <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+  <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+  <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+  <button type="button" data-key=".">.</button><button type="button" data-key="0">0</button>
+  <button type="button" data-key="del" aria-label="Delete"><svg class="mt-i" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></button>
+</div>
+<div class="mt-dock mt-dock--single"><button class="mt-btn mt-btn--note mt-btn--wide" type="button" data-save>Save GH₵5.00 out</button></div>
 </main>
+<script src="../tokens/guilloche.js"></script>
+<script src="../tokens/reference.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 
 /**
- * What is wrong with a field, under it, in oxblood. Announced when it appears, so a refusal
+ * What is wrong with a field, under it, in vermilion. Announced when it appears, so a refusal
  * is heard as well as seen. Nothing is drawn when there is no problem.
  */
 @Composable

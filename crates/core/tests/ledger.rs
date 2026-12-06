@@ -155,11 +155,13 @@ fn both_legs_of_a_transfer_move_their_own_account() {
 
     let out = Transaction {
         transfer_id: Some(transfer_id),
+        counted: None,
         ..tx_in(from.id, Direction::Out, 2_500, NOW)
     };
     let into = Transaction {
         id: id(),
         transfer_id: Some(transfer_id),
+        counted: None,
         ..tx_in(to.id, Direction::In, 2_500, NOW)
     };
 
@@ -393,11 +395,13 @@ fn moving_your_own_money_between_your_own_accounts_is_neither_income_nor_spendin
     let rows = vec![
         Transaction {
             transfer_id: Some(transfer_id),
+            counted: None,
             ..tx_in(account.id, Direction::Out, 50_000, NOW)
         },
         Transaction {
             id: id(),
             transfer_id: Some(transfer_id),
+            counted: None,
             ..tx_in(id(), Direction::In, 50_000, NOW)
         },
     ];

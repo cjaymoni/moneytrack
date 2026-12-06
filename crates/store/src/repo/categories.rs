@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 
 use mt_core::enums::{CategoryKind, Direction};
-use mt_core::ids::CategoryId;
+use mt_core::ids::{CategoryId, NO_DEVICE};
 use mt_core::model::{Category, SyncMeta};
 use mt_core::starters;
-use uuid::Uuid;
 
 use crate::change::Table;
 use crate::error::StoreError;
@@ -23,12 +22,16 @@ impl Store {
     /// person who cleared the list out does not find it refilled on the next open. Returns
     /// whether it wrote anything.
     ///
+    /// Each starter is written as every device writes it: its id from its key, stamped
+    /// [`starters::SEEDED_AT`] by no device, and not waiting to be sent. Two devices that
+    /// join one ledger already hold the same set, and only a starter someone has changed
+    /// travels.
+    ///
     /// # Errors
     /// [`StoreError::Invalid`] if a starter is refused by the model, or
     /// [`StoreError::Database`] if the inserts fail; none of them is kept if one does.
     pub fn seed_categories(&self) -> Result<bool, StoreError> {
-        let now = sql::to_stored_precision(ENTITY, self.now())?;
-        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        let stamped = sql::millis_from_instant(ENTITY, starters::SEEDED_AT)?;
         {
             let mut connection = self.connection()?;
             // Counted and written in one transaction under the lock, so two opens racing on
@@ -43,12 +46,12 @@ impl Store {
                 return Ok(false);
             }
 
-            for (order, (kind, name)) in starters::CATEGORIES.iter().enumerate() {
+            for (order, starter) in starters::CATEGORIES.iter().enumerate() {
                 let category = Category {
-                    id: CategoryId::from(Uuid::now_v7()),
-                    name: (*name).to_owned(),
+                    id: starters::starter_id(starter.key),
+                    name: starter.name.to_owned(),
                     parent_id: None,
-                    kind: *kind,
+                    kind: starter.kind,
                     icon: None,
                     is_system: false,
                     sort_order: i32::try_from(order).map_err(|_| StoreError::Invalid {
@@ -56,10 +59,10 @@ impl Store {
                         reason: "more starters than a sort order can number".to_owned(),
                     })?,
                     sync: SyncMeta {
-                        created_at: now,
-                        updated_at: now,
+                        created_at: starters::SEEDED_AT,
+                        updated_at: starters::SEEDED_AT,
                         deleted_at: None,
-                        device_id: self.device_id(),
+                        device_id: NO_DEVICE,
                     },
                 };
                 category
@@ -69,8 +72,8 @@ impl Store {
                     .execute(
                         "INSERT INTO categories (
                              id, name, parent_id, kind, icon, is_system, sort_order,
-                             created_at, updated_at, deleted_at, device_id
-                         ) VALUES (?1, ?2, NULL, ?3, NULL, 0, ?4, ?5, ?5, NULL, ?6)",
+                             created_at, updated_at, deleted_at, device_id, dirty
+                         ) VALUES (?1, ?2, NULL, ?3, NULL, 0, ?4, ?5, ?5, NULL, ?6, 0)",
                         rusqlite::params![
                             category.id.to_string(),
                             category.name,

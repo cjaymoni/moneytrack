@@ -1,16 +1,31 @@
+import MoneytrackKit
 import SwiftUI
 
-/// The whole app, for now.
-///
-/// Phase 1a's finish line is one call from Swift that opens a real encrypted database and
-/// gets a real number back, so that is all this screen does: open the ledger, seed a wallet
-/// the first time, and show what it holds. The screens proper — and the HIG build of the
-/// design in `design/` — are phase 1b.
+/// The iPhone app: the Security Thread world on SwiftUI, every figure from `mt-core`.
 @main
 struct MoneytrackApp: App {
+    @State private var model = AppModel()
+    @AppStorage(appearanceKey) private var appearance = Appearance.auto.rawValue
+
+    init() {
+        Figures.register()
+    }
+
+    /// Light or dark as chosen in Settings; nil follows the phone.
+    private var colorScheme: ColorScheme? {
+        switch Appearance(stored: appearance) {
+        case .auto: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            LedgerProof()
+            RootView()
+                .environment(model)
+                .task { await model.start() }
+                .preferredColorScheme(colorScheme)
         }
     }
 }

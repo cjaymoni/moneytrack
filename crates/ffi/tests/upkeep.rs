@@ -143,3 +143,128 @@ async fn sorting_files_a_group_and_the_rule_suggests_next_time() {
         Some(transport.id.as_str())
     );
 }
+
+fn edit_of(row: &mt_ffi::dto::TransactionDto) -> mt_ffi::store::TransactionEditDto {
+    mt_ffi::store::TransactionEditDto {
+        direction: row.direction,
+        amount: row.amount.clone(),
+        booked_at: row.booked_at.clone(),
+        category_id: row.category_id.clone(),
+        label: row.label.clone(),
+        counterparty: row.counterparty.clone(),
+        note: row.note.clone(),
+        status: row.status,
+        expected_updated_at: Some(row.sync.updated_at.clone()),
+    }
+}
+
+#[tokio::test]
+async fn an_edit_changes_the_row_in_place() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(10_000)).await.unwrap();
+    let row = store
+        .record_transaction(transaction_input(&account.id, 1_000))
+        .await
+        .unwrap();
+
+    let edited = store
+        .edit_transaction(
+            row.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                amount: money(2_000),
+                label: "Taxi".to_owned(),
+                booked_at: "2026-11-14T12:00:00Z".to_owned(),
+                ..edit_of(&row)
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(edited.id, row.id);
+    assert_eq!(edited.amount, money(2_000));
+    assert_eq!(edited.label, "Taxi");
+    assert_eq!(edited.booked_at, "2026-11-14T12:00:00Z");
+    assert_eq!(
+        store.transactions_for_account(account.id).await.unwrap(),
+        vec![edited]
+    );
+}
+
+#[tokio::test]
+async fn an_edit_with_a_bad_date_or_a_correction_is_refused() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(10_000)).await.unwrap();
+    let row = store
+        .record_transaction(transaction_input(&account.id, 1_000))
+        .await
+        .unwrap();
+    let adjustment = store
+        .reconcile(
+            account.id.clone(),
+            money(5_000),
+            "2026-11-16T09:00:00Z".to_owned(),
+        )
+        .await
+        .unwrap()
+        .adjustment
+        .unwrap();
+
+    let bad_date = store
+        .edit_transaction(
+            row.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                booked_at: "yesterday".to_owned(),
+                ..edit_of(&row)
+            },
+        )
+        .await;
+    let correction = store
+        .edit_transaction(adjustment.id.clone(), edit_of(&adjustment))
+        .await;
+
+    assert!(matches!(bad_date, Err(StoreError::Value { .. })));
+    assert!(matches!(correction, Err(StoreError::Invalid { .. })));
+}
+
+#[tokio::test]
+async fn an_edit_over_a_changed_row_is_refused_and_one_row_reads_by_id() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(10_000)).await.unwrap();
+    let opened = store
+        .record_transaction(transaction_input(&account.id, 1_000))
+        .await
+        .unwrap();
+    let meanwhile = store
+        .edit_transaction(
+            opened.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                label: "Taxi".to_owned(),
+                ..edit_of(&opened)
+            },
+        )
+        .await
+        .unwrap();
+
+    let stale = store
+        .edit_transaction(
+            opened.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                label: "Bus".to_owned(),
+                ..edit_of(&opened)
+            },
+        )
+        .await;
+
+    assert!(
+        matches!(&stale, Err(StoreError::Conflict { reason, .. }) if reason == "this entry changed since you opened it")
+    );
+    assert_eq!(
+        store.transaction(opened.id.clone()).await.unwrap(),
+        meanwhile
+    );
+    store.delete_transaction(opened.id.clone()).await.unwrap();
+    assert!(matches!(
+        store.transaction(opened.id).await,
+        Err(StoreError::NotFound { .. })
+    ));
+}

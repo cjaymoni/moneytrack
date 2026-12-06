@@ -3,6 +3,7 @@ package gh.moneytrack.app.insights
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gh.moneytrack.app.ui.LiveRead
+import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
 import java.time.Clock
 import java.time.YearMonth
@@ -12,11 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import uniffi.mt_ffi.BreakdownDto
 import uniffi.mt_ffi.DailyDto
 import uniffi.mt_ffi.OutlookDto
+import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.TrendDto
 
 /** The month-by-month ranges a person can pick, and the one shown first. */
@@ -154,7 +157,36 @@ class TrendsViewModel(
     }
 }
 
-/** Each account's balance over the weeks ahead, and the row that runs it short. */
+/**
+ * A forecast as read: the window, the what-ifs on offer, and each account's outlook with the
+ * switched-on ones applied.
+ */
+data class Forecast(
+    val days: Int,
+    /** The what-ifs worth offering, in the order to list them. */
+    val whatIfs: List<WhatIfLine>,
+    /** The ids of [whatIfs] switched on and applied to [outlooks]. */
+    val applied: Set<String>,
+    val outlooks: List<OutlookDto>,
+    /**
+     * The ids of the rows the ledger itself plans. A what-if can add rows to an outlook
+     * (spending less adds one a day); a list of planned rows shows only these.
+     */
+    val plannedIds: Set<String>,
+    /** Said when a switched-on what-if no longer fits the ledger and was left out. */
+    val whatIfNotice: String? = null,
+)
+
+/** Said when a what-if switched on no longer fits the ledger, such as a row since paid. */
+const val WHAT_IF_STALE = "A what-if no longer fits your ledger, so the forecast shows your plans as they are."
+
+/** What a forecast is asked: the window, and which what-ifs are switched on. */
+private data class ForecastAsk(val days: Int, val on: Set<String>)
+
+/**
+ * Each account's balance over the weeks ahead, and the row that runs it short; and what it
+ * would be with a what-if or two switched on. What-ifs change only the forecast shown.
+ */
 class ForecastViewModel(
     private val ledger: Ledger,
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -163,22 +195,46 @@ class ForecastViewModel(
     private val mutableDays = MutableStateFlow(DEFAULT_FORECAST_DAYS)
     val days: StateFlow<Int> = mutableDays.asStateFlow()
 
+    private val mutableOn = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The ids of the what-ifs switched on. */
+    val whatIfsOn: StateFlow<Set<String>> = mutableOn.asStateFlow()
+
     private val live = LiveRead(
-        viewModelScope, ledger, INSIGHT_READS, mutableDays, Report.Loading, reading,
-        read = { days -> Report.Ready(days to ledger.outlook(clock.instant(), days)) },
-        unreadable = failedReport<Int>("the forecast"),
+        viewModelScope, ledger, INSIGHT_READS, combine(mutableDays, mutableOn, ::ForecastAsk), Report.Loading, reading,
+        read = { ask -> Report.Ready(forecast(ask)) },
+        unreadable = failedReport<ForecastAsk>("the forecast"),
     )
 
     /** The reader's zone, for labelling the forecast's dates as the figures were reckoned. */
     val zone: ZoneId get() = clock.zone
 
-    /** The outlooks, labelled with the window they are for. */
-    val report: StateFlow<Report<Pair<Int, List<OutlookDto>>>> = live.state
+    val report: StateFlow<Report<Forecast>> = live.state
 
     fun lookAhead(days: Int) {
         require(days in FORECAST_WINDOWS) { "a forecast looks $FORECAST_WINDOWS days ahead, not $days" }
         mutableDays.value = days
     }
 
+    /** Switches the what-if [id] on or off. */
+    fun setWhatIf(id: String, isOn: Boolean) = mutableOn.update { if (isOn) it + id else it - id }
+
     fun retry() = live.retry()
+
+    private suspend fun forecast(ask: ForecastAsk): Forecast {
+        val now = clock.instant()
+        val base = ledger.outlook(now, ask.days)
+        val lines = whatIfLines(ledger.whatIfSuggestions(now, ask.days), ledger.categories(), now, clock.zone)
+        val chosen = lines.filter { it.id in ask.on }
+        val plannedIds = base.flatMap { outlook -> outlook.points.map { it.transaction.id } }.toSet()
+        val plain = Forecast(ask.days, lines, emptySet(), base, plannedIds)
+        if (chosen.isEmpty()) return plain
+        return try {
+            plain.copy(applied = chosen.map { it.id }.toSet(), outlooks = ledger.outlook(now, ask.days, chosen.map { it.whatIf }))
+        } catch (refused: StoreException.Rule) {
+            // Read between the suggestions and the outlook, the ledger moved under a what-if.
+            // The plain forecast is still right, so show it and say why the switch did nothing.
+            plain.copy(whatIfNotice = reported(WHAT_IF_STALE, "apply what-ifs ${ask.on} to the forecast", refused))
+        }
+    }
 }

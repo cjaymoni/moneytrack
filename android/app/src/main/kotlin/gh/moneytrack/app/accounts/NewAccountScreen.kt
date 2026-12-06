@@ -40,7 +40,7 @@ import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.FieldProblem
 import gh.moneytrack.app.ui.Spacing
-import gh.moneytrack.app.ui.inkButton
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.kindName
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.AccountKind
@@ -138,7 +138,7 @@ fun NewAccountScreen(viewModel: NewAccountViewModel, onOpened: (AccountDto) -> U
                     Text(
                         "Leave it empty for zero. A card already owing starts below zero, like -150.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MoneytrackTheme.palette.inkSecondary,
+                        color = MoneytrackTheme.palette.ink2,
                         modifier = Modifier.padding(top = Spacing.C1),
                     )
                 }
@@ -157,7 +157,7 @@ fun NewAccountScreen(viewModel: NewAccountViewModel, onOpened: (AccountDto) -> U
                 onClick = viewModel::save,
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
-                colors = inkButton(),
+                colors = noteButton(),
             ) { Text(if (state.isSaving) "Opening" else "Open account") }
         }
     }

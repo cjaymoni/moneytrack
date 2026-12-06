@@ -75,6 +75,7 @@ pub fn transaction() -> Transaction {
         external_id: None,
         recurring_id: None,
         transfer_id: None,
+        counted: None,
         sync: sync(),
     }
 }
@@ -190,6 +191,7 @@ pub fn transfer_pair() -> [Transaction; 2] {
     let out = Transaction {
         direction: Direction::Out,
         transfer_id: Some(transfer_id),
+        counted: None,
         label: "To GCB".to_owned(),
         ..transaction()
     };
@@ -198,6 +200,7 @@ pub fn transfer_pair() -> [Transaction; 2] {
         account_id: id::<AccountId>(),
         direction: Direction::In,
         transfer_id: Some(transfer_id),
+        counted: None,
         label: "From MoMo".to_owned(),
         ..out.clone()
     };

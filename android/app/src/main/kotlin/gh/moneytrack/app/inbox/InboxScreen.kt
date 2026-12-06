@@ -1,5 +1,7 @@
 package gh.moneytrack.app.inbox
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,11 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import gh.moneytrack.app.R
 import gh.moneytrack.app.insights.Help
@@ -39,9 +43,12 @@ import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.ThreadMark
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.gutterDate
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.ordered
+import gh.moneytrack.app.ui.securityThread
 import gh.moneytrack.app.ui.signedText
 import java.time.Instant
 import java.time.ZoneId
@@ -84,13 +91,12 @@ fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
                 shownOf(data.inbox)?.let { Help(it) }
                 val clear = lines.count(::isClear)
                 if (clear > 0) {
-                    Button(onClick = { viewModel.acceptClear(lines) }, enabled = !isBusy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TARGET)) {
+                    Button(onClick = { viewModel.acceptClear(lines) }, enabled = !isBusy, colors = noteButton(), modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TARGET)) {
                         Text(if (clear == lines.size) "Add all $clear" else "Add the $clear with nothing to check")
                     }
                 }
                 lines.forEach { line ->
                     LineCard(viewModel, line, data, isBusy)
-                    HorizontalDivider(color = MoneytrackTheme.palette.rule)
                 }
             }
         }
@@ -106,7 +112,16 @@ private fun LineCard(viewModel: InboxViewModel, line: InboxLineDto, data: InboxD
     val candidate = line.candidate
     val byId = data.categories.associateBy { it.id }
     val choices = ordered(data.categories, kindFor(candidate.direction))
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+    // A waiting stub: plum wash with a dashed plum edge, until a person checks it.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(palette.plumWash)
+            .securityThread(ThreadMark.WAITING, palette)
+            .padding(start = STUB_TEXT_X, end = Spacing.C3, top = Spacing.C3, bottom = Spacing.C3),
+        verticalArrangement = Arrangement.spacedBy(Spacing.C2),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(candidate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -117,12 +132,12 @@ private fun LineCard(viewModel: InboxViewModel, line: InboxLineDto, data: InboxD
                         origin(line),
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary,
+                    color = palette.ink2,
                 )
             }
             Text(
                 signedText(candidate.amount, candidate.direction),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (candidate.direction == Direction.IN) palette.income else palette.ink,
             )
         }
@@ -130,19 +145,19 @@ private fun LineCard(viewModel: InboxViewModel, line: InboxLineDto, data: InboxD
             CategoryChips(choices, byId, chosenId = categoryFor(line, chosen), isEnabled = !isBusy, onChoose = { id -> viewModel.choose(line, id) })
         }
         line.suspects.forEach { suspect -> Suspect(suspect, line, data, isBusy, viewModel) }
-        twinText(line).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.grade) }
+        twinText(line).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.vermilion) }
         if (line.twins.isNotEmpty()) Help("Adding both would count it twice. Remove the copy you don't want.")
         if (rejecting == line.id) {
             Help("Remove this line? It won't come back if the file is imported again.")
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
                 TextButton(onClick = { viewModel.askToReject(null) }) { Text("Keep it") }
-                OutlinedButton(onClick = viewModel::reject, enabled = !isBusy) { Text("Remove it", color = palette.grade) }
+                OutlinedButton(onClick = viewModel::reject, enabled = !isBusy, border = BorderStroke(1.dp, palette.plumEdge)) { Text("Remove it", color = palette.vermilion) }
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { viewModel.askToReject(line.id) }, enabled = !isBusy) { Text("Remove…") }
-                OutlinedButton(onClick = { viewModel.accept(line) }, enabled = !isBusy) { Text(if (line.suspects.isEmpty()) "Add" else "Add anyway") }
+                OutlinedButton(onClick = { viewModel.accept(line) }, enabled = !isBusy, border = BorderStroke(1.dp, palette.plumEdge)) { Text(if (line.suspects.isEmpty()) "Add" else "Add anyway") }
             }
         }
     }
@@ -157,7 +172,7 @@ private fun Suspect(suspect: InboxSuspectDto, line: InboxLineDto, data: InboxDat
         Text(
             if (suspect.certain) "Already in the ledger, with the same bank reference:" else "Might already be in the ledger:",
             style = MaterialTheme.typography.bodySmall,
-            color = MoneytrackTheme.palette.grade,
+            color = MoneytrackTheme.palette.vermilion,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -170,3 +185,6 @@ private fun Suspect(suspect: InboxSuspectDto, line: InboxLineDto, data: InboxDat
         TextButton(onClick = { viewModel.merge(line, row.id) }, enabled = !isBusy) { Text("It's the same one") }
     }
 }
+
+/** Where a waiting stub's text starts, clear of its dashed edge. */
+private val STUB_TEXT_X = 40.dp

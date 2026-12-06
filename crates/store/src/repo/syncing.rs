@@ -781,9 +781,9 @@ fn write_transaction(connection: &Connection, row: &Transaction) -> Result<(), F
              id, account_id, direction, amount_minor, currency, booked_at,
              category_id, label, counterparty, note, status, source,
              source_ref, external_id, recurring_id, transfer_id,
-             created_at, updated_at, deleted_at, device_id, dirty
+             created_at, updated_at, deleted_at, device_id, counted_minor, dirty
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                   ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 0)
+                   ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, 0)
          ON CONFLICT (id) DO UPDATE SET
              account_id = excluded.account_id, direction = excluded.direction,
              amount_minor = excluded.amount_minor, currency = excluded.currency,
@@ -793,7 +793,8 @@ fn write_transaction(connection: &Connection, row: &Transaction) -> Result<(), F
              source_ref = excluded.source_ref, external_id = excluded.external_id,
              recurring_id = excluded.recurring_id, transfer_id = excluded.transfer_id,
              created_at = excluded.created_at, updated_at = excluded.updated_at,
-             deleted_at = excluded.deleted_at, device_id = excluded.device_id, dirty = 0",
+             deleted_at = excluded.deleted_at, device_id = excluded.device_id,
+             counted_minor = excluded.counted_minor, dirty = 0",
         rusqlite::params![
             row.id.to_string(),
             row.account_id.to_string(),
@@ -815,6 +816,7 @@ fn write_transaction(connection: &Connection, row: &Transaction) -> Result<(), F
             sync.updated_at,
             sync.deleted_at,
             sync.device_id,
+            row.counted.map(|counted| counted.minor()),
         ],
     )?;
     Ok(())

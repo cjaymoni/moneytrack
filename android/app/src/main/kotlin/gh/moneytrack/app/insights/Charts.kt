@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import gh.moneytrack.app.theme.MoneytrackTheme
+import gh.moneytrack.app.ui.CROSS_HATCH_DEGREES
+import gh.moneytrack.app.ui.HATCH_DEGREES
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.hatch
 import gh.moneytrack.app.ui.axisDay
 import gh.moneytrack.app.ui.axisMonth
 import gh.moneytrack.app.ui.localDate
@@ -99,7 +104,7 @@ private fun TickLabels(ticks: List<TickDto>, height: Dp) {
             Text(
                 tickLabel(tick.amount),
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.inkMuted,
+                color = palette.ink3,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 modifier = Modifier
@@ -183,7 +188,7 @@ fun MonthBars(trend: TrendDto, picked: YearMonth, onPick: (YearMonth) -> Unit) {
                             axisMonth(thisMonth, isFirst = index == 0),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isPicked) FontWeight.SemiBold else null,
-                            color = if (isPicked) palette.ink else palette.inkMuted,
+                            color = if (isPicked) palette.ink else palette.ink3,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             modifier = Modifier.width(column).padding(top = Spacing.C1).clearAndSetSemantics {},
@@ -211,7 +216,7 @@ private fun KeyItem(color: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).background(color))
         Spacer(Modifier.width(Spacing.C2))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = MoneytrackTheme.palette.inkSecondary)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MoneytrackTheme.palette.ink2)
     }
 }
 
@@ -240,7 +245,7 @@ fun DayBars(daily: DailyDto) {
                 Text(
                     axisDay(localDate(day.date)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted,
+                    color = palette.ink3,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     softWrap = false,
@@ -264,8 +269,9 @@ fun ShareBar(basisPoints: UShort, color: Color, thickness: Dp, modifier: Modifie
 
 /**
  * An account's balance from now to the end of the window as a stepped line: flat until each
- * planned row, then straight to the balance after it. The zero line is always on the scale,
- * so a balance below zero is the line dropping under it; the lowest point is marked.
+ * planned row, then straight to the balance after it: the engraved walk. The zero line, a double
+ * ink rule, is always on the scale, so a balance below zero is the line dropping under it into
+ * vermilion cross-hatch; the lowest point gets a small seal.
  *
  * Silent to a screen reader: the planned rows listed under it are the same figures as text.
  */
@@ -282,7 +288,7 @@ fun BalanceLine(outlook: OutlookDto, zone: ZoneId) {
             Text(
                 "0",
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.grade,
+                color = palette.ink,
                 modifier = Modifier.offset(y = zeroFromTop - 7.dp),
             )
             Canvas(Modifier.fillMaxWidth().height(LINE_PLOT).padding(start = Spacing.C4)) {
@@ -292,10 +298,8 @@ fun BalanceLine(outlook: OutlookDto, zone: ZoneId) {
                 fun y(level: UShort): Float = size.height - inset - level.toInt() / FULL * (size.height - inset * 2)
 
                 val zero = y(outlook.zeroLevelBps)
-                drawLine(palette.grade.copy(alpha = 0.6f), Offset(0f, zero), Offset(size.width, zero), strokeWidth = 1.dp.toPx())
-
                 var level = y(outlook.startLevelBps)
-                val path = Path().apply {
+                val line = Path().apply {
                     moveTo(0f, level)
                     outlook.points.forEach { point ->
                         val at = x(point.transaction.bookedAt)
@@ -305,17 +309,42 @@ fun BalanceLine(outlook: OutlookDto, zone: ZoneId) {
                     }
                     lineTo(size.width, level)
                 }
-                drawPath(path, palette.ink, style = Stroke(width = 2.dp.toPx()))
+                // The area between the walk and zero: note-green hatching above, vermilion
+                // cross-hatch below, so going under reads without colour too.
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(size.width, zero)
+                    lineTo(0f, zero)
+                    close()
+                }
+                clipPath(area) {
+                    clipRect(bottom = zero) { hatch(palette.note, 0f, size.width, HATCH_DEGREES, WALK_HATCH_GAP) }
+                    clipRect(top = zero) {
+                        hatch(palette.vermilion, 0f, size.width, HATCH_DEGREES, WALK_HATCH_GAP)
+                        hatch(palette.vermilion, 0f, size.width, CROSS_HATCH_DEGREES, WALK_HATCH_GAP)
+                    }
+                }
+                // Zero is a double rule in ink.
+                val rule = 1.dp.toPx()
+                val apart = 1.5.dp.toPx()
+                drawLine(palette.ink, Offset(0f, zero - apart), Offset(size.width, zero - apart), strokeWidth = rule)
+                drawLine(palette.ink, Offset(0f, zero + apart), Offset(size.width, zero + apart), strokeWidth = rule)
+                clipRect(bottom = zero) { drawPath(line, palette.ink, style = Stroke(width = 2.dp.toPx())) }
+                clipRect(top = zero) { drawPath(line, palette.vermilion, style = Stroke(width = 2.dp.toPx())) }
 
+                // The lowest point gets a small seal.
                 val low = outlook.points.firstOrNull { it.transaction.id == outlook.lowTransactionId }
                 val dot = if (low == null) Offset(0f, y(outlook.startLevelBps)) else Offset(x(low.transaction.bookedAt), y(low.levelBps))
-                drawCircle(palette.ground, radius = 8.dp.toPx(), center = dot)
-                drawCircle(palette.grade, radius = 5.dp.toPx(), center = dot)
+                drawCircle(palette.paper, radius = 7.dp.toPx(), center = dot)
+                drawCircle(if (dot.y > zero) palette.vermilion else palette.ink, radius = 6.dp.toPx(), center = dot, style = Stroke(width = 2.dp.toPx()))
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = Spacing.C4, top = Spacing.C1)) {
-            Text("Today", style = MaterialTheme.typography.labelSmall, color = palette.inkMuted, modifier = Modifier.weight(1f))
-            Text(shortDate(Instant.parse(outlook.until), zone), style = MaterialTheme.typography.labelSmall, color = palette.inkMuted)
+            Text("Today", style = MaterialTheme.typography.labelSmall, color = palette.ink3, modifier = Modifier.weight(1f))
+            Text(shortDate(Instant.parse(outlook.until), zone), style = MaterialTheme.typography.labelSmall, color = palette.ink3)
         }
     }
 }
+
+/** The walk's hatching is spaced wider than a budget meter's: its area is large, and 4dp reads as solid. */
+private val WALK_HATCH_GAP = 10.dp

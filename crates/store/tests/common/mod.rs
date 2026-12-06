@@ -74,6 +74,23 @@ pub fn raw_connection(directory: &TempDir) -> rusqlite::Connection {
     connection
 }
 
+/// Takes a file this build wrote back to `revision` (2 or 3), as a build of that revision
+/// left it, for the tests of the steps that bring a file forward. Revision 4 added the count
+/// column and its index; revision 3 changed no table.
+pub fn as_revision(connection: &rusqlite::Connection, revision: i64) {
+    assert!(
+        matches!(revision, 2 | 3),
+        "only revisions 2 and 3 can be made this way"
+    );
+    connection
+        .execute_batch(&format!(
+            "DROP INDEX transactions_counts;
+             ALTER TABLE transactions DROP COLUMN counted_minor;
+             PRAGMA user_version = {revision};"
+        ))
+        .unwrap();
+}
+
 /// Runs `sql` straight against the file under `store`, and hands back the store reopened.
 pub fn change_directly(store: Store, directory: &TempDir, sql: &str) -> Store {
     drop(store);

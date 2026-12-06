@@ -143,6 +143,17 @@ impl<'row, 'stmt> Reader<'row, 'stmt> {
         Ok(Money::new(self.integer(column)?, currency))
     }
 
+    /// Nullable minor units in `column`, denominated in an already-read currency.
+    pub(crate) fn optional_money(
+        &self,
+        column: &'static str,
+        currency: Currency,
+    ) -> Result<Option<Money>, StoreError> {
+        Ok(self
+            .column::<Option<i64>>(column)?
+            .map(|minor| Money::new(minor, currency)))
+    }
+
     /// A local date, stored as `YYYY-MM-DD`.
     pub(crate) fn date(&self, column: &'static str) -> Result<Date, StoreError> {
         let text = self.text(column)?;

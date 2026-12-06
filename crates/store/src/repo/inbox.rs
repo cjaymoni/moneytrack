@@ -752,6 +752,7 @@ fn ledger_row(
         external_id: candidate.external_id.clone(),
         recurring_id: None,
         transfer_id: None,
+        counted: None,
         sync: SyncMeta {
             created_at: now,
             updated_at: now,
@@ -1147,6 +1148,7 @@ fn stand_in(row: &Row) -> Transaction {
         external_id: None,
         recurring_id: None,
         transfer_id: None,
+        counted: None,
         sync: SyncMeta {
             created_at: line.booked_at,
             updated_at: line.booked_at,

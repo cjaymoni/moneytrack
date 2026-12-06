@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — Option B: Security Thread</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Option B — Security Thread.
+   World: banknote security printing. Engraved guilloche linework, iris
+   underprint shading from green to plum, denomination numerals, and the
+   windowed metallic thread that proves a note is real. Here the thread
+   proves a row is real: it runs down the ledger through every row a person
+   has checked, and breaks where nobody has. Navigation and controls stay
+   native; the world lends type, palette, density and the thread. */
+
+:root {
+  --paper: #E8EFE8;
+  --surface: #F5F8F4;
+  --sunk: #D9E3DA;
+  --ink: #0A1D16;
+  --ink-2: #2C463B;
+  --ink-3: #486156;
+  --future: #465C52;
+  --rule: #C5D3C8;
+  --rule-strong: #93A89A;
+
+  --note: #0E4A38;           /* intaglio green: the shell, and money in */
+  --note-2: #13604A;
+  --on-note: #F2F6EE;
+  --on-note-2: #C4D9CC;
+  --plum: #5A2770;           /* awaiting your check */
+  --plum-wash: #ECE2F0;
+  --plum-edge: #9D78AE;
+  --gold: #B88A2A;           /* the thread (graphic only, never text) */
+  --gold-hi: #E2BC5E;
+  --gold-text: #775310;
+  --vermilion: #B0301B;      /* below zero, over a cap */
+  --income: #0E6A43;
+
+  --backdrop: #D3DDD5;
+  --lift: 0 2px 4px rgba(10,29,22,.10), 0 8px 22px rgba(10,29,22,.12);
+  --phone-shadow: 0 30px 60px -20px rgba(14,74,56,.35), 0 12px 24px rgba(10,29,22,.08);
+
+  --numeral: "Bodoni Moda", "Didot", Georgia, serif;
+  --face: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --gutter: 20px;
+}
+[data-theme="dark"] {
+  --paper: #0B1511;
+  --surface: #121F19;
+  --sunk: #1A2A23;
+  --ink: #E9F0EA;
+  --ink-2: #B7C7BD;
+  --ink-3: #8FA397;
+  --future: #95A89C;
+  --rule: #22342B;
+  --rule-strong: #3B5146;
+
+  --note: #0D3A2C;
+  --note-2: #155642;
+  --on-note-2: #A9C6B5;
+  --plum: #D2A6E4;
+  --plum-wash: #251A2C;
+  --plum-edge: #7E5A92;
+  --gold: #C99A38;
+  --gold-hi: #EBC873;
+  --gold-text: #E3BF6A;
+  --vermilion: #FF7A5E;
+  --income: #5CD39A;
+
+  --backdrop: #050A08;
+  --lift: 0 2px 4px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.45);
+  --phone-shadow: 0 30px 60px -20px rgba(0,0,0,.8);
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { background: var(--backdrop); color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+body { font-family: var(--face); color: var(--ink); font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased; line-height: 1.4; }
+::selection { background: var(--gold-hi); color: #1A1405; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2.5px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------- showcase page ---------- */
+.page { max-width: 2200px; margin: 0 auto; padding: 40px 32px 64px; }
+.page-head { display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: end; justify-content: space-between; margin-bottom: 36px; }
+.page-head h1 { font-family: var(--numeral); font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -.01em; }
+.page-head p { max-width: 66ch; margin-top: 12px; font-size: 15.5px; color: var(--ink-2); }
+.theme-toggle { display: inline-flex; border: 1.5px solid var(--rule-strong); border-radius: 999px; padding: 4px; gap: 4px; background: var(--surface); }
+.theme-toggle button { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--ink-2); min-height: 40px; }
+.theme-toggle button[aria-pressed="true"] { background: var(--note); color: var(--on-note); }
+.phones { display: flex; flex-wrap: wrap; gap: 40px 32px; }
+figure { display: grid; gap: 14px; align-content: start; }
+figcaption { font-size: 14px; color: var(--ink-2); max-width: 390px; }
+figcaption b { color: var(--ink); font-weight: 700; display: block; font-size: 15px; }
+
+/* ---------- phone ---------- */
+.phone { width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--paper); border-radius: 36px; box-shadow: var(--phone-shadow); display: flex; flex-direction: column; isolation: isolate; }
+.status { height: 44px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 28px 6px; font-size: 14px; font-weight: 700; color: var(--on-note); position: relative; z-index: 1; }
+.status svg { width: 46px; height: 12px; fill: currentColor; }
+.status--paper { color: var(--ink); }
+
+/* The note: the engraved field at the top. Guilloche is drawn into
+   .guilloche by script; the iris underprint is the green-to-plum shift. */
+.note {
+  flex: none; position: relative; overflow: hidden; color: var(--on-note);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--plum) 55%, var(--note)) 0%, transparent 60%),
+    linear-gradient(160deg, var(--note-2), var(--note) 55%);
+}
+[data-theme="dark"] .note { background: radial-gradient(120% 90% at 100% 0%, #3A1F48 0%, transparent 60%), linear-gradient(160deg, var(--note-2), var(--note) 55%); }
+.guilloche { position: absolute; pointer-events: none; }
+.guilloche path { fill: none; stroke-width: .6; }
+.note .guilloche--rosette { right: -96px; top: 44px; width: 290px; height: 290px; opacity: .32; }
+.note .guilloche--rosette path { stroke: var(--on-note-2); }
+.border-band { display: block; width: 100%; height: 22px; }
+.border-band path { fill: none; stroke-width: .8; }
+.note .border-band path { stroke: var(--on-note-2); opacity: .7; }
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px var(--gutter) 0; min-height: 52px; position: relative; z-index: 1; }
+.bar h2 { font-size: 19px; font-weight: 700; letter-spacing: -.005em; }
+.icon-btn { width: 48px; height: 48px; margin-left: -12px; display: grid; place-items: center; border: 0; background: none; border-radius: 14px; color: inherit; }
+.icon-btn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); background: none; font-size: 14px; font-weight: 600; }
+.chip svg.i { width: 18px; height: 18px; }
+.chip:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+.balance { position: relative; z-index: 1; padding: 10px var(--gutter) 6px; }
+.balance .fig { font-family: var(--numeral); font-weight: 800; font-size: 60px; line-height: .95; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 10px; font-variation-settings: "opsz" 11; }
+.balance .fig .cur { font-family: var(--face); font-size: 18px; font-weight: 700; letter-spacing: .04em; color: var(--on-note-2); }
+.balance .fig .dec { font-size: 32px; }
+.balance .meta { font-size: 14px; font-weight: 500; color: var(--on-note-2); margin-top: 10px; }
+/* Each account's holding, set as one serial line. */
+.serial { position: relative; z-index: 1; display: flex; gap: 0; padding: 12px var(--gutter) 6px; font-size: 13px; }
+.serial div { flex: 1; padding-right: 10px; }
+.serial div + div { padding-left: 12px; border-left: 1px solid color-mix(in srgb, var(--on-note-2) 45%, transparent); }
+.serial span { display: block; color: var(--on-note-2); font-weight: 600; font-size: 12.5px; }
+.serial b { display: block; font-size: 16px; font-weight: 700; margin-top: 1px; }
+
+.scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 104px; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; position: relative; }
+.scroll::-webkit-scrollbar { width: 5px; }
+.scroll::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 3px; }
+
+/* ---------- the threaded ledger ---------- */
+.group-head { display: flex; justify-content: space-between; align-items: baseline; padding: 18px var(--gutter) 6px 52px; }
+.group-head h3 { font-size: 14px; font-weight: 700; }
+.group-head span { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+.group-head--plum h3 { color: var(--plum); }
+
+.row { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 12px var(--gutter) 12px 52px; min-height: 66px; }
+.row + .row::after { content: ""; position: absolute; top: 0; left: 52px; right: var(--gutter); height: 1px; background: var(--rule); }
+/* The thread column. Windowed gold for a checked row, a plain ink line for
+   a row typed by hand, nothing for one nobody has checked, dots for planned. */
+.row::before { content: ""; position: absolute; left: 26px; top: 0; bottom: 0; width: 5px; transform: translateX(-50%); }
+.row--checked::before {
+  background: repeating-linear-gradient(to bottom, var(--gold) 0 9px, transparent 9px 15px);
+  box-shadow: inset 1.5px 0 0 var(--gold-hi);
+  border-radius: 1px;
+}
+.row--hand::before { width: 2px; background: var(--ink-2); }
+.row--future::before { width: 2px; background: repeating-linear-gradient(to bottom, var(--rule-strong) 0 2px, transparent 2px 6px); }
+.row .label { font-size: 15.5px; font-weight: 600; line-height: 1.25; }
+.row .sub { grid-column: 1; font-size: 13px; color: var(--ink-3); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.row .amt { grid-row: 1 / span 2; grid-column: 2; font-size: 16.5px; font-weight: 700; text-align: right; white-space: nowrap; letter-spacing: -.005em; }
+.row .amt.in { color: var(--income); }
+.proof { font-size: 12px; font-weight: 700; color: var(--gold-text); letter-spacing: .02em; }
+.proof--hand { color: var(--ink-3); font-weight: 600; letter-spacing: 0; }
+.row--future .label, .row--future .amt:not(.in) { color: var(--future); }
+
+/* Waiting rows: perforated like a stub, plum wash, an inline confirm. */
+.row--waiting { background: var(--plum-wash); margin: 0 12px; padding-left: 40px; padding-right: 12px; border-radius: 14px; grid-template-columns: 1fr auto; }
+.row--waiting + .row--waiting { margin-top: 8px; }
+.row--waiting + .row--waiting::after { display: none; }
+.row--waiting::before { left: 14px; width: 2px; background: repeating-linear-gradient(to bottom, var(--plum-edge) 0 3px, transparent 3px 7px); }
+.row--waiting .label { color: var(--ink); }
+.row--waiting .sub { color: var(--ink-2); }
+.row--waiting .amt { grid-row: 1; }
+.row--waiting .confirm-line { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.btn { min-height: 48px; border-radius: 999px; border: 0; font-size: 15px; font-weight: 700; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn svg.i { width: 20px; height: 20px; stroke-width: 2.4; }
+.btn--note { background: var(--note); color: var(--on-note); }
+[data-theme="dark"] .btn--note { background: var(--income); color: #04140D; }
+.btn--note:hover { filter: brightness(1.12); }
+.btn--line { background: none; border: 1px solid var(--rule-strong); color: var(--ink); }
+.btn--line:hover { background: var(--sunk); }
+.row--waiting .btn--line { border-color: var(--plum-edge); }
+.btn--wide { width: 100%; }
+.guess { font-size: 13px; color: var(--ink-2); flex: 1; }
+.guess b { color: var(--ink); }
+
+/* The signature: threading a row in. Windows of the gold thread appear one
+   after another down the row, the stub wash lifts, the proof line prints. */
+.row--waiting.is-threading::before,
+.row--waiting.is-threaded::before {
+  left: 14px; width: 5px;
+  background: repeating-linear-gradient(to bottom, var(--gold) 0 9px, transparent 9px 15px);
+  box-shadow: inset 1.5px 0 0 var(--gold-hi);
+}
+.row--waiting.is-threading::before { animation: weave .56s steps(7, end) both; }
+.row--waiting.is-threading { animation: lift .7s var(--ease-out) both; }
+.row--waiting.is-threaded { background: transparent; }
+.row--waiting.is-threaded .confirm-line { display: none; }
+@keyframes weave { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes lift { 0%, 40% { background: var(--plum-wash); } 100% { background: transparent; } }
+.row .printed { display: none; }
+.row.is-threaded .printed { display: inline; animation: print .4s var(--ease-out) both; }
+.row.is-threaded .unchecked { display: none; }
+@keyframes print { from { opacity: 0; filter: blur(3px); letter-spacing: .3em; } to { opacity: 1; filter: blur(0); letter-spacing: .02em; } }
+
+.today { display: flex; align-items: center; gap: 10px; padding: 22px var(--gutter) 4px 14px; }
+.today .seal { width: 24px; height: 24px; flex: none; }
+.today .seal path { fill: none; stroke: var(--note); stroke-width: 6; }
+[data-theme="dark"] .today .seal path { stroke: var(--income); }
+.today b { font-size: 13px; font-weight: 800; }
+.today i { flex: 1; height: 5px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.today span { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+
+.nav { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--rule); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 8px 22px; }
+.nav a { display: grid; justify-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); text-decoration: none; min-height: 56px; }
+.nav a .ind { width: 60px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+.nav a[aria-current="page"] { color: var(--ink); font-weight: 800; }
+.nav a[aria-current="page"] .ind { background: color-mix(in srgb, var(--note) 16%, transparent); color: var(--note); }
+[data-theme="dark"] .nav a[aria-current="page"] .ind { background: color-mix(in srgb, var(--income) 20%, transparent); color: var(--income); }
+.nav .badge { position: relative; }
+.nav .badge::after { content: attr(data-count); position: absolute; top: -4px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--plum); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+[data-theme="dark"] .nav .badge::after { color: #1B0D22; }
+.fab { position: absolute; right: var(--gutter); bottom: 100px; z-index: 6; width: 64px; height: 64px; border-radius: 22px; border: 0; background: var(--note); color: var(--on-note); display: grid; place-items: center; box-shadow: var(--lift); overflow: hidden; }
+[data-theme="dark"] .fab { background: var(--income); color: #04140D; }
+.fab svg.i { width: 28px; height: 28px; stroke-width: 2.4; position: relative; }
+.fab::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 4px; background: repeating-linear-gradient(to bottom, var(--gold-hi) 0 6px, transparent 6px 10px); opacity: .85; }
+
+/* ---------- Review one alert (detail) ---------- */
+.paper-head { flex: none; background: var(--paper); }
+.alert-note { margin: 6px 16px 0; border-radius: 22px; padding: 18px 18px 16px 34px; position: relative; overflow: hidden; color: var(--on-note); background: radial-gradient(130% 100% at 100% 0%, color-mix(in srgb, var(--plum) 60%, var(--note)) 0%, transparent 65%), linear-gradient(160deg, var(--note-2), var(--note)); }
+[data-theme="dark"] .alert-note { background: radial-gradient(130% 100% at 100% 0%, #3A1F48 0%, transparent 65%), linear-gradient(160deg, var(--note-2), var(--note)); }
+.alert-note .guilloche--rosette { right: -80px; top: -50px; width: 240px; height: 240px; opacity: .5; }
+.alert-note .guilloche--rosette path { stroke: var(--on-note-2); }
+.alert-note::before { content: ""; position: absolute; left: 14px; top: 16px; bottom: 16px; width: 2px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--on-note-2) 70%, transparent) 0 3px, transparent 3px 7px); }
+.alert-note.is-threaded::before { width: 6px; left: 12px; background: repeating-linear-gradient(to bottom, var(--gold) 0 10px, transparent 10px 16px); box-shadow: inset 2px 0 0 var(--gold-hi); animation: weave .6s steps(9, end) both; }
+.alert-note .who { position: relative; font-size: 15px; font-weight: 700; color: var(--on-note-2); }
+.alert-note .amt { position: relative; font-family: var(--numeral); font-weight: 800; font-size: 58px; line-height: 1; letter-spacing: -.02em; margin-top: 6px; font-variation-settings: "opsz" 11; }
+.alert-note .amt small { font-family: var(--face); font-size: 17px; font-weight: 700; color: var(--on-note-2); letter-spacing: .04em; margin-right: 8px; }
+.facts { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-top: 16px; font-size: 13.5px; }
+.facts dt { color: var(--on-note-2); font-weight: 600; }
+.facts dd { font-weight: 600; }
+.stamp-line { position: relative; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--gold-hi); letter-spacing: .04em; min-height: 18px; }
+.section { padding: 18px var(--gutter) 0; }
+.section h3 { font-size: 15px; font-weight: 700; }
+.section p { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+.seals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.seal-btn { min-height: 80px; border-radius: 16px; border: 1px solid var(--rule); background: var(--surface); display: grid; justify-items: center; align-content: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); padding: 8px 4px; }
+.seal-btn svg { width: 34px; height: 34px; }
+.seal-btn svg path { fill: none; stroke: var(--ink-3); stroke-width: 5; }
+.seal-btn svg text { font-family: var(--numeral); font-weight: 800; font-size: 96px; fill: var(--ink); font-variation-settings: "opsz" 11; }
+.seal-btn[aria-pressed="true"] { border-color: var(--note); background: color-mix(in srgb, var(--note) 10%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--note); }
+.seal-btn[aria-pressed="true"] svg path { stroke: var(--note); }
+[data-theme="dark"] .seal-btn[aria-pressed="true"] { border-color: var(--income); box-shadow: inset 0 0 0 1.5px var(--income); background: color-mix(in srgb, var(--income) 10%, var(--surface)); }
+[data-theme="dark"] .seal-btn[aria-pressed="true"] svg path { stroke: var(--income); }
+.seal-btn:hover { background: var(--sunk); }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--rule); margin-top: 16px; }
+.toggle-row b { font-size: 15px; font-weight: 600; display: block; }
+.toggle-row span { font-size: 13px; color: var(--ink-3); }
+.switch { width: 52px; height: 32px; border-radius: 16px; border: 0; background: var(--rule-strong); position: relative; flex: none; transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease-out); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch[aria-checked="true"] { background: var(--note); }
+[data-theme="dark"] .switch[aria-checked="true"] { background: var(--income); }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
+.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px var(--gutter) 26px; background: var(--paper); border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+
+/* ---------- Add ---------- */
+.amount-paper { padding: 8px var(--gutter) 0; }
+.amount-paper .fig { font-family: var(--numeral); font-weight: 800; font-size: 76px; line-height: 1; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 10px; font-variation-settings: "opsz" 11; min-height: 80px; }
+.amount-paper .fig .cur { font-family: var(--face); font-size: 20px; font-weight: 700; color: var(--ink-3); letter-spacing: .04em; }
+.caret { display: inline-block; width: 3px; height: 60px; background: var(--gold); align-self: center; animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.amount-paper .meta { font-size: 14px; color: var(--ink-3); margin-top: 6px; }
+.dir { display: flex; gap: 8px; padding: 14px var(--gutter) 0; }
+.dir button { flex: 1; min-height: 44px; border-radius: 999px; border: 1px solid var(--rule-strong); background: none; font-size: 14.5px; font-weight: 700; color: var(--ink-2); }
+.dir button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px var(--gutter) 0; border-top: 1px solid var(--rule); }
+.keys button { min-height: 52px; border: 0; border-bottom: 1px solid var(--rule); background: none; font-family: var(--numeral); font-weight: 700; font-size: 26px; color: var(--ink); font-variation-settings: "opsz" 11; }
+.keys button:nth-child(3n+2) { border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
+.keys button:active { background: var(--sunk); }
+.keys svg.i { width: 24px; height: 24px; }
+
+/* ---------- Outlook ---------- */
+.low { padding: 16px var(--gutter) 0; }
+.low .fig { font-family: var(--numeral); font-weight: 800; font-size: 54px; line-height: 1; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 10px; font-variation-settings: "opsz" 11; transition: color .25s; }
+.sign { font-family: var(--face); font-weight: 800; margin-right: .04em; }
+.low .fig .cur { font-family: var(--face); font-size: 17px; font-weight: 700; color: var(--ink-3); letter-spacing: .04em; }
+.low.is-under .fig { color: var(--vermilion); }
+.low p { font-size: 14.5px; color: var(--ink-2); margin-top: 10px; max-width: 34ch; }
+.low p b { color: var(--ink); }
+.engraving { padding: 14px var(--gutter) 0; }
+.engraving svg { display: block; width: 100%; height: 180px; overflow: visible; }
+.engraving text { font-family: var(--face); font-size: 11.5px; font-weight: 700; fill: var(--ink-3); }
+.whatif { margin: 6px var(--gutter) 0; }
+.whatif h3 { font-size: 15px; font-weight: 700; padding-top: 14px; }
+
+/* ---------- Budgets ---------- */
+.month { padding: 4px var(--gutter) 10px; position: relative; z-index: 1; }
+.month .fig { font-family: var(--numeral); font-weight: 800; font-size: 60px; line-height: .95; letter-spacing: -.02em; display: flex; gap: 10px; align-items: baseline; font-variation-settings: "opsz" 11; }
+.month .fig .cur { font-family: var(--face); font-size: 18px; font-weight: 700; color: var(--on-note-2); letter-spacing: .04em; }
+.month .fig .of { font-family: var(--face); font-size: 17px; font-weight: 600; color: var(--on-note-2); letter-spacing: 0; }
+.month .meta { font-size: 14px; color: var(--on-note-2); margin-top: 10px; font-weight: 500; }
+.budget { padding: 18px var(--gutter) 16px; }
+.budget + .budget { border-top: 1px solid var(--rule); }
+.budget-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.budget-head .n { font-size: 16px; font-weight: 700; }
+.budget-head .left { font-family: var(--numeral); font-weight: 800; font-size: 26px; letter-spacing: -.01em; font-variation-settings: "opsz" 11; }
+.budget-head .left small { font-family: var(--face); font-size: 13px; font-weight: 600; color: var(--ink-3); margin-left: 4px; letter-spacing: 0; }
+.budget.is-over .left { color: var(--vermilion); }
+/* The bar is engraved: fine diagonal hatching up to what's spent, a seal
+   pin at the cap, and cross-hatched vermilion for anything past it. */
+.hatch { position: relative; height: 26px; margin-top: 10px; }
+.hatch .track { position: absolute; left: 0; top: 7px; height: 12px; width: 80%; border-radius: 6px; background: var(--sunk); overflow: hidden; }
+.hatch .fill { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(115deg, var(--ink) 0 1.4px, transparent 1.4px 4px), color-mix(in srgb, var(--ink) 18%, transparent); }
+.hatch .past { position: absolute; top: 7px; height: 12px; left: 80%; border-radius: 0 6px 6px 0; background: repeating-linear-gradient(115deg, var(--vermilion) 0 1.6px, transparent 1.6px 4px), repeating-linear-gradient(65deg, var(--vermilion) 0 1.2px, transparent 1.2px 4px); }
+.hatch .cap { position: absolute; left: 80%; top: 0; width: 26px; height: 26px; transform: translateX(-50%); }
+.hatch .cap circle { fill: var(--paper); }
+.hatch .cap path { fill: none; stroke: var(--ink); stroke-width: 7; }
+.budget.is-over .hatch .cap path { stroke: var(--vermilion); }
+.hatch .pace { position: absolute; top: 3px; height: 20px; width: 2px; background: var(--plum); border-radius: 1px; }
+.budget-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.budget.is-over .budget-foot { color: var(--vermilion); }
+.key-line { display: flex; gap: 16px; flex-wrap: wrap; padding: 14px var(--gutter) 0; font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.key-line span { display: inline-flex; gap: 6px; align-items: center; }
+.key-line .k-pace { width: 2px; height: 14px; background: var(--plum); }
+.key-line svg { width: 16px; height: 16px; }
+.key-line svg circle { fill: var(--paper); }
+.key-line svg path { fill: none; stroke: var(--ink); stroke-width: 7; }
+.hint { padding: 20px var(--gutter) 0; font-size: 13px; color: var(--ink-3); max-width: 40ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Option B — Security Thread</h1>
+      <p>Taken from banknote security printing: engraved guilloche, an underprint that shifts from green to plum, big denomination numerals, and the gold windowed thread that proves a note is real. Here the thread proves a row is real. It runs down the ledger through every row you've checked and breaks where nobody has. Waiting alerts sit at the top of the ledger and you confirm them where they are, no extra screen.</p>
+      <p>All figures, merchants and dates are invented sample data. Tap things: “Add to ledger”, the categories, the keypad, the what-if switches.</p>
+    </div>
+    <div class="theme-toggle" role="group" aria-label="Colour scheme">
+      <button type="button" aria-pressed="true" data-theme-set="light">Daylight</button>
+      <button type="button" aria-pressed="false" data-theme-set="dark">Evening</button>
+    </div>
+  </header>
+
+  <div class="phones">
+
+  <!-- =============================== LEDGER =============================== -->
+  <figure>
+  <section class="phone" aria-label="Ledger screen">
+    <div class="note">
+      <svg class="guilloche guilloche--rosette" data-rosette="1" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div class="status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+      <div class="bar"><h2>Ledger</h2><button class="chip" type="button">All accounts<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="balance" aria-label="Balance 2,418 cedis 60 pesewas">
+        <div class="fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div>
+        <div class="meta">Thursday 10 November</div>
+      </div>
+      <div class="serial">
+        <div><span>Cash</span><b>312.40</b></div>
+        <div><span>MTN MoMo</span><b>1,164.20</b></div>
+        <div><span>GCB Bank</span><b>942.00</b></div>
+      </div>
+      <svg class="border-band" data-band="1" viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+
+    <div class="scroll">
+      <div class="group-head group-head--plum"><h3 id="b-wait-title">2 alerts waiting for you</h3><span>from MoMo SMS</span></div>
+      <article class="row row--waiting" data-wait>
+        <div class="label">Kwame Fuel Stn</div>
+        <div class="sub"><span class="unchecked">MTN MoMo · 09:38 · not counted yet</span><span class="printed">MTN MoMo · Fuel · <span class="proof">Checked</span></span></div>
+        <div class="amt">−150.00</div>
+        <div class="confirm-line">
+          <span class="guess">As <b>Fuel</b></span>
+          <button class="btn btn--line" type="button" aria-label="Change details for Kwame Fuel Stn">Edit</button>
+          <button class="btn btn--note" type="button" data-thread>Add to ledger</button>
+        </div>
+      </article>
+      <article class="row row--waiting" data-wait>
+        <div class="label">Melcom East Legon</div>
+        <div class="sub"><span class="unchecked">MTN MoMo · 08:12 · not counted yet</span><span class="printed">MTN MoMo · Groceries · <span class="proof">Checked</span></span></div>
+        <div class="amt">−96.00</div>
+        <div class="confirm-line">
+          <span class="guess">As <b>Groceries</b></span>
+          <button class="btn btn--line" type="button" aria-label="Change details for Melcom East Legon">Edit</button>
+          <button class="btn btn--note" type="button" data-thread>Add to ledger</button>
+        </div>
+      </article>
+
+      <div class="group-head"><h3>Today</h3><span>−189.20</span></div>
+      <article class="row row--checked">
+        <div class="label">Shoprite Accra Mall</div>
+        <div class="sub">MTN MoMo · Groceries · <span class="proof">Checked</span></div>
+        <div class="amt">−184.20</div>
+      </article>
+      <article class="row row--hand">
+        <div class="label">Trotro, Madina–Circle</div>
+        <div class="sub">Cash · Transport · <span class="proof proof--hand">By hand</span></div>
+        <div class="amt">−5.00</div>
+      </article>
+
+      <div class="group-head"><h3>Tuesday 8 Nov</h3><span>−62.50</span></div>
+      <article class="row row--checked">
+        <div class="label">Mama Esi Provisions</div>
+        <div class="sub">Telecel Cash · Groceries · <span class="proof">Checked</span></div>
+        <div class="amt">−62.50</div>
+      </article>
+
+      <div class="group-head"><h3>Saturday 5 Nov</h3><span>−120.00</span></div>
+      <article class="row row--checked">
+        <div class="label">ECG prepaid top-up</div>
+        <div class="sub">MTN MoMo · Utilities · <span class="proof">Checked</span></div>
+        <div class="amt">−120.00</div>
+      </article>
+
+      <div class="today" role="separator" aria-label="Today. Planned rows follow.">
+        <svg class="seal" data-seal="1" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+        <b>Today</b><i></i><span>Planned</span>
+      </div>
+      <article class="row row--future">
+        <div class="label">Rent, Spintex</div>
+        <div class="sub">GCB Bank · every month · 25 Nov</div>
+        <div class="amt">−1,400.00</div>
+      </article>
+      <article class="row row--future">
+        <div class="label">Salary</div>
+        <div class="sub">GCB Bank · every month · 28 Nov</div>
+        <div class="amt in">+4,200.00</div>
+      </article>
+    </div>
+
+    <nav class="nav" aria-label="Sections">
+      <a href="#" aria-current="page"><span class="ind badge" data-count="2"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+    </nav>
+    <button class="fab" type="button" aria-label="Add a transaction"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </section>
+  <figcaption><b>Ledger</b>The gold thread runs down every row you've checked and stops at the ones typed by hand. Waiting alerts sit in plum at the top with a dashed edge. Tap “Add to ledger” and the thread weaves through, with no screen change.</figcaption>
+  </figure>
+
+  <!-- =============================== REVIEW (EDIT ONE) =============================== -->
+  <figure>
+  <section class="phone" aria-label="Check one alert">
+    <div class="paper-head">
+      <div class="status status--paper" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+      <div class="bar"><button class="icon-btn" type="button" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg></button><h2 style="flex:1">Check alert</h2><span style="font-size:14px;font-weight:600;color:var(--ink-3)">1 of 2</span></div>
+    </div>
+    <div class="scroll" style="padding-bottom:110px">
+      <div class="alert-note" id="b-note">
+        <svg class="guilloche guilloche--rosette" data-rosette="2" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+        <div class="who">Kwame Fuel Stn</div>
+        <div class="amt"><small>GH₵</small><span class="sign">−</span>150.00</div>
+        <dl class="facts">
+          <dt>From</dt><dd>MTN MoMo</dd>
+          <dt>When</dt><dd>Today, 09:38</dd>
+          <dt>Ref</dt><dd>7741 9920</dd>
+        </dl>
+        <div class="stamp-line" id="b-stamp" aria-live="polite"></div>
+      </div>
+      <div class="section">
+        <h3>Category</h3>
+        <p>Guessed from your last fuel stop. Tap to change.</p>
+        <div class="seals" role="group" aria-label="Category">
+          <button class="seal-btn" type="button" aria-pressed="true"><svg data-mini="F" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Fuel</button>
+          <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="T" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Transport</button>
+          <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="C" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Car</button>
+          <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="+" viewBox="-100 -100 200 200" aria-hidden="true"></svg>More</button>
+        </div>
+        <div class="toggle-row">
+          <div><b>Always file Kwame Fuel Stn as Fuel</b><span>Skips the guess next time</span></div>
+          <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Always file Kwame Fuel Stn as Fuel"></button>
+        </div>
+        <p style="font-size:13px;color:var(--ink-3)">The message itself isn't kept. Only the amount, the date and who it was with.</p>
+      </div>
+    </div>
+    <div class="dock">
+      <button class="btn btn--line" type="button">Not mine</button>
+      <button class="btn btn--note" type="button" id="b-confirm"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Add to ledger</button>
+    </div>
+  </section>
+  <figcaption><b>Check alert</b>Opened from “Edit”, for when the guess is wrong. The alert is printed like a note, its edge dashed until you confirm. Then the thread weaves down the edge and the check is printed with the time.</figcaption>
+  </figure>
+
+  <!-- =============================== ADD =============================== -->
+  <figure>
+  <section class="phone" aria-label="New entry screen">
+    <div class="paper-head">
+      <div class="status status--paper" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+      <div class="bar"><button class="icon-btn" type="button" aria-label="Cancel"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h2 style="flex:1">New entry</h2><button class="chip" type="button">Cash<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    </div>
+    <div class="amount-paper">
+      <div class="fig" aria-live="polite"><span class="cur">GH₵</span><span id="b-amt">5</span><span class="caret" aria-hidden="true"></span></div>
+      <div class="meta">Today, from Cash</div>
+    </div>
+    <div class="dir" role="group" aria-label="Direction">
+      <button type="button" aria-pressed="true">Money out</button>
+      <button type="button" aria-pressed="false">Money in</button>
+      <button type="button" aria-pressed="false">Move</button>
+    </div>
+    <div class="section" style="padding-top:14px">
+      <p style="margin:0">Transport, from your last trotro fare</p>
+      <div class="seals" role="group" aria-label="Category" style="margin-top:8px">
+        <button class="seal-btn" type="button" aria-pressed="true"><svg data-mini="T" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Transport</button>
+        <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="G" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Groceries</button>
+        <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="E" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Eating out</button>
+        <button class="seal-btn" type="button" aria-pressed="false"><svg data-mini="A" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Airtime</button>
+      </div>
+    </div>
+    <div class="keys" role="group" aria-label="Amount keypad">
+      <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+      <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+      <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+      <button type="button">.</button><button type="button">0</button>
+      <button type="button" aria-label="Delete" data-key="del"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></button>
+    </div>
+    <div class="dock" style="grid-template-columns:1fr"><button class="btn btn--note btn--wide" type="button" id="b-save">Save GH₵5.00 out</button></div>
+  </section>
+  <figcaption><b>New entry</b>The amount is set as a denomination, the biggest thing on the screen. Categories are small engraved seals with the guess already picked, and the save button says exactly what will be saved.</figcaption>
+  </figure>
+
+  <!-- =============================== OUTLOOK =============================== -->
+  <figure>
+  <section class="phone" aria-label="Outlook screen">
+    <div class="paper-head">
+      <div class="status status--paper" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+      <div class="bar"><h2>Outlook</h2><button class="chip" type="button">To 10 Dec<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    </div>
+    <div class="scroll">
+      <section class="low is-under" id="b-low" aria-live="polite">
+        <div class="fig"><span class="cur">GH₵</span><span id="b-low-fig">−185.20</span></div>
+        <p id="b-low-text">Lowest point.</p>
+      </section>
+      <div class="engraving"><svg id="b-chart" viewBox="0 0 350 180" role="img" aria-label="Projected balance from today to 10 December"></svg></div>
+      <div class="whatif">
+        <h3>What if</h3>
+        <div class="toggle-row" style="margin-top:8px">
+          <div><b>Pay rent on 29 Nov</b><span>After salary instead of the 25th</span></div>
+          <button class="switch" type="button" role="switch" aria-checked="false" data-whatif="rent" aria-label="Pay rent on 29 November"></button>
+        </div>
+        <div class="toggle-row" style="margin-top:0">
+          <div><b>Pause DStv this month</b><span>Saves 160.00 on 26 Nov</span></div>
+          <button class="switch" type="button" role="switch" aria-checked="false" data-whatif="dstv" aria-label="Pause DStv this month"></button>
+        </div>
+        <div class="toggle-row" style="margin-top:0">
+          <div><b>Spend 20 less a day</b><span>About what eating out costs you</span></div>
+          <button class="switch" type="button" role="switch" aria-checked="false" data-whatif="daily" aria-label="Spend 20 cedis less a day"></button>
+        </div>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#"><span class="ind badge" data-count="2"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+      <a href="#" aria-current="page"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+    </nav>
+  </section>
+  <figcaption><b>Outlook</b>The balance walk is engraved: fine hatching above zero, vermilion cross-hatch below it. Instead of dragging, you flip what-ifs on and the low point moves.</figcaption>
+  </figure>
+
+  <!-- =============================== BUDGETS =============================== -->
+  <figure>
+  <section class="phone" aria-label="Budgets screen">
+    <div class="note">
+      <svg class="guilloche guilloche--rosette" data-rosette="3" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div class="status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+      <div class="bar"><h2>Budgets</h2><button class="chip" type="button">November · GH₵<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="month">
+        <div class="fig"><span class="cur">GH₵</span>864<span class="of">left of 2,050</span></div>
+        <div class="meta">1,186 spent · 10 days to go · 1 over its cap</div>
+      </div>
+      <svg class="border-band" data-band="2" viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <div class="scroll">
+      <div class="key-line" aria-hidden="true"><span><svg data-pin="1" viewBox="-100 -100 200 200"></svg>Cap</span><span><i class="k-pace"></i>Even pace for today</span></div>
+
+      <div class="budget is-over">
+        <div class="budget-head"><span class="n">Transport</span><span class="left">46<small>over</small></span></div>
+        <div class="hatch" role="img" aria-label="Transport, 246 spent of a 200 cap, 23 percent over">
+          <div class="track"><div class="fill" style="width:100%"></div></div>
+          <div class="past" style="width:18.4%"></div>
+          <div class="pace" style="left:53.3%"></div>
+          <svg class="cap" data-pin="1" viewBox="-100 -100 200 200"></svg>
+        </div>
+        <div class="budget-foot"><span>246 of 200 · over since 6 Nov</span><span>123%</span></div>
+      </div>
+
+      <div class="budget">
+        <div class="budget-head"><span class="n">Groceries</span><span class="left">69<small>left</small></span></div>
+        <div class="hatch" role="img" aria-label="Groceries, 431 of 500, ahead of an even pace">
+          <div class="track"><div class="fill" style="width:86.2%"></div></div>
+          <div class="pace" style="left:53.3%"></div>
+          <svg class="cap" data-pin="1" viewBox="-100 -100 200 200"></svg>
+        </div>
+        <div class="budget-foot"><span>431 of 500</span><span>Running ahead</span></div>
+      </div>
+
+      <div class="budget">
+        <div class="budget-head"><span class="n">Eating out</span><span class="left">75<small>left</small></span></div>
+        <div class="hatch" role="img" aria-label="Eating out, 325 of 400, a little ahead of pace">
+          <div class="track"><div class="fill" style="width:81.3%"></div></div>
+          <div class="pace" style="left:53.3%"></div>
+          <svg class="cap" data-pin="1" viewBox="-100 -100 200 200"></svg>
+        </div>
+        <div class="budget-foot"><span>325 of 400</span><span>Tight</span></div>
+      </div>
+
+      <div class="budget">
+        <div class="budget-head"><span class="n">Utilities</span><span class="left">166<small>left</small></span></div>
+        <div class="hatch" role="img" aria-label="Utilities, 184 of 350, under pace">
+          <div class="track"><div class="fill" style="width:52.6%"></div></div>
+          <div class="pace" style="left:53.3%"></div>
+          <svg class="cap" data-pin="1" viewBox="-100 -100 200 200"></svg>
+        </div>
+        <div class="budget-foot"><span>184 of 350</span><span>Under pace</span></div>
+      </div>
+      <p class="hint">Caps are per currency. Your dollar savings have their own budget.</p>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#"><span class="ind badge" data-count="2"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+      <a href="#" aria-current="page"><span class="ind"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+      <a href="#"><span class="ind"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+    </nav>
+  </section>
+  <figcaption><b>Budgets</b>Leads with what's left, the number you actually act on. Each bar is engraved hatching up to a seal at the cap, and anything past it is cross-hatched vermilion. Worst first.</figcaption>
+  </figure>
+
+  </div>
+</div>
+
+<script>
+/* Interactions for the reference only. Money is held in pesewas (integers). */
+(function () {
+  "use strict";
+  const MINUS = "−";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  /** Format integer pesewas as "1,234.50" with a true minus sign. */
+  function formatPesewas(pesewas) {
+    const sign = pesewas < 0 ? MINUS : "";
+    const abs = Math.abs(pesewas);
+    return sign + Math.floor(abs / 100).toLocaleString("en-GH") + "." + String(abs % 100).padStart(2, "0");
+  }
+  function svg(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    return el;
+  }
+
+  /* ---- guilloche: hypotrochoid rosettes and wave bands, drawn once ---- */
+  function rosettePath(R, r, d, turns, steps) {
+    let p = "";
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2 * turns;
+      const x = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
+      const y = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
+      p += (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2);
+    }
+    return p;
+  }
+  const ROSETTES = [[60, 21, 38, 7], [72, 27, 30, 9], [48, 15, 34, 5]];
+  document.querySelectorAll("[data-rosette]").forEach(function (el) {
+    ROSETTES.forEach(function (spec, index) {
+      el.appendChild(svg("path", { d: rosettePath(spec[0], spec[1], spec[2], spec[3], 900), opacity: 1 - index * .2 }));
+    });
+  });
+  /* Small seals: an engraved ring (a tight hypotrochoid band) round a letter. */
+  document.querySelectorAll("[data-seal], [data-mini], [data-pin]").forEach(function (el) {
+    if (el.dataset.pin) el.appendChild(svg("circle", { r: 98 }));
+    el.appendChild(svg("path", { d: rosettePath(96, 8, 14, 8, 600) }));
+    const letter = el.dataset.mini;
+    if (letter) {
+      const t = svg("text", { x: 0, y: 6, "text-anchor": "middle", "dominant-baseline": "central" });
+      t.textContent = letter;
+      el.appendChild(t);
+    }
+  });
+  document.querySelectorAll("[data-band]").forEach(function (el) {
+    for (let line = 0; line < 6; line++) {
+      let p = "";
+      for (let x = 0; x <= 390; x += 3) {
+        const y = 11 + Math.sin(x / 9 + line * .9) * (5 + line * .6) * Math.cos(x / 61);
+        p += (x ? "L" : "M") + x + " " + y.toFixed(2);
+      }
+      el.appendChild(svg("path", { d: p }));
+    }
+  });
+
+  /* ---- theme ---- */
+  function applyTheme(name) {
+    document.documentElement.dataset.theme = name;
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.themeSet === name)); });
+  }
+  const requested = new URLSearchParams(location.search).get("theme");
+  if (requested === "dark" || requested === "light") applyTheme(requested);
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.addEventListener("click", function () { applyTheme(b.dataset.themeSet); }); });
+
+  /* ---- single-choice groups ---- */
+  document.querySelectorAll('[role="group"]').forEach(function (group) {
+    const choices = group.querySelectorAll(".seal-btn, .dir button");
+    choices.forEach(function (choice) {
+      choice.addEventListener("click", function () {
+        choices.forEach(function (o) { o.setAttribute("aria-pressed", String(o === choice)); });
+      });
+    });
+  });
+
+  /* ---- Ledger: thread a waiting row in, where it is ---- */
+  const waitTitle = document.getElementById("b-wait-title");
+  const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function refreshWaiting() {
+    const waiting = document.querySelectorAll("[data-wait]:not(.is-threaded)").length;
+    waitTitle.textContent = waiting === 0 ? "All alerts checked" : waiting === 1 ? "1 alert waiting for you" : waiting + " alerts waiting for you";
+    document.querySelectorAll(".nav [data-count]").forEach(function (b) { b.dataset.count = String(waiting); b.classList.toggle("badge", waiting > 0); });
+  }
+  document.querySelectorAll("[data-thread]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const row = button.closest("[data-wait]");
+      row.classList.add("is-threading");
+      const finish = function () { row.classList.remove("is-threading"); row.classList.add("is-threaded"); refreshWaiting(); };
+      if (prefersReduced) { finish(); return; }
+      row.addEventListener("animationend", function onEnd(event) {
+        if (event.target !== row) return;
+        row.removeEventListener("animationend", onEnd);
+        finish();
+      });
+    });
+  });
+
+  /* ---- Check alert: thread the note ---- */
+  const note = document.getElementById("b-note");
+  const stamp = document.getElementById("b-stamp");
+  document.getElementById("b-confirm").addEventListener("click", function () {
+    note.classList.add("is-threaded");
+    stamp.textContent = "Checked 10 Nov, 09:41 · in the ledger";
+  });
+  document.querySelectorAll(".switch").forEach(function (s) {
+    s.addEventListener("click", function () { s.setAttribute("aria-checked", String(s.getAttribute("aria-checked") !== "true")); });
+  });
+
+  /* ---- Add: keypad ---- */
+  const MAX_DIGITS = 7;
+  const amountEl = document.getElementById("b-amt");
+  const saveEl = document.getElementById("b-save");
+  let typed = "5";
+  function typedToPesewas(text) {
+    const parts = text.split(".");
+    return parseInt(parts[0] || "0", 10) * 100 + parseInt((parts[1] || "").padEnd(2, "0").slice(0, 2), 10);
+  }
+  function renderAmount() {
+    const parts = typed.split(".");
+    const grouped = parseInt(parts[0] || "0", 10).toLocaleString("en-GH");
+    amountEl.textContent = parts.length > 1 ? grouped + "." + parts[1] : grouped;
+    const pesewas = typedToPesewas(typed);
+    saveEl.disabled = pesewas === 0;
+    saveEl.textContent = pesewas === 0 ? "Type an amount" : "Save GH₵" + formatPesewas(pesewas) + " out";
+  }
+  document.querySelectorAll(".keys button").forEach(function (key) {
+    key.addEventListener("click", function () {
+      const value = key.dataset.key === "del" ? "del" : key.textContent.trim();
+      if (value === "del") typed = typed.length > 1 ? typed.slice(0, -1) : "0";
+      else if (value === ".") { if (!typed.includes(".")) typed += "."; }
+      else {
+        const fraction = typed.split(".")[1];
+        if (fraction !== undefined && fraction.length >= 2) return;
+        if (typed.replace(".", "").length >= MAX_DIGITS) return;
+        typed = typed === "0" ? value : typed + value;
+      }
+      renderAmount();
+    });
+  });
+  renderAmount();
+
+  /* ---- Outlook: engraved walk with what-ifs ---- */
+  const START_DAY = 10, DAYS = 30, MONTH_DAYS = 30;
+  const START_BALANCE = 241860, DAILY_SPEND = 6140, DAILY_SAVING = 2000;
+  const RENT = 140000, DSTV = 16000, SALARY = 420000;
+  const RENT_DAY = 25, RENT_LATE_DAY = 29, DSTV_DAY = 26, SALARY_DAY = 28;
+  const whatIf = { rent: false, dstv: false, daily: false };
+
+  function dayLabel(offset) { const d = START_DAY + offset; return d <= MONTH_DAYS ? d + " Nov" : (d - MONTH_DAYS) + " Dec"; }
+  function projectBalances() {
+    const rentDay = whatIf.rent ? RENT_LATE_DAY : RENT_DAY;
+    const daily = DAILY_SPEND - (whatIf.daily ? DAILY_SAVING : 0);
+    const out = [START_BALANCE];
+    let balance = START_BALANCE;
+    for (let offset = 1; offset <= DAYS; offset++) {
+      const day = START_DAY + offset;
+      balance -= daily;
+      if (day === rentDay) balance -= RENT;
+      if (day === DSTV_DAY && !whatIf.dstv) balance -= DSTV;
+      if (day === SALARY_DAY) balance += SALARY;
+      out.push(balance);
+    }
+    return out;
+  }
+
+  const chart = document.getElementById("b-chart");
+  const W = 350, TOP = 10, BOTTOM = 150, FLOOR_SHARE = 0.16;
+  function drawChart(balances) {
+    const max = Math.max.apply(null, balances.concat([1]));
+    const min = Math.min(Math.min.apply(null, balances), -max * FLOOR_SHARE);
+    const k = (BOTTOM - TOP) / (max - min);
+    const y = function (v) { return TOP + (max - v) * k; };
+    const x = function (i) { return (i / DAYS) * W; };
+    const zeroY = y(0);
+    chart.replaceChildren();
+    const defs = svg("defs", {});
+    const hatchUp = svg("pattern", { id: "b-hatch", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-25)" });
+    hatchUp.appendChild(svg("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "var(--note)", "stroke-width": 1 }));
+    const hatchDown = svg("pattern", { id: "b-cross", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(30)" });
+    hatchDown.appendChild(svg("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "var(--vermilion)", "stroke-width": 1.2 }));
+    hatchDown.appendChild(svg("line", { x1: 0, y1: 2, x2: 4, y2: 2, stroke: "var(--vermilion)", "stroke-width": .8 }));
+    const clipAbove = svg("clipPath", { id: "b-above" }); clipAbove.appendChild(svg("rect", { x: -10, y: -20, width: W + 20, height: zeroY + 20 }));
+    const clipBelow = svg("clipPath", { id: "b-below" }); clipBelow.appendChild(svg("rect", { x: -10, y: zeroY, width: W + 20, height: 200 }));
+    [hatchUp, hatchDown, clipAbove, clipBelow].forEach(function (n) { defs.appendChild(n); });
+    chart.appendChild(defs);
+
+    let line = "";
+    balances.forEach(function (v, i) { line += (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); });
+    const area = line + "L" + W + " " + zeroY.toFixed(1) + "L0 " + zeroY.toFixed(1) + "Z";
+    chart.appendChild(svg("path", { d: area, fill: "url(#b-hatch)", opacity: .55, "clip-path": "url(#b-above)" }));
+    chart.appendChild(svg("path", { d: area, fill: "url(#b-cross)", "clip-path": "url(#b-below)" }));
+    chart.appendChild(svg("line", { x1: 0, y1: zeroY, x2: W, y2: zeroY, stroke: "var(--ink)", "stroke-width": 1 }));
+    chart.appendChild(svg("line", { x1: 0, y1: zeroY + 3, x2: W, y2: zeroY + 3, stroke: "var(--ink)", "stroke-width": .5 }));
+    chart.appendChild(svg("path", { d: line, fill: "none", stroke: "var(--ink)", "stroke-width": 2.2, "stroke-linejoin": "round", "clip-path": "url(#b-above)" }));
+    chart.appendChild(svg("path", { d: line, fill: "none", stroke: "var(--vermilion)", "stroke-width": 2.6, "stroke-linejoin": "round", "clip-path": "url(#b-below)" }));
+
+    let low = 0;
+    balances.forEach(function (v, i) { if (v < balances[low]) low = i; });
+    const lx = x(low), ly = y(balances[low]);
+    const seal = svg("g", { transform: "translate(" + lx.toFixed(1) + " " + ly.toFixed(1) + ") scale(.075)" });
+    seal.appendChild(svg("circle", { r: 100, fill: "var(--paper)" }));
+    seal.appendChild(svg("path", { d: rosettePath(80, 29, 46, 29, 500), fill: "none", stroke: balances[low] < 0 ? "var(--vermilion)" : "var(--ink)", "stroke-width": 9 }));
+    chart.appendChild(svg("line", { x1: lx, y1: ly + 8, x2: lx, y2: BOTTOM + 10, stroke: "var(--ink-2)", "stroke-width": 1, "stroke-dasharray": "2 3" }));
+    chart.appendChild(seal);
+    [["Today", 0, "start", false], [dayLabel(low), lx, "middle", true], ["10 Dec", W, "end", false]].forEach(function (l) {
+      const t = svg("text", { x: l[1], y: BOTTOM + 24, "text-anchor": l[2] });
+      t.textContent = l[0];
+      if (l[3]) t.setAttribute("style", "fill:var(--ink)");
+      chart.appendChild(t);
+    });
+    const z = svg("text", { x: W, y: zeroY - 7, "text-anchor": "end" }); z.textContent = "zero"; chart.appendChild(z);
+    return low;
+  }
+
+  const lowBox = document.getElementById("b-low"), lowFig = document.getElementById("b-low-fig"), lowText = document.getElementById("b-low-text");
+  function renderOutlook() {
+    const balances = projectBalances();
+    const low = drawChart(balances);
+    const value = balances[low];
+    const formatted = formatPesewas(value);
+    lowFig.replaceChildren();
+    if (formatted.startsWith(MINUS)) {
+      const sign = document.createElement("span");
+      sign.className = "sign"; sign.textContent = MINUS;
+      lowFig.append(sign, formatted.slice(1));
+    } else {
+      lowFig.textContent = formatted;
+    }
+    lowBox.classList.toggle("is-under", value < 0);
+    const gap = SALARY_DAY - (START_DAY + low);
+    const when = gap === 1 ? ", the day before salary" : gap > 1 ? ", " + gap + " days before salary" : "";
+    lowText.innerHTML = value < 0
+      ? "You go below zero. Lowest on <b>" + dayLabel(low) + "</b>" + when + "."
+      : "You stay above zero. Lowest on <b>" + dayLabel(low) + "</b>" + when + ".";
+  }
+  document.querySelectorAll("[data-whatif]").forEach(function (s) {
+    s.addEventListener("click", function () { whatIf[s.dataset.whatif] = s.getAttribute("aria-checked") === "true"; renderOutlook(); });
+  });
+  renderOutlook();
+})();
+</script>
+</body>
+</html>

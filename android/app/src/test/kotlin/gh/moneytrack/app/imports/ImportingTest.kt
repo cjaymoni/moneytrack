@@ -25,6 +25,7 @@ import uniffi.mt_ffi.CsvAmountColumns
 import uniffi.mt_ffi.CsvDateFormat
 import uniffi.mt_ffi.CsvDelimiter
 import uniffi.mt_ffi.CsvMappingDto
+import uniffi.mt_ffi.CsvPreviewDto
 import uniffi.mt_ffi.ImportedDto
 import uniffi.mt_ffi.LineProblemDto
 import uniffi.mt_ffi.StatementFormat
@@ -164,6 +165,57 @@ class ImportingTest {
         listOf(signed, split).forEach { mapping ->
             assertEquals(CheckedForm.Ready(mapping), checkForm(formOf(mapping), mapping.delimiter))
         }
+    }
+
+    @Test
+    fun `an import starts from the saved mapping only when its dates read`() {
+        val rows = listOf(
+            listOf("Date", "Description", "Amount", "Balance"),
+            listOf("13/12/2026", "Transfer from Ama", "250.00", "1200.00"),
+            listOf("25/12/2026", "Bolt ride", "-38.50", "1161.50"),
+        )
+        val dayFirst = CsvMappingDto(CsvDelimiter.COMMA, 0u, true, 0u, CsvDateFormat.DAY_MONTH_YEAR, CsvAmountColumns.Signed(2u), 1u, null, null, null)
+
+        assertEquals(formOf(dayFirst), csvStart(CsvPreviewDto(CsvDelimiter.COMMA, rows, dayFirst), null).form)
+        val misfit = csvStart(CsvPreviewDto(CsvDelimiter.COMMA, rows, dayFirst.copy(dateFormat = CsvDateFormat.YEAR_MONTH_DAY)), null)
+        assertEquals(guessForm(rows), misfit.form)
+        assertEquals(CsvDateFormat.DAY_MONTH_YEAR, misfit.form.dateFormat)
+        assertEquals(guessForm(rows), csvStart(CsvPreviewDto(CsvDelimiter.COMMA, rows, null), null).form)
+    }
+
+    @Test
+    fun `a saved delimiter is kept when its dates read and dropped when they don't`() {
+        val byComma = listOf(listOf("Date", "Description", "Amount"), listOf("13/12/2026", "Bolt ride", "-38.50"))
+        val bySemicolon = listOf(listOf("Date,Description,Amount"), listOf("13/12/2026,Bolt ride,-38.50"))
+        val semicolon = CsvMappingDto(CsvDelimiter.SEMICOLON, 0u, true, 0u, CsvDateFormat.DAY_MONTH_YEAR, CsvAmountColumns.Signed(2u), 1u, null, null, null)
+
+        // A day-first date followed by commas still reads: the date's own separators include them.
+        assertEquals(
+            CsvStart(CsvDelimiter.SEMICOLON, bySemicolon, formOf(semicolon)),
+            csvStart(CsvPreviewDto(CsvDelimiter.COMMA, byComma, semicolon), CsvPreviewDto(CsvDelimiter.SEMICOLON, bySemicolon, semicolon)),
+        )
+        val monthFirst = semicolon.copy(dateFormat = CsvDateFormat.MONTH_DAY_YEAR)
+        assertEquals(
+            CsvStart(CsvDelimiter.COMMA, byComma, guessForm(byComma)),
+            csvStart(CsvPreviewDto(CsvDelimiter.COMMA, byComma, monthFirst), CsvPreviewDto(CsvDelimiter.SEMICOLON, bySemicolon, monthFirst)),
+        )
+    }
+
+    @Test
+    fun `a file whose dates the saved mapping cannot read gets a fresh guess`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 0)
+        val viewModel = importing(ledger, account.id)
+        viewModel.pick(picked("november.csv", november))
+        viewModel.stage.reaches { it is ImportStage.Csv }
+        viewModel.import()
+        viewModel.stage.reaches { it is ImportStage.Done }
+        viewModel.startOver()
+
+        viewModel.pick(picked("december.csv", "Date,Description,Amount\n13/12/2026,BREAD,-2.00\n"))
+
+        val next = viewModel.stage.reaches { it is ImportStage.Csv } as ImportStage.Csv
+        assertEquals(CsvDateFormat.DAY_MONTH_YEAR, next.form.dateFormat, "guessed, not the saved year-first order")
     }
 
     // ------------------------------------------------------------------ showing the file ----

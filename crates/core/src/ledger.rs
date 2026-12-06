@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::enums::{Direction, TxStatus};
 use crate::ids::{AccountId, TxId};
-use crate::model::{Account, Transaction};
+use crate::model::{Account, MAX_AMOUNT_MINOR, Transaction};
 use crate::money::{Currency, Money, MoneyError};
 use time::OffsetDateTime;
 
@@ -64,6 +64,20 @@ pub enum LedgerError {
         /// The arithmetic failure underneath.
         #[source]
         source: MoneyError,
+    },
+
+    /// A count so far from the balance before it that the adjustment closing the gap would
+    /// be larger than any one row may be.
+    #[error(
+        "count {transaction} is {gap} minor units from the balance before it, over the {max} limit"
+    )]
+    CountGapTooLarge {
+        /// The adjustment.
+        transaction: TxId,
+        /// The gap, signed.
+        gap: i64,
+        /// The limit on one row.
+        max: i64,
     },
 
     /// A total across rows or accounts left `i64` minor units. No single row is at fault, so
@@ -170,9 +184,7 @@ impl<'a> Walk<'a> {
 /// does not is an error rather than a silent omission, because an omission shows up later as
 /// a balance that is wrong by an amount nobody can account for.
 ///
-/// Ordering is `booked_at` then `id`. The id tiebreak is what makes the walk deterministic:
-/// two rows booked at the same instant would otherwise produce a different intermediate
-/// balance on each device, and the sync layer would see phantom disagreement.
+/// Ordering is [`walk_order`].
 ///
 /// # Errors
 /// [`LedgerError`] naming the row at fault.
@@ -181,6 +193,47 @@ pub fn walk<'a>(
     transactions: &'a [Transaction],
     basis: BalanceBasis,
 ) -> Result<Walk<'a>, LedgerError> {
+    let admitted = admitted(account, transactions, basis)?;
+    let mut balance = account.opening_balance;
+    let mut entries = Vec::with_capacity(admitted.len());
+    for transaction in admitted {
+        balance = apply(balance, transaction)?;
+        entries.push(Entry {
+            transaction,
+            balance_after: balance,
+        });
+    }
+
+    Ok(Walk {
+        account_id: account.id,
+        currency: account.currency,
+        opening: account.opening_balance,
+        entries,
+        closing: balance,
+    })
+}
+
+/// The order a walk takes an account's rows in: `booked_at`, then a count after every
+/// other row booked at the same instant, then `id`.
+///
+/// A count after the rest, because "I counted at 10:00" covers everything booked at 10:00.
+/// The id tiebreak is what makes the walk deterministic: two rows booked at the same instant
+/// would otherwise produce a different intermediate balance on each device, and the sync
+/// layer would see phantom disagreement.
+#[must_use]
+pub fn walk_order(left: &Transaction, right: &Transaction) -> std::cmp::Ordering {
+    left.booked_at
+        .cmp(&right.booked_at)
+        .then_with(|| left.counted.is_some().cmp(&right.counted.is_some()))
+        .then_with(|| left.id.cmp(&right.id))
+}
+
+/// The rows of `account` the basis admits, checked and in [`walk_order`].
+fn admitted<'a>(
+    account: &Account,
+    transactions: &'a [Transaction],
+    basis: BalanceBasis,
+) -> Result<Vec<&'a Transaction>, LedgerError> {
     let mut admitted: Vec<&'a Transaction> = Vec::new();
     for transaction in transactions {
         if transaction.sync.is_deleted() || !basis.admits(transaction.status) {
@@ -203,30 +256,91 @@ pub fn walk<'a>(
         }
         admitted.push(transaction);
     }
+    admitted.sort_unstable_by(|left, right| walk_order(left, right));
+    Ok(admitted)
+}
 
-    admitted.sort_unstable_by(|left, right| {
-        left.booked_at
-            .cmp(&right.booked_at)
-            .then_with(|| left.id.cmp(&right.id))
-    });
+/// An adjustment whose stored amount no longer closes the gap to its count, and what it
+/// must say instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settled {
+    /// The adjustment.
+    pub id: TxId,
+    /// Which way the gap ran.
+    pub direction: Direction,
+    /// The gap, non-negative.
+    pub amount: Money,
+}
 
+/// What each count on an account must now say, given every row around it.
+///
+/// Walks the account's confirmed rows in [`walk_order`]. At each count the balance becomes
+/// what was counted, and the adjustment's amount is the gap it closed from the balance just
+/// before it. So two devices that counted one wallet correct it once between them, and a
+/// row from another device dated before a count is absorbed by that count. A pending or
+/// deleted adjustment is not a count anyone stands by, and is not walked.
+///
+/// A gap of zero is money in of zero: one rule, so every device stores the same row.
+/// Only the adjustments that must change are returned, so nothing moved means nothing to
+/// write.
+///
+/// # Errors
+/// [`LedgerError`] naming the row at fault, including [`LedgerError::CountGapTooLarge`].
+pub fn settle_counts(
+    account: &Account,
+    transactions: &[Transaction],
+) -> Result<Vec<Settled>, LedgerError> {
     let mut balance = account.opening_balance;
-    let mut entries = Vec::with_capacity(admitted.len());
-    for transaction in admitted {
-        balance = apply(balance, transaction)?;
-        entries.push(Entry {
+    let mut settled = Vec::new();
+    for transaction in admitted(account, transactions, BalanceBasis::Confirmed)? {
+        let Some(counted) = transaction.counted else {
+            balance = apply(balance, transaction)?;
+            continue;
+        };
+        if counted.currency() != account.currency {
+            return Err(LedgerError::CurrencyMismatch {
+                transaction: transaction.id,
+                account: account.id,
+                expected: account.currency,
+                found: counted.currency(),
+            });
+        }
+        let (direction, amount) = gap(transaction.id, balance, counted)?;
+        if (direction, amount) != (transaction.direction, transaction.amount) {
+            settled.push(Settled {
+                id: transaction.id,
+                direction,
+                amount,
+            });
+        }
+        balance = counted;
+    }
+    Ok(settled)
+}
+
+/// The row that takes `balance` to `counted`: its direction and non-negative amount.
+fn gap(
+    transaction: TxId,
+    balance: Money,
+    counted: Money,
+) -> Result<(Direction, Money), LedgerError> {
+    let arithmetic = |source| LedgerError::Arithmetic {
+        transaction,
+        source,
+    };
+    let gap = counted.try_sub(balance).map_err(arithmetic)?;
+    if gap.minor().unsigned_abs() > MAX_AMOUNT_MINOR.unsigned_abs() {
+        return Err(LedgerError::CountGapTooLarge {
             transaction,
-            balance_after: balance,
+            gap: gap.minor(),
+            max: MAX_AMOUNT_MINOR,
         });
     }
-
-    Ok(Walk {
-        account_id: account.id,
-        currency: account.currency,
-        opening: account.opening_balance,
-        entries,
-        closing: balance,
-    })
+    if gap.is_negative() {
+        Ok((Direction::Out, gap.try_neg().map_err(arithmetic)?))
+    } else {
+        Ok((Direction::In, gap))
+    }
 }
 
 /// Adds one row to a running balance, reporting which row overflowed if one does.

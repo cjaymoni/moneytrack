@@ -1,91 +1,84 @@
 <!doctype html>
 <html lang="en">
 <head>
-<title>moneytrack — Ledger</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Stardos+Stencil:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../tokens/app.css">
-<script src="../tokens/theme.js" defer></script>
+<script src="../tokens/theme.js"></script>
 </head>
 <body>
-<main class="mt-app">
-  <div class="mt-statusbar" aria-hidden="true"><span>09:41</span><span>5G&nbsp;&nbsp;86%</span></div>
-
-  <div class="mt-topbar">
-    <h1>Ledger</h1>
-    <button class="mt-chip" type="button"><i class="dot"></i>All accounts</button>
+<main class="mt-app" aria-label="Ledger">
+<div class="mt-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <div class="mt-status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+  <div class="mt-bar"><h1>Ledger</h1><button class="mt-chip" type="button">All accounts<svg class="mt-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+  <section class="mt-balance" aria-label="Balance 2,418 cedis 60 pesewas">
+    <div class="mt-fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div>
+    <div class="mt-meta">Thursday 10 November</div>
+  </section>
+  <div class="mt-serial">
+    <div><span>Cash</span><b>312.40</b></div>
+    <div><span>MTN MoMo</span><b>1,164.20</b></div>
+    <div><span>GCB Bank</span><b>942.00</b></div>
   </div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div>
 
-  <section class="mt-balance" aria-label="Current balance">
-    <div class="fig"><span class="cur">GHS</span>2,418.60</div>
-    <div class="mt-label meta">Cash, MTN MoMo and GCB &middot; 10 November</div>
-  </section>
+<section class="mt-scroll" aria-label="Transactions">
+  <div class="mt-group-head mt-group-head--waiting"><h2 data-wait-title>2 alerts waiting for you</h2><span>from MoMo SMS</span></div>
+  <article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Kwame Fuel Stn</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 09:38 · not counted yet</span><span class="printed">MTN MoMo · Fuel · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−150.00</div>
+    <div class="confirm-line">
+      <span class="guess">As <b>Fuel</b></span>
+      <button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Kwame Fuel Stn" onclick="location.href='inbox.html'">Edit</button>
+      <button class="mt-btn mt-btn--note" type="button" data-thread>Add to ledger</button>
+    </div>
+  </article>
+  <article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Melcom East Legon</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 08:12 · not counted yet</span><span class="printed">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−96.00</div>
+    <div class="confirm-line">
+      <span class="guess">As <b>Groceries</b></span>
+      <button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Melcom East Legon" onclick="location.href='inbox.html'">Edit</button>
+      <button class="mt-btn mt-btn--note" type="button" data-thread>Add to ledger</button>
+    </div>
+  </article>
 
-  <button class="mt-review" type="button">
-    <span class="mt-stampfield" aria-hidden="true">AWAIT<br>STAMP</span>
-    <span class="copy"><b>2 alerts parsed</b><span>KWAME FUEL STN and one more need your check.</span></span>
-  </button>
+  <div class="mt-group-head"><h2>Today</h2><span>−189.20</span></div>
+  <article class="mt-row mt-row--checked"><div class="label">Shoprite Accra Mall</div><div class="sub">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−184.20</div></article>
+  <article class="mt-row mt-row--hand"><div class="label">Trotro, Madina–Circle</div><div class="sub">Cash · Transport · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">−5.00</div></article>
 
-  <section class="mt-ledger" aria-label="Transactions">
-    <article class="mt-row">
-      <div class="date">10 NOV</div>
-      <div>
-        <div class="label">Shoprite Accra Mall</div>
-        <div class="sub">MTN MoMo &middot; Groceries <span class="mt-stamp">CHECKED</span></div>
-      </div>
-      <div class="amt">&minus;184.20</div>
-      <div class="mt-measure" style="width:46%"></div>
-    </article>
-    <article class="mt-row">
-      <div class="date">10 NOV</div>
-      <div><div class="label">Trotro, Madina&ndash;Circle</div><div class="sub">Cash &middot; Transport <span class="mt-byhand">By hand</span></div></div>
-      <div class="amt">&minus;5.00</div>
-      <div class="mt-measure" style="width:3%"></div>
-    </article>
-    <article class="mt-row">
-      <div class="date">08 NOV</div>
-      <div><div class="label">Mama Esi Provisions</div><div class="sub">Telecel Cash &middot; Groceries <span class="mt-stamp">CHECKED</span></div></div>
-      <div class="amt">&minus;62.50</div>
-      <div class="mt-measure" style="width:16%"></div>
-    </article>
-    <article class="mt-row">
-      <div class="date">05 NOV</div>
-      <div><div class="label">ECG prepaid top-up</div><div class="sub">MTN MoMo &middot; Utilities <span class="mt-stamp">CHECKED</span></div></div>
-      <div class="amt">&minus;120.00</div>
-      <div class="mt-measure" style="width:30%"></div>
-    </article>
-    <article class="mt-row">
-      <div class="date">01 NOV</div>
-      <div><div class="label">Transfer to GCB</div><div class="sub">MTN MoMo &rarr; GCB Bank &middot; not counted <span class="mt-byhand">By hand</span></div></div>
-      <div class="amt">&minus;500.00</div>
-    </article>
+  <div class="mt-group-head"><h2>Tuesday 8 Nov</h2><span>−62.50</span></div>
+  <article class="mt-row mt-row--checked"><div class="label">Mama Esi Provisions</div><div class="sub">Telecel Cash · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−62.50</div></article>
 
-    <div class="mt-today"><span class="mt-micro">Today</span><i></i></div>
+  <div class="mt-group-head"><h2>Saturday 5 Nov</h2><span>−120.00</span></div>
+  <article class="mt-row mt-row--checked"><div class="label">ECG prepaid top-up</div><div class="sub">MTN MoMo · Utilities · <span class="mt-proof">Checked</span></div><div class="amt">−120.00</div></article>
 
-    <article class="mt-row mt-row--future">
-      <div class="date">25 NOV</div>
-      <div><div class="label">Rent, Spintex</div><div class="sub">GCB Bank &middot; Housing &middot; recurring</div></div>
-      <div class="amt">&minus;1,400.00</div>
-    </article>
-    <article class="mt-row mt-row--future">
-      <div class="date">28 NOV</div>
-      <div><div class="label">Salary</div><div class="sub">GCB Bank &middot; Income &middot; recurring</div></div>
-      <div class="amt in">+4,200.00</div>
-      <div class="mt-measure in" style="width:100%"></div>
-    </article>
-  </section>
+  <div class="mt-group-head"><h2>Tuesday 1 Nov</h2><span>not counted</span></div>
+  <article class="mt-row mt-row--hand"><div class="label">MoMo to GCB Bank</div><div class="sub">Transfer between your accounts · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">500.00</div></article>
 
-  <nav class="mt-nav" aria-label="Sections">
-    <a href="ledger.html" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 19V5m5 14V9m5 10V7m5 12v-6"/></svg>Ledger</a>
-    <a href="outlook.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>Outlook</a>
-    <a href="budgets.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>Budgets</a>
-    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a>
-    <button class="mt-fab" type="button" aria-label="Add a transaction" onclick="location.href='add.html'">
-      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
-  </nav>
+  <div class="mt-today" role="separator" aria-label="Today. Planned rows follow.">
+    <svg class="mt-seal" data-seal="" viewBox="-100 -100 200 200" aria-hidden="true"></svg><b>Today</b><i></i><span>Planned</span>
+  </div>
+  <article class="mt-row mt-row--future"><div class="label">Rent, Spintex</div><div class="sub">GCB Bank · every month · 25 Nov</div><div class="amt">−1,400.00</div></article>
+  <article class="mt-row mt-row--future"><div class="label">Salary</div><div class="sub">GCB Bank · every month · 28 Nov</div><div class="amt in">+4,200.00</div></article>
+</section>
+<nav class="mt-nav" aria-label="Sections">
+  <a href="ledger.html" aria-current="page"><span class="ind" data-count="2"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+  <a href="outlook.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+  <a href="budgets.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+  <a href="states.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+</nav>
+<button class="mt-fab" type="button" aria-label="Add a transaction" onclick="location.href='add.html'"><svg class="mt-i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 </main>
+<script src="../tokens/guilloche.js"></script>
+<script src="../tokens/reference.js"></script>
 </body>
 </html>

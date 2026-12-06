@@ -23,6 +23,10 @@ const SQLITE: &str = concat!(
     include_str!("../../../db/sqlite/0001_init.sql"),
     "\n",
     include_str!("../../../db/sqlite/0002_import.sql"),
+    "\n",
+    include_str!("../../../db/sqlite/0003_shared_ids.sql"),
+    "\n",
+    include_str!("../../../db/sqlite/0004_counts.sql"),
 );
 
 /// The schemas under test, named for the assertion messages. One now; kept as a list so the

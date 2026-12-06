@@ -41,7 +41,7 @@ import gh.moneytrack.app.insights.ReportOr
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.Spacing
-import gh.moneytrack.app.ui.inkButton
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.kindFor
 import gh.moneytrack.app.ui.ordered
 import gh.moneytrack.app.ui.signedText
@@ -97,7 +97,7 @@ private fun RecurringBody(viewModel: RecurringViewModel, data: RecurringData) {
     when {
         data.accounts.isEmpty() -> Help("Add an account first, so the payment has somewhere to go.")
         showForm -> SeriesFormView(viewModel, data, canClose = data.views.isNotEmpty(), onDone = { isAdding = false })
-        else -> Button(onClick = { isAdding = true }, colors = inkButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a regular payment") }
+        else -> Button(onClick = { isAdding = true }, colors = noteButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a regular payment") }
     }
     if (data.views.isEmpty()) {
         Help("No regular payments yet.")
@@ -171,7 +171,7 @@ private fun SeriesFormView(viewModel: RecurringViewModel, data: RecurringData, c
             Button(
                 onClick = { viewModel.add(data) },
                 enabled = !form.isSaving,
-                colors = inkButton(),
+                colors = noteButton(),
                 modifier = Modifier.weight(1f),
             ) { Text(if (form.isSaving) "Adding" else "Add regular payment") }
         }
@@ -194,13 +194,13 @@ private fun SeriesRow(viewModel: RecurringViewModel, view: RecurringViewDto) {
                     "${cadence(rule.freq, rule.interval.toInt(), LocalDate.parse(rule.startsOn))} · ${view.accountName}" +
                         rule.counterparty?.let { " · $it" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary,
+                    color = palette.ink2,
                 )
                 Text(
                     (view.nextOn?.let { "Next: ${LONG_DATE.format(LocalDate.parse(it))}" } ?: "Ended") +
                         rule.endsOn?.let { " · until ${LONG_DATE.format(LocalDate.parse(it))}" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary,
+                    color = palette.ink2,
                 )
             }
             Text(signedText(rule.amount, rule.direction), style = MaterialTheme.typography.bodyLarge, color = if (isIncome) palette.income else palette.ink)
@@ -210,7 +210,7 @@ private fun SeriesRow(viewModel: RecurringViewModel, view: RecurringViewDto) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
                 TextButton(onClick = { viewModel.askToStop(null) }) { Text("Keep it") }
                                 OutlinedButton(onClick = viewModel::stop, enabled = !isStopping) {
-                    Text(if (isStopping) "Stopping" else "Stop it", color = palette.grade)
+                    Text(if (isStopping) "Stopping" else "Stop it", color = palette.vermilion)
                 }
             }
             stopProblem?.let { Problem(it) }

@@ -1,268 +1,1070 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-10T00:00:00Z",
+  "generatedAt": "2026-12-05T00:00:00Z",
   "title": "Design System: moneytrack",
   "extensions": {
     "colorMeta": {
-      "ground": { "role": "neutral", "displayName": "Oat Ground", "canonical": "#EFE7D7", "darkCounterpart": "ground-dark", "tonalRamp": ["#1A1611", "#332C22", "#4D4334", "#6B5F4A", "#8F8264", "#B6A789", "#D1C5AD", "#F7F2E7"] },
-      "surface": { "role": "neutral", "displayName": "Raised Oat", "canonical": "#F7F2E7", "darkCounterpart": "surface-dark", "tonalRamp": ["#1D1A16", "#35302A", "#4F493F", "#6E675A", "#948B7A", "#B6A789", "#E5DAC3", "#F7F2E7"] },
-      "sunk": { "role": "neutral", "displayName": "Sunk Oat", "canonical": "#E5DAC3", "darkCounterpart": "sunk-dark", "tonalRamp": ["#0E0C0A", "#2A251D", "#453E31", "#625948", "#8A7F66", "#B6A789", "#D1C5AD", "#EFE7D7"] },
-      "ink": { "role": "neutral", "displayName": "Stencil Ink", "canonical": "#17150F", "darkCounterpart": "ink-dark", "tonalRamp": ["#17150F", "#2D2920", "#4A4438", "#655E4E", "#948B7A", "#BAB1A0", "#D1C5AD", "#F2EADA"] },
-      "ink-secondary": { "role": "neutral", "displayName": "Counterparty Ink", "canonical": "#4A4438", "tonalRamp": ["#17150F", "#2D2920", "#4A4438", "#655E4E", "#948B7A", "#BAB1A0", "#D1C5AD", "#EFE7D7"] },
-      "ink-muted": { "role": "neutral", "displayName": "Gutter Ink", "canonical": "#6B6454", "tonalRamp": ["#17150F", "#332E26", "#4A4438", "#6B6454", "#948B7A", "#BAB1A0", "#D1C5AD", "#EFE7D7"] },
-      "ink-future": { "role": "neutral", "displayName": "Future Ink", "canonical": "#655E4E", "darkCounterpart": "ink-future-dark", "tonalRamp": ["#17150F", "#332E26", "#4A4438", "#655E4E", "#8A8270", "#B0A796", "#D1C5AD", "#EFE7D7"], "note": "Replaced an opacity:.54 fade on future rows that computed to roughly 3.7:1 on oat and failed AA. A quieter state gets a colour, never a transparency." },
-      "ink-hover": { "role": "neutral", "displayName": "Ink Hover", "canonical": "#23201A", "darkCounterpart": "ink-hover-dark", "tonalRamp": ["#17150F", "#23201A", "#332E26", "#4A4438", "#655E4E", "#8A8270", "#B6A789", "#D1C5AD"] },
-      "rule": { "role": "neutral", "displayName": "Hairline", "canonical": "#D1C5AD", "darkCounterpart": "rule-dark", "tonalRamp": ["#332E26", "#4A4337", "#625948", "#8A7F66", "#B6A789", "#D1C5AD", "#E5DAC3", "#F7F2E7"] },
-      "rule-strong": { "role": "neutral", "displayName": "Strong Rule", "canonical": "#B6A789", "darkCounterpart": "rule-strong-dark", "tonalRamp": ["#332E26", "#4A4337", "#625948", "#8A7F66", "#B6A789", "#D1C5AD", "#E5DAC3", "#F7F2E7"] },
-      "backdrop": { "role": "neutral", "displayName": "Backdrop", "canonical": "#2A251D", "darkCounterpart": "backdrop-dark", "tonalRamp": ["#0A0908", "#141210", "#2A251D", "#453E31", "#625948", "#8A7F66", "#B6A789", "#D1C5AD"], "note": "Outside the device frame in the HTML references only. No role in the app." },
-      "grade": { "role": "primary", "displayName": "Grade Oxblood", "canonical": "#8C3A1E", "darkCounterpart": "grade-dark", "tonalRamp": ["#2A1008", "#451B0C", "#602614", "#79311A", "#8C3A1E", "#B05530", "#D9704A", "#F0BCA6"] },
-      "grade-hover": { "role": "primary", "displayName": "Grade Oxblood Pressed", "canonical": "#79311A", "darkCounterpart": "grade-hover-dark", "tonalRamp": ["#2A1008", "#451B0C", "#602614", "#79311A", "#8C3A1E", "#B05530", "#D9704A", "#F0BCA6"] },
-      "income": { "role": "secondary", "displayName": "Leaf Green", "canonical": "#2F5B42", "darkCounterpart": "income-dark", "tonalRamp": ["#0D1F15", "#17321F", "#22452D", "#2F5B42", "#43795A", "#6FB98E", "#A3D6B8", "#D4EDE0"] },
-      "await": { "role": "tertiary", "displayName": "Tally Amber", "canonical": "#854B0E", "darkCounterpart": "await-dark", "tonalRamp": ["#2A1905", "#44290A", "#5E3A0C", "#854B0E", "#B4791F", "#C2762B", "#E0A253", "#EADBC2"] },
-      "await-wash": { "role": "tertiary", "displayName": "Tally Wash", "canonical": "#EADBC2", "darkCounterpart": "await-wash-dark", "tonalRamp": ["#2A2219", "#453727", "#604D36", "#856B48", "#B4915F", "#C2762B", "#EADBC2", "#F7EFE0"] },
-      "await-edge": { "role": "tertiary", "displayName": "Tally Edge", "canonical": "#C2762B", "darkCounterpart": "await-edge-dark", "tonalRamp": ["#2A1905", "#44290A", "#5E3A0C", "#854B0E", "#B4791F", "#C2762B", "#E0A253", "#F2D9B4"] },
-      "await-hover": { "role": "tertiary", "displayName": "Tally Wash Pressed", "canonical": "#E3D2B5", "darkCounterpart": "await-hover-dark", "tonalRamp": ["#2A2219", "#382D20", "#604D36", "#856B48", "#B4915F", "#C2762B", "#E3D2B5", "#F7EFE0"] }
+      "paper": {
+        "role": "neutral",
+        "displayName": "Security Paper",
+        "canonical": "#E8EFE8",
+        "tonalRamp": [
+          "#1C221C",
+          "#2E422E",
+          "#436043",
+          "#5C845C",
+          "#7BA37B",
+          "#9FBC9F",
+          "#C3D5C3",
+          "#E9EDE9"
+        ],
+        "note": "The page. Dark is deep green paper, not an inversion.",
+        "darkCounterpart": "paper-dark"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Raised Paper",
+        "canonical": "#F5F8F4",
+        "tonalRamp": [
+          "#1D221B",
+          "#32452C",
+          "#49643F",
+          "#648957",
+          "#82A876",
+          "#A4C09B",
+          "#C6D7C1",
+          "#E9EDE8"
+        ],
+        "note": "Navigation bar, seal buttons, opaque fallback for glass.",
+        "darkCounterpart": "surface-dark"
+      },
+      "sunk": {
+        "role": "neutral",
+        "displayName": "Recessed Paper",
+        "canonical": "#D9E3DA",
+        "tonalRamp": [
+          "#1C211D",
+          "#304131",
+          "#455E48",
+          "#5F8163",
+          "#7EA081",
+          "#A1BAA4",
+          "#C4D4C6",
+          "#E9ECE9"
+        ],
+        "note": "Empty budget tracks, pressed states, skeletons, disabled buttons.",
+        "darkCounterpart": "sunk-dark"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Green-Black Ink",
+        "canonical": "#0A1D16",
+        "tonalRamp": [
+          "#162721",
+          "#1D533F",
+          "#2A795C",
+          "#3AA77F",
+          "#58C59D",
+          "#86D5B8",
+          "#B3E5D3",
+          "#E5F0EC"
+        ],
+        "note": "Text and figures.",
+        "darkCounterpart": "ink-dark"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Meta Ink",
+        "canonical": "#2C463B",
+        "tonalRamp": [
+          "#1B221F",
+          "#2B453A",
+          "#3F6454",
+          "#578A74",
+          "#75A893",
+          "#9BC0B0",
+          "#C0D8CE",
+          "#E8EDEB"
+        ],
+        "note": "Secondary text, the by-hand thread line.",
+        "darkCounterpart": "ink-2-dark"
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "canonical": "#486156",
+        "tonalRamp": [
+          "#1C211F",
+          "#304039",
+          "#465E53",
+          "#608172",
+          "#7E9F91",
+          "#A1B9AF",
+          "#C4D4CD",
+          "#E9ECEB"
+        ],
+        "note": "Day totals, captions, the currency mark. 5.75:1 on paper.",
+        "darkCounterpart": "ink-3-dark"
+      },
+      "ink-future": {
+        "role": "neutral",
+        "displayName": "Planned Ink",
+        "canonical": "#465C52",
+        "tonalRamp": [
+          "#1C211F",
+          "#304039",
+          "#475D53",
+          "#617F72",
+          "#809E90",
+          "#A2B8AE",
+          "#C5D3CD",
+          "#E9ECEB"
+        ],
+        "note": "Planned rows. 6.16:1 on paper; a colour, never an opacity.",
+        "darkCounterpart": "ink-future-dark"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#C5D3C8",
+        "tonalRamp": [
+          "#1C211D",
+          "#304034",
+          "#465D4B",
+          "#618067",
+          "#7F9E86",
+          "#A2B9A7",
+          "#C5D3C8",
+          "#E9ECEA"
+        ],
+        "note": "Row dividers and section rules.",
+        "darkCounterpart": "rule-dark"
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Control Stroke",
+        "canonical": "#74897B",
+        "tonalRamp": [
+          "#1D201E",
+          "#333D37",
+          "#4B584F",
+          "#677A6D",
+          "#85988C",
+          "#A7B4AB",
+          "#C8D0CB",
+          "#EAECEA"
+        ],
+        "note": "Control strokes and switch tracks. 3.2:1 on paper, 3.48:1 dark.",
+        "darkCounterpart": "rule-strong-dark"
+      },
+      "note": {
+        "role": "primary",
+        "displayName": "Intaglio Green",
+        "canonical": "#0E4A38",
+        "tonalRamp": [
+          "#132A23",
+          "#125E47",
+          "#1A8968",
+          "#24BD8F",
+          "#42DBAD",
+          "#76E5C4",
+          "#A9EFDA",
+          "#E3F2EE"
+        ],
+        "note": "The engraved field and the one primary action.",
+        "darkCounterpart": "note-dark"
+      },
+      "note-2": {
+        "role": "primary",
+        "displayName": "Field Highlight",
+        "canonical": "#13604A",
+        "tonalRamp": [
+          "#132A23",
+          "#135E48",
+          "#1B8869",
+          "#25BB90",
+          "#44DAAF",
+          "#77E4C5",
+          "#AAEEDB",
+          "#E3F2EE"
+        ],
+        "note": "The lit corner of the engraved field.",
+        "darkCounterpart": "note-2-dark"
+      },
+      "on-note": {
+        "role": "primary",
+        "displayName": "Note Paper Text",
+        "canonical": "#F2F6EE",
+        "tonalRamp": [
+          "#1F2419",
+          "#384927",
+          "#526B38",
+          "#70934E",
+          "#8FB16C",
+          "#ADC794",
+          "#CCDCBC",
+          "#EBEEE7"
+        ],
+        "note": "Primary text on the field."
+      },
+      "on-note-2": {
+        "role": "primary",
+        "displayName": "Engraved Mist",
+        "canonical": "#C4D9CC",
+        "tonalRamp": [
+          "#1B221E",
+          "#2C4435",
+          "#40634D",
+          "#58886A",
+          "#77A789",
+          "#9CBFA9",
+          "#C1D7C9",
+          "#E8EDEA"
+        ],
+        "note": "Secondary text and guilloche on the field. 6.88:1 on note.",
+        "darkCounterpart": "on-note-2-dark"
+      },
+      "income": {
+        "role": "secondary",
+        "displayName": "Money-In Green",
+        "canonical": "#0E6A43",
+        "tonalRamp": [
+          "#122C21",
+          "#0D633F",
+          "#13905B",
+          "#1AC67D",
+          "#39E59C",
+          "#6FECB7",
+          "#A5F3D2",
+          "#E2F3EC"
+        ],
+        "note": "Money in, always with a +. 5.68:1 on paper.",
+        "darkCounterpart": "income-dark"
+      },
+      "plum": {
+        "role": "tertiary",
+        "displayName": "Awaiting Plum",
+        "canonical": "#5A2770",
+        "tonalRamp": [
+          "#221627",
+          "#431D53",
+          "#612A79",
+          "#863AA6",
+          "#A459C5",
+          "#BD86D5",
+          "#D6B3E5",
+          "#EDE5F0"
+        ],
+        "note": "Awaiting your check, and the even-pace tick. 9.16:1 on paper.",
+        "darkCounterpart": "plum-dark"
+      },
+      "plum-wash": {
+        "role": "tertiary",
+        "displayName": "Plum Wash",
+        "canonical": "#ECE2F0",
+        "tonalRamp": [
+          "#211924",
+          "#40264A",
+          "#5D386C",
+          "#804C94",
+          "#9E6BB3",
+          "#B993C7",
+          "#D3BCDC",
+          "#ECE7EE"
+        ],
+        "note": "The waiting stub ground.",
+        "darkCounterpart": "plum-wash-dark"
+      },
+      "plum-edge": {
+        "role": "tertiary",
+        "displayName": "Plum Edge",
+        "canonical": "#9D78AE",
+        "tonalRamp": [
+          "#201A23",
+          "#3D2A46",
+          "#593D66",
+          "#7B548C",
+          "#9973AB",
+          "#B599C2",
+          "#D1BFD9",
+          "#ECE8ED"
+        ],
+        "note": "The waiting stub dashed edge.",
+        "darkCounterpart": "plum-edge-dark"
+      },
+      "gold": {
+        "role": "tertiary",
+        "displayName": "Thread Gold",
+        "canonical": "#B88A2A",
+        "tonalRamp": [
+          "#292214",
+          "#5B4515",
+          "#85641E",
+          "#B7892A",
+          "#D5A848",
+          "#E1BF7A",
+          "#ECD7AC",
+          "#F2EDE4"
+        ],
+        "note": "The security thread, focus ring, caret. Graphic only.",
+        "darkCounterpart": "gold-dark"
+      },
+      "gold-hi": {
+        "role": "tertiary",
+        "displayName": "Thread Highlight",
+        "canonical": "#E2BC5E",
+        "tonalRamp": [
+          "#2A2413",
+          "#5F4911",
+          "#8A6A19",
+          "#BE9122",
+          "#DDB041",
+          "#E6C575",
+          "#EFDBA9",
+          "#F2EEE3"
+        ],
+        "note": "The thread highlight edge.",
+        "darkCounterpart": "gold-hi-dark"
+      },
+      "gold-text": {
+        "role": "tertiary",
+        "displayName": "Proof Gold",
+        "canonical": "#775310",
+        "tonalRamp": [
+          "#2B2212",
+          "#63450D",
+          "#906413",
+          "#C68A1B",
+          "#E4A939",
+          "#ECC06F",
+          "#F3D8A5",
+          "#F3EDE2"
+        ],
+        "note": "The Checked proof word. 5.92:1 on paper.",
+        "darkCounterpart": "gold-text-dark"
+      },
+      "vermilion": {
+        "role": "tertiary",
+        "displayName": "Vermilion",
+        "canonical": "#B0301B",
+        "tonalRamp": [
+          "#2B1612",
+          "#611B0F",
+          "#8D2716",
+          "#C3351E",
+          "#E1543C",
+          "#E98272",
+          "#F1B1A7",
+          "#F3E5E2"
+        ],
+        "note": "Below zero, past a cap, errors. 5.46:1 on paper.",
+        "darkCounterpart": "vermilion-dark"
+      },
+      "chart-in": {
+        "role": "secondary",
+        "displayName": "Chart In",
+        "canonical": "#0E6A43",
+        "tonalRamp": [
+          "#122C21",
+          "#0D633F",
+          "#13905B",
+          "#1AC67D",
+          "#39E59C",
+          "#6FECB7",
+          "#A5F3D2",
+          "#E2F3EC"
+        ],
+        "note": "Money in on Insights charts. Never text.",
+        "darkCounterpart": "chart-in-dark"
+      },
+      "chart-out": {
+        "role": "neutral",
+        "displayName": "Chart Out Slate",
+        "canonical": "#5E6F8C",
+        "tonalRamp": [
+          "#1B1E22",
+          "#2D3543",
+          "#424D62",
+          "#5A6A86",
+          "#7989A5",
+          "#9DA9BD",
+          "#C2C9D6",
+          "#E8EAED"
+        ],
+        "note": "Money out on Insights charts. Never text; spending is not an error.",
+        "darkCounterpart": "chart-out-dark"
+      },
+      "backdrop": {
+        "role": "neutral",
+        "displayName": "Backdrop",
+        "canonical": "#D3DDD5",
+        "tonalRamp": [
+          "#1C211D",
+          "#313F34",
+          "#475C4B",
+          "#627F68",
+          "#809D86",
+          "#A3B8A7",
+          "#C5D3C8",
+          "#E9ECEA"
+        ],
+        "note": "Outside the device frame in references only.",
+        "darkCounterpart": "backdrop-dark"
+      },
+      "paper-dark": {
+        "role": "neutral",
+        "displayName": "Security Paper (dark)",
+        "canonical": "#0B1511",
+        "tonalRamp": [
+          "#192420",
+          "#274A3C",
+          "#386B57",
+          "#4D9377",
+          "#6CB296",
+          "#94C7B3",
+          "#BCDCCF",
+          "#E7EEEB"
+        ],
+        "note": "The page. Dark is deep green paper, not an inversion."
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Raised Paper (dark)",
+        "canonical": "#121F19",
+        "tonalRamp": [
+          "#1A231F",
+          "#294739",
+          "#3C6753",
+          "#528E72",
+          "#71AD91",
+          "#98C3AF",
+          "#BEDACD",
+          "#E8EEEB"
+        ],
+        "note": "Navigation bar, seal buttons, opaque fallback for glass."
+      },
+      "sunk-dark": {
+        "role": "neutral",
+        "displayName": "Recessed Paper (dark)",
+        "canonical": "#1A2A23",
+        "tonalRamp": [
+          "#1B231F",
+          "#2B453A",
+          "#3E6554",
+          "#568B74",
+          "#74A992",
+          "#9AC1B0",
+          "#C0D8CE",
+          "#E8EDEB"
+        ],
+        "note": "Empty budget tracks, pressed states, skeletons, disabled buttons."
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Green-Black Ink (dark)",
+        "canonical": "#E9F0EA",
+        "tonalRamp": [
+          "#1B221C",
+          "#2D4331",
+          "#426147",
+          "#5B8561",
+          "#7AA480",
+          "#9EBDA2",
+          "#C2D6C5",
+          "#E8EDE9"
+        ],
+        "note": "Text and figures."
+      },
+      "ink-2-dark": {
+        "role": "neutral",
+        "displayName": "Meta Ink (dark)",
+        "canonical": "#B7C7BD",
+        "tonalRamp": [
+          "#1C211E",
+          "#313F36",
+          "#475C4F",
+          "#627E6D",
+          "#819D8B",
+          "#A3B8AB",
+          "#C6D2CA",
+          "#E9ECEA"
+        ],
+        "note": "Secondary text, the by-hand thread line."
+      },
+      "ink-3-dark": {
+        "role": "neutral",
+        "displayName": "Quiet Ink (dark)",
+        "canonical": "#8FA397",
+        "tonalRamp": [
+          "#1D201E",
+          "#333E37",
+          "#4A5A50",
+          "#657B6E",
+          "#849A8D",
+          "#A5B5AC",
+          "#C7D1CB",
+          "#EAECEA"
+        ],
+        "note": "Day totals, captions, the currency mark. 5.75:1 on paper."
+      },
+      "ink-future-dark": {
+        "role": "neutral",
+        "displayName": "Planned Ink (dark)",
+        "canonical": "#95A89C",
+        "tonalRamp": [
+          "#1D201E",
+          "#333E37",
+          "#4A5A4F",
+          "#657B6D",
+          "#849A8C",
+          "#A5B5AB",
+          "#C7D1CB",
+          "#E9ECEA"
+        ],
+        "note": "Planned rows. 6.16:1 on paper; a colour, never an opacity."
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "#22342B",
+        "tonalRamp": [
+          "#1B221F",
+          "#2C4438",
+          "#416352",
+          "#598870",
+          "#77A68F",
+          "#9CBEAD",
+          "#C1D7CC",
+          "#E8EDEB"
+        ],
+        "note": "Row dividers and section rules."
+      },
+      "rule-strong-dark": {
+        "role": "neutral",
+        "displayName": "Control Stroke (dark)",
+        "canonical": "#5A7064",
+        "tonalRamp": [
+          "#1D201E",
+          "#323E38",
+          "#495A51",
+          "#647C6F",
+          "#839B8E",
+          "#A5B6AD",
+          "#C6D2CB",
+          "#E9ECEA"
+        ],
+        "note": "Control strokes and switch tracks. 3.2:1 on paper, 3.48:1 dark."
+      },
+      "note-dark": {
+        "role": "primary",
+        "displayName": "Intaglio Green (dark)",
+        "canonical": "#0D3A2C",
+        "tonalRamp": [
+          "#142923",
+          "#155C46",
+          "#1E8565",
+          "#29B78B",
+          "#48D6AA",
+          "#7AE1C1",
+          "#ACECD8",
+          "#E3F2ED"
+        ],
+        "note": "The engraved field and the one primary action."
+      },
+      "note-2-dark": {
+        "role": "primary",
+        "displayName": "Field Highlight (dark)",
+        "canonical": "#155642",
+        "tonalRamp": [
+          "#142923",
+          "#165A45",
+          "#208365",
+          "#2CB48A",
+          "#4BD3A9",
+          "#7CDFC0",
+          "#ADEBD8",
+          "#E4F1ED"
+        ],
+        "note": "The lit corner of the engraved field."
+      },
+      "on-note-2-dark": {
+        "role": "primary",
+        "displayName": "Engraved Mist (dark)",
+        "canonical": "#A9C6B5",
+        "tonalRamp": [
+          "#1B221E",
+          "#2D4336",
+          "#41624F",
+          "#59876C",
+          "#78A68B",
+          "#9DBEAB",
+          "#C2D6CA",
+          "#E8EDEA"
+        ],
+        "note": "Secondary text and guilloche on the field. 6.88:1 on note."
+      },
+      "income-dark": {
+        "role": "secondary",
+        "displayName": "Money-In Green (dark)",
+        "canonical": "#5CD39A",
+        "tonalRamp": [
+          "#15281F",
+          "#185839",
+          "#238154",
+          "#30B173",
+          "#4ECF92",
+          "#7EDCAF",
+          "#AFE9CD",
+          "#E4F1EB"
+        ],
+        "note": "Money in, always with a +. 5.68:1 on paper."
+      },
+      "on-income-dark": {
+        "role": "secondary",
+        "displayName": "On Money-In Green",
+        "canonical": "#04140D",
+        "tonalRamp": [
+          "#132A20",
+          "#135E3D",
+          "#1B8858",
+          "#25BB7A",
+          "#44DA98",
+          "#77E4B4",
+          "#AAEED0",
+          "#E3F2EC"
+        ],
+        "note": "Text on the dark-scheme primary action."
+      },
+      "plum-dark": {
+        "role": "tertiary",
+        "displayName": "Awaiting Plum (dark)",
+        "canonical": "#D2A6E4",
+        "tonalRamp": [
+          "#221628",
+          "#451A56",
+          "#64267D",
+          "#8934AC",
+          "#A853CB",
+          "#C082D9",
+          "#D7B1E7",
+          "#EDE5F1"
+        ],
+        "note": "Awaiting your check, and the even-pace tick. 9.16:1 on paper."
+      },
+      "plum-wash-dark": {
+        "role": "tertiary",
+        "displayName": "Plum Wash (dark)",
+        "canonical": "#251A2C",
+        "tonalRamp": [
+          "#201A23",
+          "#3B2A47",
+          "#563D67",
+          "#77538D",
+          "#9572AC",
+          "#B298C2",
+          "#CFBFD9",
+          "#EBE8ED"
+        ],
+        "note": "The waiting stub ground."
+      },
+      "plum-edge-dark": {
+        "role": "tertiary",
+        "displayName": "Plum Edge (dark)",
+        "canonical": "#7E5A92",
+        "tonalRamp": [
+          "#201B23",
+          "#3C2B45",
+          "#573E65",
+          "#78568B",
+          "#9674A9",
+          "#B39AC1",
+          "#CFC0D8",
+          "#EBE8ED"
+        ],
+        "note": "The waiting stub dashed edge."
+      },
+      "gold-dark": {
+        "role": "tertiary",
+        "displayName": "Thread Gold (dark)",
+        "canonical": "#C99A38",
+        "tonalRamp": [
+          "#282215",
+          "#584318",
+          "#806223",
+          "#B18730",
+          "#CFA54E",
+          "#DCBE7F",
+          "#E9D6AF",
+          "#F1EDE4"
+        ],
+        "note": "The security thread, focus ring, caret. Graphic only."
+      },
+      "gold-hi-dark": {
+        "role": "tertiary",
+        "displayName": "Thread Highlight (dark)",
+        "canonical": "#EBC873",
+        "tonalRamp": [
+          "#2B2412",
+          "#624A0E",
+          "#8F6B14",
+          "#C4931C",
+          "#E3B23B",
+          "#EBC770",
+          "#F2DCA6",
+          "#F3EEE2"
+        ],
+        "note": "The thread highlight edge."
+      },
+      "gold-text-dark": {
+        "role": "tertiary",
+        "displayName": "Proof Gold (dark)",
+        "canonical": "#E3BF6A",
+        "tonalRamp": [
+          "#2A2313",
+          "#5E4812",
+          "#89681A",
+          "#BD8F23",
+          "#DCAE42",
+          "#E5C476",
+          "#EFDAA9",
+          "#F2EEE3"
+        ],
+        "note": "The Checked proof word. 5.92:1 on paper."
+      },
+      "vermilion-dark": {
+        "role": "tertiary",
+        "displayName": "Vermilion (dark)",
+        "canonical": "#FF7A5E",
+        "tonalRamp": [
+          "#2F140E",
+          "#701400",
+          "#A31C00",
+          "#E02700",
+          "#FF461F",
+          "#FF785C",
+          "#FFAB99",
+          "#F6E3DF"
+        ],
+        "note": "Below zero, past a cap, errors. 5.46:1 on paper."
+      },
+      "chart-in-dark": {
+        "role": "secondary",
+        "displayName": "Chart In (dark)",
+        "canonical": "#5CD39A",
+        "tonalRamp": [
+          "#15281F",
+          "#185839",
+          "#238154",
+          "#30B173",
+          "#4ECF92",
+          "#7EDCAF",
+          "#AFE9CD",
+          "#E4F1EB"
+        ],
+        "note": "Money in on Insights charts. Never text."
+      },
+      "chart-out-dark": {
+        "role": "neutral",
+        "displayName": "Chart Out Slate (dark)",
+        "canonical": "#9AABC8",
+        "tonalRamp": [
+          "#1A1D24",
+          "#283449",
+          "#3A4B6A",
+          "#4F6891",
+          "#6E86B0",
+          "#95A7C5",
+          "#BDC8DB",
+          "#E7EAEE"
+        ],
+        "note": "Money out on Insights charts. Never text; spending is not an error."
+      },
+      "backdrop-dark": {
+        "role": "neutral",
+        "displayName": "Backdrop (dark)",
+        "canonical": "#050A08",
+        "tonalRamp": [
+          "#192420",
+          "#254B3C",
+          "#366D57",
+          "#4B9678",
+          "#69B496",
+          "#92C9B3",
+          "#BBDDCF",
+          "#E7EEEB"
+        ],
+        "note": "Outside the device frame in references only."
+      }
     },
     "typographyMeta": {
-      "amount-hero": { "displayName": "Amount Hero", "purpose": "The balance, the month's spend, the lowest projected balance, the running entry figure. One per screen." },
-      "amount-lg": { "displayName": "Amount Large", "purpose": "Sheet totals." },
-      "amount": { "displayName": "Amount", "purpose": "Ledger row amounts, right-aligned." },
-      "title": { "displayName": "Title", "purpose": "The screen name in the top bar." },
-      "body": { "displayName": "Body", "purpose": "Explanatory prose, held to roughly 30-34ch at phone width." },
-      "body-sm": { "displayName": "Body Small", "purpose": "Review-strip copy, helper text, category chips." },
-      "label": { "displayName": "Label", "purpose": "The tracked stencil register: section labels, chips, segments, buttons." },
-      "micro": { "displayName": "Micro", "purpose": "The hardest-tracked register: the TODAY rule, budget foot lines, navigation labels, the by-hand mark. 11px is the platform floor, not a style choice." },
-      "stamp": { "displayName": "Stamp", "purpose": "Stardos Stencil at the 11px floor. The small undated row stamp and the empty stamp field. Nowhere else." },
-      "stamp-lg": { "displayName": "Stamp Large", "purpose": "Stardos Stencil at 14px. The dated mark pressed at the moment of stamping, on the Review screen." }
+      "amount-entry": {
+        "displayName": "Amount Entry",
+        "purpose": "The figure being typed on New entry."
+      },
+      "amount-hero": {
+        "displayName": "Amount Hero",
+        "purpose": "The balance on the Ledger field; what is left on Budgets."
+      },
+      "amount-lg": {
+        "displayName": "Amount Large",
+        "purpose": "Outlook's lowest point."
+      },
+      "amount-md": {
+        "displayName": "Amount Medium",
+        "purpose": "A budget's left-over or overspend."
+      },
+      "keypad": {
+        "displayName": "Keypad",
+        "purpose": "Android keypad digits."
+      },
+      "amount": {
+        "displayName": "Amount",
+        "purpose": "Ledger row amounts, in the interface face."
+      },
+      "currency": {
+        "displayName": "Currency",
+        "purpose": "The GH₵ beside a figure."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Screen name in the top bar."
+      },
+      "row-label": {
+        "displayName": "Row Label",
+        "purpose": "Counterparty on a row."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanatory text, about 34ch."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Row subs, day totals, captions."
+      },
+      "proof": {
+        "displayName": "Proof",
+        "purpose": "The Checked proof word, in gold-text."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Navigation labels."
+      },
+      "floor": {
+        "displayName": "Floor",
+        "purpose": "The count badge; the 11px floor for anything carrying state."
+      },
+      "ios-large-title": {
+        "displayName": "iOS Large Title",
+        "purpose": "iPhone screen title over content."
+      }
     },
     "shadows": [
-      { "name": "lift-1", "value": "0 1px 2px rgba(23,21,15,.07), 0 2px 8px rgba(23,21,15,.05)", "purpose": "Gentlest separation, used for framed previews. Rarely needed in-app." },
-      { "name": "lift-2", "value": "0 2px 4px rgba(23,21,15,.10), 0 6px 18px rgba(23,21,15,.10)", "purpose": "The floating primary action control, the only element truly off the page." },
-      { "name": "fab-ring", "value": "0 0 0 6px var(--mt-ground), var(--mt-lift-2)", "purpose": "The floating control's full treatment. A 6px ring in the page's own colour cuts it free of the row beneath, so it reads as floating rather than as a hole punched through an amount. A cut-out, never a tinted glow." },
-      { "name": "lift-1-dark", "value": "0 1px 2px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.3)", "purpose": "Lift 1 re-graded for the roasted dark ground." },
-      { "name": "lift-2-dark", "value": "0 2px 4px rgba(0,0,0,.5), 0 6px 18px rgba(0,0,0,.45)", "purpose": "Lift 2 re-graded for the roasted dark ground." }
+      {
+        "name": "lift-1",
+        "value": "0 1px 2px rgba(10,29,22,.08), 0 2px 8px rgba(10,29,22,.06)",
+        "purpose": "A small raised element."
+      },
+      {
+        "name": "lift-2",
+        "value": "0 2px 4px rgba(10,29,22,.10), 0 8px 22px rgba(10,29,22,.12)",
+        "purpose": "The FAB."
+      },
+      {
+        "name": "lift-1-dark",
+        "value": "0 1px 2px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.3)",
+        "purpose": "Dark scheme lift 1."
+      },
+      {
+        "name": "lift-2-dark",
+        "value": "0 2px 4px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.45)",
+        "purpose": "Dark scheme lift 2."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 2.5px solid var(--mt-gold); outline-offset: 2px",
+        "purpose": "Keyboard focus everywhere."
+      },
+      {
+        "name": "thread",
+        "value": "repeating-linear-gradient(to bottom, var(--mt-gold) 0 9px, transparent 9px 15px); width: 5px; box-shadow: inset 1.5px 0 0 var(--mt-gold-hi)",
+        "purpose": "The checked-row security thread."
+      }
     ],
     "motion": [
-      { "name": "ease", "value": "cubic-bezier(.2,.8,.25,1)", "purpose": "Default easing for state transitions." },
-      { "name": "ease-stamp", "value": "cubic-bezier(.16,1.1,.3,1)", "purpose": "The stamp press only. Overshoots past its resting angle, then settles." },
-      { "name": "fast", "value": "120ms", "purpose": "Hover and press feedback." },
-      { "name": "base", "value": "220ms", "purpose": "Standard state change." },
-      { "name": "stamp", "value": "320ms", "purpose": "The stamp press, the app's only authored motion moment. Gated behind the system reduce-motion setting." }
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "The weave lift, the proof print, switch thumbs."
+      },
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Small state changes."
+      },
+      {
+        "name": "base",
+        "value": "250ms",
+        "purpose": "Switch tracks, colour changes."
+      },
+      {
+        "name": "weave",
+        "value": "560ms steps(7, end)",
+        "purpose": "The thread weaving into a confirmed row, window by window. Behind reduced motion."
+      },
+      {
+        "name": "lift",
+        "value": "700ms (weave + 140ms)",
+        "purpose": "The plum wash lifting off a confirmed row."
+      },
+      {
+        "name": "print",
+        "value": "400ms",
+        "purpose": "The Checked proof word settling from blur and wide tracking."
+      }
     ],
-    "touchTargets": [
-      { "name": "target-ios", "value": "44px", "purpose": "HIG floor." },
-      { "name": "target-android", "value": "48px", "purpose": "Material 3 floor." },
-      { "name": "target", "value": "48px", "purpose": "Build to the larger of the two and both are satisfied." },
-      { "name": "target-gap", "value": "8px", "purpose": "Minimum separation between adjacent targets." }
-    ],
-    "breakpoints": [
-      { "name": "phone", "value": "390px" },
-      { "name": "framed", "value": "440px" }
-    ],
-    "accessibility": {
-      "floor": "WCAG 2.2 AA, 4.5:1, measured not assumed, in both schemes. Re-verified against the current token file.",
-      "measured": [
-        { "pair": "ink on ground", "ratio": 14.85 },
-        { "pair": "ink-secondary on ground", "ratio": 7.85 },
-        { "pair": "ink-muted on ground", "ratio": 4.78 },
-        { "pair": "ink-future on ground", "ratio": 5.23 },
-        { "pair": "grade on ground", "ratio": 6.24 },
-        { "pair": "income on ground", "ratio": 6.34 },
-        { "pair": "await on await-wash", "ratio": 5.12 },
-        { "pair": "ground on grade (fab, grade button, selected category)", "ratio": 6.24 },
-        { "pair": "ground on ink (primary button, selected segment)", "ratio": 14.85 },
-        { "pair": "ink on surface", "ratio": 16.35 },
-        { "pair": "ink-muted on surface (inactive nav)", "ratio": 5.26 },
-        { "pair": "ink-dark on ground-dark", "ratio": 15.62 },
-        { "pair": "ink-secondary-dark on ground-dark", "ratio": 8.8 },
-        { "pair": "ink-muted-dark on ground-dark", "ratio": 5.55 },
-        { "pair": "ink-future-dark on ground-dark", "ratio": 5.55 },
-        { "pair": "grade-dark on ground-dark", "ratio": 5.67 },
-        { "pair": "income-dark on ground-dark", "ratio": 8.01 },
-        { "pair": "await-dark on await-wash-dark", "ratio": 7.05 },
-        { "pair": "ink-muted-dark on surface-dark (inactive nav)", "ratio": 5.14 }
-      ],
-      "typeFloor": "Nothing that carries state falls below 11px / 11pt / 11sp, including the stamp. Type follows the system size setting on both platforms.",
-      "drivingScenes": [
-        "One-handed on the move: primary actions thumb-reachable, low and right, every control at the 48px target.",
-        "Direct sunlight: light scheme is the default, contrast is held high, and no state is carried by a transparency.",
-        "Low-end small-screen Android: layouts survive narrow widths, motion stays transform-and-opacity cheap.",
-        "Evening sit-down review: the dark scheme, roasted rather than inverted."
-      ]
-    },
-    "platform": {
-      "mode": "adaptive",
-      "authority": "design/ADAPTIVE.md is authoritative for the per-OS mapping (Material 3 on Android, HIG on iOS) and is not duplicated in DESIGN.md.",
-      "note": "The .mt-nav, .mt-fab, .mt-chip, .mt-seg and .mt-btn classes in design/tokens/app.css are painted stand-ins so the HTML references read as real screens. They are not a component library to port. Navigation, sheets, dialogs, controls, control shape, back behaviour, gestures and system motion are the platform's own. The world lends type, palette, density and the stamp.",
-      "shapeLimit": "The 2-4px radii in tokens.css apply to surfaces the world paints — the review strip, the stamp, sheets. Controls take Material 3 corner tokens on Android and HIG continuous corners on iOS.",
-      "fonts": "Archivo and Stardos Stencil ship as bundled app assets. The Google Fonts CDN links exist only because the design files are HTML references.",
-      "tokenMirror": "design/tokens/tokens.css is the normative source and is intended to be mirrored into a Dart token file. That mirror does not exist yet; no .dart files are present in the repo."
-    },
-    "artifactStatus": "design/mobile/*.html are HTML design references at 390x844 (ledger, inbox, add, outlook, budgets, states, index). They are not the shipped product, and all figures, merchants and dates in them are invented sample data."
+    "breakpoints": []
   },
   "components": [
     {
-      "name": "Primary Button",
+      "name": "Primary Button (Note)",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "Full-width committing action in stencil ink. The default for anything that is not the act of stamping. Painted stand-in: on device this is the platform's button.",
-      "html": "<button class=\"ds-btn\">Add your first account</button>",
-      "css": ".ds-btn { display:block; width:100%; padding:15px 0; cursor:pointer; border:0; border-radius:3px; background:#17150F; color:#EFE7D7; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; font-size:12px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; } .ds-btn:hover { background:#23201A; } .ds-btn:focus-visible { outline:2px solid #8C3A1E; outline-offset:3px; } .ds-btn:disabled { background:#D1C5AD; color:#6B6454; cursor:not-allowed; }"
+      "refersTo": "button-note",
+      "description": "The one primary action per view: Add to ledger, Save.",
+      "html": "<button class=\"ds-btn-note\">Add to ledger</button>",
+      "css": ".ds-btn-note { min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--mt-note, #0E4A38); color: var(--mt-on-note, #F2F6EE); font: 700 15px \"Hanken Grotesk\", system-ui, sans-serif; cursor: pointer; } .ds-btn-note:hover { filter: brightness(1.12); } .ds-btn-note:focus-visible { outline: 2.5px solid var(--mt-gold, #B88A2A); outline-offset: 2px; } .ds-btn-note:disabled { background: var(--mt-sunk, #D9E3DA); color: var(--mt-ink-3, #486156); filter: none; cursor: not-allowed; }"
     },
     {
-      "name": "Grade Button",
+      "name": "Line Button",
       "kind": "button",
-      "refersTo": "button-grade",
-      "description": "The act of stamping. Oxblood fill, reserved for confirming a parsed transaction.",
-      "html": "<button class=\"ds-btn-grade\">Stamp it</button>",
-      "css": ".ds-btn-grade { display:block; width:100%; padding:15px 0; cursor:pointer; border:0; border-radius:3px; background:#8C3A1E; color:#EFE7D7; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; font-size:12px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; } .ds-btn-grade:hover { background:#79311A; } .ds-btn-grade:focus-visible { outline:2px solid #17150F; outline-offset:3px; }"
+      "refersTo": "button-line",
+      "description": "Secondary actions: Edit, Not mine, Try again.",
+      "html": "<button class=\"ds-btn-line\">Edit</button>",
+      "css": ".ds-btn-line { min-height: 48px; padding: 0 18px; border: 1px solid var(--mt-rule-strong, #74897B); border-radius: 999px; background: none; color: var(--mt-ink, #0A1D16); font: 700 15px \"Hanken Grotesk\", system-ui, sans-serif; cursor: pointer; } .ds-btn-line:hover { background: var(--mt-sunk, #D9E3DA); } .ds-btn-line:focus-visible { outline: 2.5px solid var(--mt-gold, #B88A2A); outline-offset: 2px; }"
     },
     {
-      "name": "Filter Chip",
+      "name": "Field Chip",
       "kind": "chip",
       "refersTo": "chip",
-      "description": "The account or month/currency filter in the top bar, at the 44px iOS target floor. Painted stand-in for the platform's own filter control.",
-      "html": "<button class=\"ds-chip\"><i class=\"ds-chip-dot\"></i>All accounts</button>",
-      "css": ".ds-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid #B6A789; border-radius:2px; min-height:44px; padding:6px 12px; background:none; cursor:pointer; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; font-size:12px; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#4A4438; } .ds-chip:hover { background:#E5DAC3; } .ds-chip:focus-visible { outline:2px solid #8C3A1E; outline-offset:1px; } .ds-chip-dot { width:7px; height:7px; border-radius:50%; background:#2F5B42; }"
+      "description": "Account, month and range filters on the engraved field.",
+      "html": "<div class=\"ds-field\"><button class=\"ds-chip\">All accounts<svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg></button></div>",
+      "css": ".ds-field { padding: 16px 20px; background: linear-gradient(160deg, var(--mt-note-2, #13604A), var(--mt-note, #0E4A38) 55%); color: var(--mt-on-note, #F2F6EE); } .ds-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); background: none; color: inherit; font: 600 14px \"Hanken Grotesk\", system-ui, sans-serif; cursor: pointer; } .ds-chip:hover { background: color-mix(in srgb, currentColor 10%, transparent); } .ds-chip:focus-visible { outline: 2.5px solid var(--mt-gold, #B88A2A); outline-offset: 2px; }"
     },
     {
-      "name": "Category Chip",
-      "kind": "chip",
-      "refersTo": "category-chip",
-      "description": "Category selection in the entry sheet and the review inbox, at the 48px target with an 8px gap to its neighbour. Selected fills oxblood.",
-      "html": "<div class=\"ds-cats\"><button class=\"ds-cat\" aria-pressed=\"true\">Transport</button><button class=\"ds-cat\" aria-pressed=\"false\">Groceries</button><button class=\"ds-cat\" disabled>Rent &mdash; recurring</button></div>",
-      "css": ".ds-cats { display:flex; flex-wrap:wrap; gap:8px; } .ds-cat { min-height:48px; padding:8px 14px; cursor:pointer; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; border:1px solid #B6A789; border-radius:2px; background:none; color:#17150F; font-size:13.5px; font-weight:500; } .ds-cat[aria-pressed=\"true\"] { background:#8C3A1E; border-color:#8C3A1E; color:#EFE7D7; } .ds-cat:disabled { opacity:.4; cursor:not-allowed; } .ds-cat:focus-visible { outline:2px solid #8C3A1E; outline-offset:2px; }"
-    },
-    {
-      "name": "Direction Segments",
+      "name": "Threaded Ledger Rows",
       "kind": "custom",
-      "refersTo": "segment",
-      "description": "Out / In / Transfer in the entry sheet, at the 48px target with the 8px target gap. Painted stand-in for the platform's segmented control.",
-      "html": "<div class=\"ds-segs\" role=\"group\" aria-label=\"Direction\"><button class=\"ds-seg\" aria-pressed=\"true\">Out</button><button class=\"ds-seg\" aria-pressed=\"false\">In</button><button class=\"ds-seg\" aria-pressed=\"false\">Transfer</button></div>",
-      "css": ".ds-segs { display:flex; gap:8px; } .ds-seg { flex:1; min-height:48px; padding:9px 0; text-align:center; cursor:pointer; border:1px solid #B6A789; border-radius:2px; background:none; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; color:#4A4438; font-size:12px; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; } .ds-seg[aria-pressed=\"true\"] { background:#17150F; color:#EFE7D7; border-color:#17150F; } .ds-seg:focus-visible { outline:2px solid #8C3A1E; outline-offset:2px; }"
+      "refersTo": "row-waiting",
+      "description": "The signature: gold windows for checked, ink line for by hand, plum dashed stub for waiting, dots for planned.",
+      "html": "<div class=\"ds-ledger\"><div class=\"ds-row ds-wait\"><b>Kwame Fuel Stn</b><span class=\"ds-amt\">−150.00</span><small>MTN MoMo · not counted yet</small></div><div class=\"ds-row ds-checked\"><b>Shoprite Accra Mall</b><span class=\"ds-amt\">−184.20</span><small>MTN MoMo · Groceries · <em>Checked</em></small></div><div class=\"ds-row ds-hand\"><b>Trotro, Madina–Circle</b><span class=\"ds-amt\">−5.00</span><small>Cash · Transport · By hand</small></div><div class=\"ds-row ds-future\"><b>Salary</b><span class=\"ds-amt ds-in\">+4,200.00</span><small>GCB Bank · every month · 28 Nov</small></div></div>",
+      "css": ".ds-ledger { background: var(--mt-paper, #E8EFE8); color: var(--mt-ink, #0A1D16); font-family: \"Hanken Grotesk\", system-ui, sans-serif; padding: 8px 0; } .ds-row { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; min-height: 66px; padding: 12px 20px 12px 52px; } .ds-row b { font-size: 15.5px; font-weight: 600; } .ds-row small { font-size: 13px; color: var(--mt-ink-3, #486156); } .ds-row em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--mt-gold-text, #775310); } .ds-amt { grid-row: 1 / span 2; grid-column: 2; font-size: 16.5px; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-in { color: var(--mt-income, #0E6A43); } .ds-row::before { content: \"\"; position: absolute; left: 26px; top: 0; bottom: 0; transform: translateX(-50%); } .ds-checked::before { width: 5px; background: repeating-linear-gradient(to bottom, var(--mt-gold) 0 9px, transparent 9px 15px); box-shadow: inset 1.5px 0 0 var(--mt-gold-hi, #E2BC5E); border-radius: 1px; } .ds-hand::before { width: 2px; background: var(--mt-ink-2, #2C463B); } .ds-future::before { width: 2px; background: repeating-linear-gradient(to bottom, var(--mt-rule-strong, #74897B) 0 2px, transparent 2px 6px); } .ds-future b, .ds-future .ds-amt:not(.ds-in) { color: var(--mt-ink-future, #465C52); } .ds-wait { margin: 0 12px 8px; padding-left: 40px; padding-right: 12px; background: var(--mt-plum-wash, #ECE2F0); border-radius: 14px; } .ds-wait::before { left: 14px; width: 2px; background: repeating-linear-gradient(to bottom, var(--mt-plum-edge, #9D78AE) 0 3px, transparent 3px 7px); } .ds-wait small { color: var(--mt-ink-2, #2C463B); }"
     },
     {
-      "name": "Ledger Row with Verification Mark",
+      "name": "Seal Button",
       "kind": "custom",
-      "refersTo": "amount",
-      "description": "Date gutter, label, counterparty, right-aligned tabular amount, and a hairline magnitude bar so the list is its own chart. Every past row declares how it got there: a stamp if a parser produced it and a person checked it, By hand if a person typed it. Future rows use Future Ink, not an opacity.",
-      "html": "<article class=\"ds-row\"><div class=\"ds-row-date\">10 NOV</div><div><div class=\"ds-row-label\">Shoprite Accra Mall</div><div class=\"ds-row-sub\">MTN MoMo &middot; Groceries <span class=\"ds-stamp\">CHECKED</span></div></div><div class=\"ds-row-amt\">&minus;184.20</div><div class=\"ds-measure\" style=\"width:46%\"></div></article><article class=\"ds-row\"><div class=\"ds-row-date\">10 NOV</div><div><div class=\"ds-row-label\">Trotro, Madina&ndash;Circle</div><div class=\"ds-row-sub\">Cash &middot; Transport <span class=\"ds-byhand\">By hand</span></div></div><div class=\"ds-row-amt\">&minus;5.00</div><div class=\"ds-measure\" style=\"width:3%\"></div></article><article class=\"ds-row ds-row-future\"><div class=\"ds-row-date\">28 NOV</div><div><div class=\"ds-row-label\">Salary</div><div class=\"ds-row-sub\">GCB Bank &middot; Income &middot; recurring</div></div><div class=\"ds-row-amt ds-in\">+4,200.00</div></article>",
-      "css": ".ds-row { display:grid; grid-template-columns:46px 1fr auto; gap:12px; align-items:baseline; padding:12px 0 8px; border-top:1px solid #D1C5AD; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; color:#17150F; font-variant-numeric:tabular-nums; } .ds-row:first-child { border-top:0; } .ds-row-date { font-size:11px; font-weight:600; letter-spacing:.04em; white-space:nowrap; color:#6B6454; padding-top:3px; } .ds-row-label { font-size:14.5px; font-weight:500; letter-spacing:-.005em; } .ds-row-sub { font-size:11.5px; color:#4A4438; margin-top:3px; letter-spacing:.02em; } .ds-row-amt { font-size:16px; font-weight:600; letter-spacing:-.02em; text-align:right; white-space:nowrap; } .ds-row-amt.ds-in { color:#2F5B42; } .ds-measure { grid-column:2 / 4; height:2px; margin-top:4px; border-radius:1px; min-width:7px; background:#17150F; opacity:.16; } .ds-row-future .ds-row-date, .ds-row-future .ds-row-label, .ds-row-future .ds-row-amt { color:#655E4E; } .ds-row-future .ds-row-amt.ds-in { color:#2F5B42; opacity:.82; } .ds-stamp { display:inline-grid; place-items:center; text-align:center; border:1px solid #8C3A1E; border-radius:2px; padding:2px 6px 3px; margin-left:8px; font-family:'Stardos Stencil',Archivo,sans-serif; font-size:11px; line-height:1.2; letter-spacing:.08em; color:#8C3A1E; transform:rotate(-6deg); opacity:.8; } .ds-byhand { display:inline-block; margin-left:8px; font-size:11px; font-weight:500; letter-spacing:0.07em; text-transform:uppercase; color:#6B6454; }"
+      "refersTo": "seal-button",
+      "description": "Category choice: engraved ring with a Bodoni initial.",
+      "html": "<div class=\"ds-seals\"><button class=\"ds-seal\" aria-pressed=\"true\"><span class=\"ds-ring\">F</span>Fuel</button><button class=\"ds-seal\" aria-pressed=\"false\"><span class=\"ds-ring\">T</span>Transport</button></div>",
+      "css": ".ds-seals { display: grid; grid-template-columns: repeat(2, 96px); gap: 8px; } .ds-seal { min-height: 80px; border-radius: 16px; border: 1px solid var(--mt-rule, #C5D3C8); background: var(--mt-surface, #F5F8F4); display: grid; justify-items: center; align-content: center; gap: 6px; font: 600 13px \"Hanken Grotesk\", system-ui, sans-serif; color: var(--mt-ink, #0A1D16); cursor: pointer; } .ds-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px double var(--mt-ink-3, #486156); display: grid; place-items: center; font: 800 16px \"Bodoni Moda\", Georgia, serif; font-variation-settings: \"opsz\" 11; } .ds-seal[aria-pressed=\"true\"] { border-color: var(--mt-note, #0E4A38); background: color-mix(in srgb, var(--mt-note, #0E4A38) 10%, var(--mt-surface, #F5F8F4)); box-shadow: inset 0 0 0 1.5px var(--mt-note, #0E4A38); } .ds-seal[aria-pressed=\"true\"] .ds-ring { border-color: var(--mt-note, #0E4A38); } .ds-seal:hover { background: var(--mt-sunk, #D9E3DA); } .ds-seal:focus-visible { outline: 2.5px solid var(--mt-gold, #B88A2A); outline-offset: 2px; }"
     },
     {
-      "name": "Review Strip",
-      "kind": "card",
-      "refersTo": "review-strip",
-      "description": "The only amber on the Ledger: a dashed strip carrying an empty stamp field and the count of parsed alerts awaiting a check. When nothing is waiting, there is no amber on the screen.",
-      "html": "<button class=\"ds-review\"><span class=\"ds-stampfield\" aria-hidden=\"true\">AWAIT<br>STAMP</span><span class=\"ds-review-copy\"><b>2 alerts parsed</b><span>KWAME FUEL STN and one more need your check.</span></span></button>",
-      "css": ".ds-review { display:flex; align-items:center; gap:12px; padding:12px; text-align:left; width:100%; background:#EADBC2; border:1.5px dashed #C2762B; border-radius:3px; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; color:#17150F; cursor:pointer; transition:background 120ms cubic-bezier(.2,.8,.25,1); } .ds-review:hover { background:#E3D2B5; } .ds-review:focus-visible { outline:2px solid #8C3A1E; outline-offset:2px; } .ds-review-copy { flex:1; font-size:13.5px; line-height:1.35; } .ds-review-copy b { display:block; font-weight:700; } .ds-review-copy > span { color:#4A4438; } .ds-stampfield { width:66px; height:46px; flex:none; display:grid; place-items:center; border:1.5px dashed #C2762B; border-radius:2px; font-family:'Stardos Stencil',Archivo,sans-serif; font-size:11px; line-height:1.2; letter-spacing:.06em; color:#854B0E; text-align:center; }"
-    },
-    {
-      "name": "The Verification Pair",
-      "kind": "custom",
-      "refersTo": "stamp",
-      "description": "The signature system. Dashed field = nobody has looked yet. Stamp = parser-sourced and checked by a person, undated because the date gutter already says it. By hand = entered by a person, which is already a human act. Every row wears one of the three.",
-      "html": "<div class=\"ds-verify\"><span class=\"ds-vf-field\">AWAIT<br>STAMP</span><span class=\"ds-vf-stamp\">CHECKED</span><span class=\"ds-vf-byhand\">By hand</span></div>",
-      "css": ".ds-verify { display:flex; align-items:center; gap:28px; padding:16px 8px; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; } .ds-vf-field { width:66px; height:46px; display:grid; place-items:center; border:1.5px dashed #C2762B; border-radius:2px; font-family:'Stardos Stencil',Archivo,sans-serif; font-size:11px; line-height:1.2; letter-spacing:.06em; color:#854B0E; text-align:center; } .ds-vf-stamp { display:inline-grid; place-items:center; text-align:center; border:1px solid #8C3A1E; border-radius:2px; padding:2px 6px 3px; font-family:'Stardos Stencil',Archivo,sans-serif; font-size:11px; line-height:1.2; letter-spacing:.08em; color:#8C3A1E; transform:rotate(-6deg); opacity:.8; } .ds-vf-byhand { font-size:11px; font-weight:500; letter-spacing:0.07em; text-transform:uppercase; color:#6B6454; }"
-    },
-    {
-      "name": "The Stamp Press",
-      "kind": "custom",
-      "refersTo": "stamp-lg",
-      "description": "The app's only authored motion. At the moment of stamping, on the Review screen, the large dated mark presses in: arrives rotated and oversized and blurred, lands past its resting angle, settles. Gated behind prefers-reduced-motion; once the row joins the ledger it wears the small undated form.",
-      "html": "<div class=\"ds-press-demo\"><span class=\"ds-stamp-lg ds-stamp-press\">CHECKED<br>10 NOV</span></div>",
-      "css": ".ds-press-demo { padding:24px 16px; font-family:Archivo,sans-serif; } .ds-stamp-lg { display:inline-grid; place-items:center; text-align:center; border:2px solid #8C3A1E; border-radius:2px; padding:6px 11px 7px; font-family:'Stardos Stencil',Archivo,sans-serif; font-size:14px; line-height:1.2; letter-spacing:.08em; color:#8C3A1E; transform:rotate(-7deg); opacity:.8; } @media (prefers-reduced-motion: no-preference) { .ds-stamp-press { animation: ds-press 320ms cubic-bezier(.16,1.1,.3,1) both; } } @keyframes ds-press { 0% { opacity:0; transform:rotate(-14deg) scale(1.9); filter:blur(1.5px); } 60% { opacity:1; transform:rotate(-5deg) scale(.97); filter:blur(0); } 100% { opacity:.88; transform:rotate(-6deg) scale(1); } }"
-    },
-    {
-      "name": "Graded Budget Tiers",
-      "kind": "custom",
-      "refersTo": "amount",
-      "description": "Budget state in the grading grammar, not a progress bar. Equal cells fill in ink up to a drawn 2px oxblood cap boundary; overspend appears as fixed-width oxblood cells past it, so 123% of cap cannot render the same as exactly 100%. The foot line adds pace and duration rather than restating the figures above.",
-      "html": "<div class=\"ds-grade-row\"><div class=\"ds-grade-head\"><span class=\"ds-grade-n\">Groceries</span><span class=\"ds-grade-v\">431 / 500</span></div><div class=\"ds-tiers\"><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier\"></i><i class=\"ds-tier\"></i><i class=\"ds-cap\"></i></div><div class=\"ds-grade-foot\"><span class=\"ds-micro\">69 left, 10 days to go</span><span class=\"ds-micro\">On pace</span></div></div><div class=\"ds-grade-row\"><div class=\"ds-grade-head\"><span class=\"ds-grade-n\">Transport</span><span class=\"ds-grade-v\" style=\"color:#8C3A1E\">246 / 200</span></div><div class=\"ds-tiers\"><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-tier ds-on\"></i><i class=\"ds-cap\"></i><i class=\"ds-tier ds-over\"></i><i class=\"ds-tier ds-over\"></i><i class=\"ds-tier ds-over-part\"></i></div><div class=\"ds-grade-foot\"><span class=\"ds-micro\" style=\"color:#8C3A1E\">Over by 46 since 06 Nov</span><span class=\"ds-micro\" style=\"color:#8C3A1E\">123% of cap</span></div></div>",
-      "css": ".ds-grade-row { padding:16px 0; border-top:1px solid #D1C5AD; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; color:#17150F; font-variant-numeric:tabular-nums; } .ds-grade-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; } .ds-grade-n { font-size:15.5px; font-weight:600; } .ds-grade-v { font-size:15px; font-weight:600; letter-spacing:-.015em; } .ds-tiers { display:flex; align-items:stretch; gap:3px; margin-top:12px; } .ds-tier { flex:1; height:14px; background:#D1C5AD; border-radius:1px; } .ds-tier.ds-on { background:#17150F; } .ds-cap { flex:none; width:2px; background:#8C3A1E; border-radius:1px; margin:0 2px; } .ds-tier.ds-over { background:#8C3A1E; flex:0 0 14px; } .ds-tier.ds-over-part { background:#8C3A1E; flex:0 0 7px; border-radius:1px; height:14px; } .ds-grade-foot { display:flex; justify-content:space-between; margin-top:8px; } .ds-micro { font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:#4A4438; }"
-    },
-    {
-      "name": "Bottom Navigation",
+      "name": "Navigation Bar (stand-in)",
       "kind": "nav",
-      "refersTo": "nav-item",
-      "description": "Four destinations on a raised oat bar. Painted stand-in: in the apps this is the Compose Material 3 navigation bar or the SwiftUI tab bar, with Material Symbols or SF Symbols respectively. What this system owns is the colour, the icon weight and the micro label register.",
-      "html": "<nav class=\"ds-nav\" aria-label=\"Sections\"><a href=\"#\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 19V5m5 14V9m5 10V7m5 12v-6\"/></svg>Ledger</a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"15\" rx=\"2\"/><path d=\"M3 10h18M8 3v4m8-4v4\"/></svg>Outlook</a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7v5l3.5 2\"/></svg>Budgets</a><a href=\"#\"><svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20a7 7 0 0 1 14 0\"/></svg>You</a></nav>",
-      "css": ".ds-nav { display:flex; background:#F7F2E7; border-top:1px solid #D1C5AD; padding:9px 8px 12px; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; } .ds-nav a { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; text-decoration:none; color:#6B6454; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; } .ds-nav a[aria-current=\"page\"] { color:#17150F; } .ds-nav a:hover { color:#4A4438; } .ds-nav a:focus-visible { outline:2px solid #8C3A1E; outline-offset:2px; border-radius:2px; } .ds-nav svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }"
+      "refersTo": "nav-badge",
+      "description": "Painted stand-in for the native bar: note-green indicator, plum waiting badge.",
+      "html": "<nav class=\"ds-nav\"><a aria-current=\"page\" href=\"#\"><span class=\"ds-ind\" data-count=\"2\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M4 6h16M4 12h16M4 18h10\"/></svg></span>Ledger</a><a href=\"#\"><span class=\"ds-ind\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4\"/><path d=\"M3 20h18\"/></svg></span>Outlook</a></nav>",
+      "css": ".ds-nav { display: grid; grid-template-columns: repeat(2, 1fr); padding: 8px; background: var(--mt-surface, #F5F8F4); border-top: 1px solid var(--mt-rule, #C5D3C8); font-family: \"Hanken Grotesk\", system-ui, sans-serif; } .ds-nav a { display: grid; justify-items: center; gap: 4px; min-height: 56px; font-size: 12px; font-weight: 600; color: var(--mt-ink-3, #486156); text-decoration: none; } .ds-ind { position: relative; width: 60px; height: 32px; border-radius: 16px; display: grid; place-items: center; } .ds-nav a[aria-current=\"page\"] { color: var(--mt-ink, #0A1D16); font-weight: 800; } .ds-nav a[aria-current=\"page\"] .ds-ind { background: color-mix(in srgb, var(--mt-note, #0E4A38) 16%, transparent); color: var(--mt-note, #0E4A38); } .ds-nav a:hover .ds-ind { background: color-mix(in srgb, currentColor 10%, transparent); } .ds-nav a:focus-visible { outline: 2.5px solid var(--mt-gold, #B88A2A); outline-offset: 2px; } .ds-ind[data-count]::after { content: attr(data-count); position: absolute; top: -7px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--mt-plum, #5A2770); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }"
     },
     {
-      "name": "Primary Action Control",
-      "kind": "button",
-      "refersTo": "fab",
-      "description": "The add action, low and right for one-handed reach, wearing a 6px ground-coloured ring so it reads as floating rather than punching through the row beneath. Painted stand-in: a Material 3 FAB on Android, a navigation-bar or sheet primary action on iOS.",
-      "html": "<div class=\"ds-fab-wrap\"><button class=\"ds-fab\" aria-label=\"New entry\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></svg></button></div>",
-      "css": ".ds-fab-wrap { padding:20px; background:#EFE7D7; display:inline-block; } .ds-fab { width:56px; height:56px; border:0; border-radius:3px; background:#8C3A1E; color:#EFE7D7; display:grid; place-items:center; cursor:pointer; box-shadow:0 0 0 6px #EFE7D7, 0 2px 4px rgba(23,21,15,.10), 0 6px 18px rgba(23,21,15,.10); transition:transform 120ms cubic-bezier(.2,.8,.25,1); } .ds-fab svg { width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:2.1; stroke-linecap:round; stroke-linejoin:round; } .ds-fab:hover { transform:translateY(-1px); } .ds-fab:active { transform:translateY(1px); } .ds-fab:focus-visible { outline:2px solid #17150F; outline-offset:3px; }"
-    },
-    {
-      "name": "Amount Entry Figure",
-      "kind": "input",
-      "refersTo": "amount-hero",
-      "description": "There is no boxed text input in this system. Amount entry is the figure itself on the oat ground, with an oxblood caret beside it.",
-      "html": "<div class=\"ds-entryfig\" aria-label=\"Amount, 5 cedis\"><span class=\"ds-cur\">GHS</span>5<span class=\"ds-caret\" aria-hidden=\"true\"></span></div>",
-      "css": ".ds-entryfig { display:flex; align-items:baseline; gap:8px; font-family:Archivo,'Helvetica Neue',system-ui,sans-serif; font-variant-numeric:tabular-nums; color:#17150F; font-size:54px; font-weight:600; letter-spacing:-0.035em; padding:24px 0 8px; } .ds-cur { font-size:22px; font-weight:600; letter-spacing:0; color:#4A4438; } .ds-caret { display:inline-block; width:3px; height:46px; background:#8C3A1E; margin-left:2px; } @media (prefers-reduced-motion: no-preference) { .ds-caret { animation:ds-blink 1.1s steps(1,end) infinite; } } @keyframes ds-blink { 50% { opacity:0; } }"
+      "name": "Budget Hatch",
+      "kind": "custom",
+      "refersTo": "budget",
+      "description": "Cap at 80% of the track, seal pin at the cap, vermilion cross-hatch past it, plum even-pace tick.",
+      "html": "<div class=\"ds-budget\"><div class=\"ds-head\"><span>Transport</span><b>46<small>over</small></b></div><div class=\"ds-hatch\"><div class=\"ds-track\"><div class=\"ds-fill\"></div></div><div class=\"ds-past\"></div><i class=\"ds-pace\"></i><i class=\"ds-pin\"></i></div></div>",
+      "css": ".ds-budget { padding: 18px 20px; background: var(--mt-paper, #E8EFE8); color: var(--mt-ink, #0A1D16); font-family: \"Hanken Grotesk\", system-ui, sans-serif; } .ds-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; } .ds-head b { font: 800 26px \"Bodoni Moda\", Georgia, serif; font-variation-settings: \"opsz\" 11; color: var(--mt-vermilion, #B0301B); } .ds-head small { font: 600 13px \"Hanken Grotesk\", system-ui, sans-serif; color: var(--mt-ink-3, #486156); margin-left: 4px; } .ds-hatch { position: relative; height: 26px; margin-top: 10px; } .ds-track { position: absolute; left: 0; top: 7px; height: 12px; width: 80%; border-radius: 6px; background: var(--mt-sunk, #D9E3DA); overflow: hidden; } .ds-fill { position: absolute; inset: 0; background: repeating-linear-gradient(115deg, var(--mt-ink, #0A1D16) 0 1.4px, transparent 1.4px 4px); } .ds-past { position: absolute; top: 7px; height: 12px; left: 80%; width: 18.4%; border-radius: 0 6px 6px 0; background: repeating-linear-gradient(115deg, var(--mt-vermilion, #B0301B) 0 1.6px, transparent 1.6px 4px), repeating-linear-gradient(65deg, var(--mt-vermilion, #B0301B) 0 1.2px, transparent 1.2px 4px); } .ds-pace { position: absolute; left: 53%; top: 3px; width: 2px; height: 20px; background: var(--mt-plum, #5A2770); } .ds-pin { position: absolute; left: 80%; top: 0; width: 22px; height: 22px; transform: translateX(-50%); border-radius: 50%; background: var(--mt-paper, #E8EFE8); border: 3px double var(--mt-vermilion, #B0301B); }"
     }
   ],
   "narrative": {
-    "northStar": "Cocoa Grade Stencil",
-    "overview": "The world is taken from Ghana's cocoa grading and bagging line: oat jute under near-black stencil ink, grade marks pressed in oxblood, everything ruled on a hard cell. It lends this app four things and nothing else — the type register, the palette, the density, and one signature move. It does not lend navigation, control shape, sheet behaviour, gestures or system motion. Everything a cocoa shed does not need, this app does not have.\n\nThe thesis the build defends is that the act of checking should be visible. A money app's default arrangement — gradient hero balance, carousel of account cards, donut of categories — shows a total and hides which rows a human has actually verified. Here the screen is one continuous ledger running through today into future pending rows; the only coloured object above it is the strip saying machine guesses are still waiting for you; and every settled row declares how it got there, either with a pressed stamp or with a by-hand mark. Hierarchy comes from scale contrast alone: monumental tabular figures set against small uppercase labels tracked open, with no weight tricks, no boxes, no cards stacked for emphasis.\n\nThe light scheme is the default because the confirmed usage scene is direct Ghanaian sunlight. That one fact drove the whole palette: oat ground rather than white, near-black ink rather than grey, and no state carried by a transparency. Every text and mark pair is measured against its own background and held above WCAG AA 4.5:1 in both schemes — the quietest pair in the system, the date gutter on oat, sits at 4.78:1, and future rows get their own ink colour (5.23:1) rather than a faded one. Dark is the evening sit-down review: roasted, warm-black, not an inversion.",
+    "northStar": "The Security Thread",
+    "overview": "moneytrack is drawn as banknote security printing. A pale sage security paper carries green-black ink; the top of the main screens is an engraved intaglio-green field with hypotrochoid guilloche and an iris shift into plum in its top-right corner; and a windowed gold security thread runs down the left edge of the ledger. On a banknote the thread is the thing you hold up to the light to know the note is real. Here it marks the rows a person has actually checked, and it breaks where nobody has. That is the whole idea: a money app that shows which numbers you have verified, instead of a gradient total, an account carousel and a category donut.\n\nThe world lends type, palette, density and one signature move. It does not lend navigation, control shapes, sheets, gestures or system motion; those stay native on each OS. Android leans Material 3 with Hanken Grotesk as the interface face; iPhone is iOS 26 with SF Pro and Liquid Glass on the functional layer only. The per-OS mapping lives in `design/ADAPTIVE.md` and is authoritative; this file does not repeat it. The `.mt-*` classes in `design/tokens/app.css` are painted stand-ins for the HTML references, not a component library to port.\n\nDensity is a working ledger's: one continuous threaded list through today, 66px rows, day groups with their totals, planned rows below a double-ruled Today line. Everything is tuned for four scenes: one-handed on the move, direct sunlight, a low-end Android on a small screen, and an unhurried evening review in the dark scheme. All figures, merchants and dates in the references are invented sample data. There are no users.",
     "keyCharacteristics": [
-      "Oat ground (#EFE7D7), never white; near-black stencil ink, never grey body text.",
-      "Monumental tabular figures against small uppercase labels tracked +0.07em — scale contrast is the only hierarchy device.",
-      "One continuous ledger through a ruled oxblood TODAY line, not a dashboard of tiles.",
-      "Every past row declares its verification state: a pressed stamp or a by-hand mark.",
-      "A 4dp cell grid nothing sits off, and platform touch-target floors nothing falls under.",
-      "One colour, one job: oxblood, leaf green, tally amber each mean exactly one thing.",
-      "One authored motion moment in the whole app: the stamp pressing."
+      "One threaded ledger, history and plan in a single list, with today as a double rule.",
+      "Gold thread windows mean checked; a plain ink line means typed by hand; a plum dashed stub means waiting for your check; dots mean planned.",
+      "Bodoni Moda for figures, always at the low-contrast optical size; a grotesque for every word.",
+      "Engraved linework (guilloche, hatching, seals) generated from one hypotrochoid, never imaged.",
+      "Every mark colour has one job. Contrast is measured, and holds in sunlight.",
+      "One authored motion, the weave, behind reduced motion."
     ],
     "rules": [
-      { "name": "The One Job Rule", "body": "Oxblood is the stamp, today's rule and the cap boundary with everything past it. Green is money in and within-budget. Amber means awaiting your check and nothing else. A colour never does a second job, and no new accent is added to cover a new meaning — find the meaning a shape can carry instead.", "section": "colors" },
-      { "name": "The Sunlight Floor Rule", "body": "Light is the default scheme because the screen fights daylight. Every text or mark against its own background is measured and held above 4.5:1 before it ships. A value is never lowered to make a layout work.", "section": "colors" },
-      { "name": "The Colour-Not-Opacity Rule", "body": "A quieter state gets its own token, not a transparency on a louder one. Future rows use Future Ink because the faded version of ink computed to about 3.7:1 on oat and failed. Opacity is for decoration — the magnitude bar, the TODAY rule's hairline — never for text.", "section": "colors" },
-      { "name": "The Monochrome Rule", "body": "Meaning is never carried by colour alone. Income is green and signed; expense is ink and carries a minus. Over-budget is oxblood and sits past a drawn boundary. Checked is a stamp; hand-entered is a word. Read any screen in greyscale and nothing is lost.", "section": "colors" },
-      { "name": "The Stencil-In-The-Stamp Rule", "body": "Stardos Stencil appears nowhere except inside a stamp or a stamp field. Not in headings, not in the balance, not in the logo. Its rarity is the whole reason the stamp reads as a mark rather than as styling.", "section": "typography" },
-      { "name": "The 11px Floor Rule", "body": "Nothing that carries state is set below 11px — including the stamp, which is why the stamp face is its own token rather than whatever size happens to fit the row. Type follows the system size setting on both platforms; a mark that shrinks out of legibility is a mark that stopped working.", "section": "typography" },
-      { "name": "The Scale-Contrast Rule", "body": "Hierarchy comes from the gap between a monumental figure and a small tracked label. No decorative weight jumps, no coloured headings, no boxes drawn around text to promote it.", "section": "typography" },
-      { "name": "The Tabular Rule", "body": "Every figure, everywhere, is tabular. Amounts are right-aligned so decimal points stack.", "section": "typography" },
-      { "name": "The 4dp Cell Rule", "body": "Every margin, padding and gap resolves to a step on the cell scale. If a value needs to be 13px, the layout is wrong, not the scale.", "section": "layout" },
-      { "name": "The Target Floor Rule", "body": "No interactive control is smaller than 48x48, and no two adjacent ones sit closer than 8px. Visual compactness never buys itself out of a hit area; shrink the padding's appearance, not the target.", "section": "layout" },
-      { "name": "The One Scroll Rule", "body": "A screen has exactly one scrolling region. Chrome, balance and the review strip are fixed; nested scrollers and horizontal carousels do not exist here.", "section": "layout" },
-      { "name": "The No-Halo Rule", "body": "A shadow has an offset. A symmetrical blur with no offset, a coloured glow, or a spread-only ring is not depth in this world. The one spread in the system is the ground ring, and it is a cut-out, not a glow: it is the page colour, never a tint.", "section": "elevation" },
-      { "name": "The Flat-At-Rest Rule", "body": "Rows, cards, sheets and the navigation bar carry no shadow. Separation is a hairline or a tonal step. Only the floating action control lifts.", "section": "elevation" },
-      { "name": "The Dashed-Means-Unverified Rule", "body": "A dashed border is reserved for a thing the user has not yet checked. Never use dashes as decoration, as an empty-state flourish, or as a dividing line.", "section": "shapes" },
-      { "name": "The Painted-Surfaces-Only Rule", "body": "The 2-4px radii apply to what the world paints. A control's corner belongs to the platform.", "section": "shapes" }
+      {
+        "name": "The One Job Rule",
+        "body": "Plum means waiting for your check, and the even-pace tick. Gold means checked. Vermilion means below zero, past a cap, or an error. None of them is ever used for decoration or for a second meaning.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gold Is Not Text Rule",
+        "body": "`gold` and `gold-hi` are graphic: thread, caret, focus ring. Any gold word is set in `gold-text`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Spending Is Not An Error Rule",
+        "body": "Money out is ink in the ledger and slate in charts. Vermilion is kept for real trouble.",
+        "section": "colors"
+      },
+      {
+        "name": "The Colour Not Opacity Rule",
+        "body": "A quieter state gets its own measured colour (`ink-future`, `ink-3`), never a transparency over ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Low-Contrast Cut Rule",
+        "body": "Bodoni Moda is set only at `opsz` 11. The high-contrast optical sizes lost their hairlines in sunlight: the minus sign and the 4 disappeared.",
+        "section": "typography"
+      },
+      {
+        "name": "The Grotesque Minus Rule",
+        "body": "A leading minus on a Bodoni figure is set in the interface face (`.sign`, Hanken on Android, SF Pro on iPhone), because Bodoni's minus is a hairline. Use the true minus sign (−), never a hyphen.",
+        "section": "typography"
+      },
+      {
+        "name": "The Figures Only Rule",
+        "body": "Bodoni is for figures. Its one other use in the app is the single initial inside a category seal. Words, labels and headings are always the interface face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Glass Is Furniture Rule",
+        "body": "Liquid Glass never sits on content. Rows, waiting stubs, the note field and charts stay paper and ink.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Halo Rule",
+        "body": "Depth is offset plus blur. No coloured glows, no zero-offset blur rings.",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do give every past row a verification mark: a stamp if a parser produced it and a person checked it, \"By hand\" if a person typed it.",
-      "Do set every figure in tabular numerals and right-align amounts so decimals stack.",
-      "Do build hierarchy from scale contrast — a 54px figure against a 12px tracked uppercase label — rather than from weight, colour or enclosure.",
-      "Do keep each mark to its single job: oxblood for the stamp, today's rule and the cap boundary; green for money in and within-budget; amber for awaiting your check.",
-      "Do give a quieter state its own colour token, the way future rows use Future Ink.",
-      "Do reserve the dashed 1.5px edge for anything unverified, and switch it to a solid stamp the moment it is checked.",
-      "Do resolve every spacing value to the 4dp cell scale, with a 20px gutter on every screen, and size every control to the 48px target with an 8px gap to its neighbour.",
-      "Do keep anything that carries state at 11px or above, including the stamp.",
-      "Do measure each new text-on-background pair and keep it above 4.5:1 in both schemes before shipping it.",
-      "Do draw magnitude into the row itself (the 2px bar) rather than adding a separate chart.",
-      "Do read design/ADAPTIVE.md before building any screen, and use the platform's own navigation, sheets, dialogs, controls, shapes, back behaviour and transition motion, painted with these tokens."
+      "**Do** run the gold thread only down rows a person has checked: 5px, 9 on, 6 off, 1.5px highlight.",
+      "**Do** set every big figure in Bodoni Moda at `opsz` 11, with the minus in the interface face.",
+      "**Do** keep row amounts, labels and all words in Hanken Grotesk on Android and SF Pro on iPhone.",
+      "**Do** pair every money-in figure with a `+` so income reads in monochrome.",
+      "**Do** give quieter states their own measured colour (`ink-future` 6.16:1, `ink-3` 5.75:1).",
+      "**Do** use `rule-strong` (3.2:1) for any stroke that defines a control.",
+      "**Do** spend note green on one primary action per view.",
+      "**Do** generate guilloche, seals and pins from the hypotrochoid; port the function, never ship SVG.",
+      "**Do** keep the weave behind the reduced-motion setting and show the settled thread instead.",
+      "**Do** design the dark scheme as deep green paper and test it on its own.",
+      "**Do** keep 48px targets on Android and 44pt on iPhone, 8px apart, and nothing stateful under 11px."
     ],
     "donts": [
-      "Don't use Stardos Stencil outside a stamp or a stamp field.",
-      "Don't reimplement .mt-nav, .mt-fab, .mt-chip, .mt-seg or .mt-btn as custom composables or custom SwiftUI views — they are painted stand-ins for native controls in these HTML references.",
-      "Don't apply the 2-4px radii to a native control; a control's corner belongs to the platform.",
-      "Don't fade text to signal a quieter state. An opacity on type is how the old future row failed AA.",
-      "Don't put a date on the small row stamp; the date gutter already carries it. The dated form is the large mark, at the moment of stamping.",
-      "Don't add a progress bar, ring, donut or percentage-as-fill anywhere — budget state is graded tiers against a drawn cap, and category magnitude is the in-row bar.",
-      "Don't let a budget at 123% of cap render the same as one at exactly 100%.",
-      "Don't repeat in a foot line what the figures directly above it already say.",
-      "Don't introduce a gradient, a hero wash, an account carousel or a tile dashboard; the ledger is one continuous list through today.",
-      "Don't give a colour a second meaning or add a fourth accent. If a new state needs expressing, find a shape or a word for it.",
-      "Don't use a shadow without an offset, or a coloured spread; depth is tonal steps and hairlines, and the only spread in the system is the ground-coloured ring that cuts the floating control free.",
-      "Don't carry meaning in colour alone — every state must survive greyscale.",
-      "Don't add a second animated moment. The stamp press is the app's only authored motion; everything else is the platform's.",
-      "Don't write a hex literal into a component. Every colour in app.css resolves to a token, hover and backdrop values included, and new work keeps it that way."
+      "**Don't** use plum, gold or vermilion for anything but their one job.",
+      "**Don't** set any word in gold or gold-hi; use `gold-text`.",
+      "**Don't** colour spending vermilion; money out is ink in the ledger and slate in charts.",
+      "**Don't** fade a row or label with opacity to make it quieter.",
+      "**Don't** use Bodoni's high-contrast optical sizes or its minus sign.",
+      "**Don't** put Liquid Glass on rows, stubs, the note field or charts.",
+      "**Don't** let the world supply navigation, sheets, back behaviour or control shapes; those are native.",
+      "**Don't** port the `.mt-*` classes as a component library.",
+      "**Don't** add a second authored animation beside the weave.",
+      "**Don't** use a gradient hero balance, an account-card carousel or a category donut as the opening view.",
+      "**Don't** present sample figures, merchants or dates as real users or usage."
     ]
   }
 }

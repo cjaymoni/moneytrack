@@ -119,7 +119,8 @@ pub enum StoreError {
 
     /// Two devices made rows that cannot both stand: two limits on the same spending over
     /// the same dates, two rows for one bank reference or one planned date, or a row left
-    /// pointing at an account now in another currency.
+    /// pointing at an account now in another currency. Also an edit made over a row that
+    /// changed after the person opened it, here or by sync.
     ///
     /// Waiting does not settle it; a person, or a merge rule still to come, does. Nothing
     /// was written.

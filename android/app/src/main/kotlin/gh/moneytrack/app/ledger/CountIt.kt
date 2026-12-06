@@ -27,7 +27,7 @@ import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.TypedAmount
 import gh.moneytrack.app.ui.balanceText
-import gh.moneytrack.app.ui.inkButton
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.app.ui.reported
 import gh.moneytrack.app.ui.signedText
@@ -173,14 +173,14 @@ fun CountIt(viewModel: CountItViewModel, accountName: String, currency: String, 
                 Text(
                     "Check your wallet, MoMo or bank app. If it's different from the balance here, we add one adjustment so the two match.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MoneytrackTheme.palette.inkSecondary,
+                    color = MoneytrackTheme.palette.ink2,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
                     TextButton(onClick = viewModel::close) { Text("Close") }
                     Button(
                         onClick = viewModel::count,
                         enabled = !state.isSaving,
-                        colors = inkButton(),
+                        colors = noteButton(),
                         modifier = Modifier.weight(1f),
                     ) { Text(if (state.isSaving) "Checking" else "Update") }
                 }

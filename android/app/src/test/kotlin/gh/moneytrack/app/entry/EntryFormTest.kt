@@ -221,4 +221,38 @@ class EntryFormTest {
         assertTrue(picked.isDateByHand)
         assertEquals(yesterday, picked.asOf(today.plusDays(1)).date)
     }
+
+    @Test
+    fun `a move goes to the account picked, labelled with it, and takes no category`() {
+        val fields = EntryFields(amount = "200", counterparty = "Kofi", categoryId = "food", date = today).moving(fallbackTo = "bank")
+
+        val ready = assertIs<EntryCheck.Ready>(checkEntry(fields, "GHS", null, now, zone, toAccountName = "GCB current"))
+
+        assertEquals("bank", ready.entry.toAccountId)
+        assertEquals("To GCB current", ready.entry.label)
+        assertNull(ready.entry.categoryId)
+        assertNull(ready.entry.counterparty)
+        assertEquals(20_000, ready.entry.minorUnits)
+    }
+
+    @Test
+    fun `a move with nowhere to go is refused on that field`() {
+        val fields = EntryFields(amount = "200", date = today).moving(fallbackTo = null)
+
+        val refused = assertIs<EntryCheck.Refused>(checkEntry(fields, "GHS", null, now, zone))
+
+        assertEquals(setOf(EntryField.TO_ACCOUNT), refused.problems.keys)
+    }
+
+    @Test
+    fun `leaving move for out or in drops the move but remembers where it was going`() {
+        val moving = EntryFields(date = today).moving(fallbackTo = "bank").copy(toAccountId = "cash")
+
+        val out = moving.directed(Direction.OUT)
+
+        assertFalse(out.isMove)
+        assertEquals("cash", out.moving(fallbackTo = "bank").toAccountId)
+        assertNull(moving.suggestionQuery, "a move is never filed, so nothing is suggested")
+        assertTrue(moving.directed(Direction.IN).direction == Direction.IN)
+    }
 }

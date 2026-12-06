@@ -7,10 +7,20 @@
 
 use rusqlite::Connection;
 
+use crate::counts;
 use crate::error::StoreError;
+use crate::rekey;
 
 /// The schema this build runs.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 4;
+
+/// The revision that renames planned rows and starters to the ids every device gives them,
+/// in Rust after its script (`crate::rekey`).
+const SHARED_IDS_REVISION: i64 = 3;
+
+/// The revision that gives the adjustments already written the counts they settle, in Rust
+/// after its script (`crate::counts`).
+const COUNTS_REVISION: i64 = 4;
 
 /// Every revision, in order: the script that takes a file from the previous version to this
 /// one. `include_str!` rather than copies, so each revision is one file. A revision is never
@@ -18,6 +28,8 @@ pub const SCHEMA_VERSION: i64 = 2;
 const REVISIONS: &[(i64, &str)] = &[
     (1, include_str!("../../../db/sqlite/0001_init.sql")),
     (2, include_str!("../../../db/sqlite/0002_import.sql")),
+    (3, include_str!("../../../db/sqlite/0003_shared_ids.sql")),
+    (4, include_str!("../../../db/sqlite/0004_counts.sql")),
 ];
 
 /// Brings an open connection up to [`SCHEMA_VERSION`].
@@ -58,6 +70,13 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
         transaction.execute_batch(script).map_err(|error| {
             StoreError::database(format!("apply schema revision {revision}"), &error)
         })?;
+        // The revisions with a step SQL cannot do: one needs a hash, one a balance walk.
+        if *revision == SHARED_IDS_REVISION {
+            rekey::rekey_shared_rows(&transaction)?;
+        }
+        if *revision == COUNTS_REVISION {
+            counts::fill_in_counts(&transaction)?;
+        }
     }
     transaction
         .commit()

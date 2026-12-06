@@ -249,4 +249,43 @@ class LedgerViewTest {
 
     private suspend fun viewAt(ledger: Ledger, account: AccountDto, at: Instant, zone: ZoneId) =
         ledgerView(account, ledger.walk(account), ledger.balance(account.id, BalanceBasis.CONFIRMED), emptyList(), at, zone)
+
+    @Test
+    fun `a move's side knows its move, and a due row says what marking it does`() = runTest {
+        val ledger = testLedger.open()
+        val cash = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 50_000)
+        val bank = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
+        val yesterday = now.minus(Duration.ofDays(1))
+        val legs = ledger.recordTransfer(cash.id, bank.id, 20_000, "GHS", "To Bank", bookedAt = yesterday, status = TxStatus.PENDING)
+        ledger.record(accountId = cash.id, direction = Direction.OUT, minorUnits = 1_000, currency = "GHS", label = "Water bill", bookedAt = yesterday, status = TxStatus.PENDING)
+        ledger.record(accountId = cash.id, direction = Direction.IN, minorUnits = 3_000, currency = "GHS", label = "Susu", bookedAt = yesterday, status = TxStatus.PENDING)
+
+        val view = ledgerView(cash, ledger.walk(cash), ledger.balance(cash.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
+
+        val byLabel = view.past.associateBy { it.label }
+        assertEquals(legs[0].transferId, byLabel.getValue("To Bank").transferId)
+        assertEquals(null, byLabel.getValue("Water bill").transferId)
+        assertEquals(
+            mapOf("To Bank" to "Mark as moved", "Water bill" to "Mark as paid", "Susu" to "Mark as received"),
+            view.past.associate { it.label to it.settleLabel },
+        )
+    }
+
+    @Test
+    fun `each kind of row opens its own way`() = runTest {
+        val ledger = testLedger.open()
+        val cash = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 50_000)
+        val bank = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
+        val earlier = now.minus(Duration.ofDays(2))
+        val legs = ledger.recordTransfer(cash.id, bank.id, 20_000, "GHS", "To Bank", bookedAt = earlier, status = TxStatus.CONFIRMED)
+        ledger.record(accountId = cash.id, direction = Direction.OUT, minorUnits = 1_000, currency = "GHS", label = "Water bill", bookedAt = earlier)
+        ledger.reconcile(cash.id, uniffi.mt_ffi.MoneyDto(25_000, "GHS"), now.minus(Duration.ofDays(1)))
+
+        val view = ledgerView(cash, ledger.walk(cash), ledger.balance(cash.id, BalanceBasis.CONFIRMED), emptyList(), now, zone)
+        val openings = view.past.associate { it.label to opening(it) }
+
+        assertEquals(RowOpening.Move(legs[0].transferId!!), openings.getValue("To Bank"))
+        assertEquals(RowOpening.Edit, openings.getValue("Water bill"))
+        assertEquals(RowOpening.Correction, view.past.single { it.isCorrection }.let(::opening))
+    }
 }

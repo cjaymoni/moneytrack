@@ -17,12 +17,8 @@ import uniffi.mt_ffi.RecurrenceFreq
 // What the budgets and repeating screens say, as plain functions of Rust's figures. This
 // wording is the app's own, and the one the Mac app follows.
 
-/** Basis points in a whole, and in each tenth of the meter. */
+/** Basis points in a whole. */
 private const val WHOLE_BPS = 10_000
-private const val TENTH_BPS = 1_000
-
-/** The meter's cells either side of the limit. */
-const val METER_TENTHS = 10
 
 /** What Rust reports for spending so far past the limit that the count stopped. */
 private const val FAR_PAST_BPS = 65_535
@@ -39,18 +35,38 @@ fun periodWord(period: BudgetPeriod): String = when (period) {
 /** How much of the limit is used: "85%", or "far past" once Rust stopped counting. */
 fun usedLabel(usedBps: Int): String = if (usedBps >= FAR_PAST_BPS) "far past" else "${usedBps / 100}%"
 
+/** Where the limit sits along the track: 80% across, so spending up to 125% still fits. */
+const val CAP_AT = 0.8f
+
+/** The most the track shows, as a share of the limit: past this it is simply full. */
+private const val TRACK_BPS = WHOLE_BPS * 5 / 4
+
 /**
- * The meter, as whole tenths: filled up to the limit, then past it, with a half cell for
- * a part-tenth past it. Partial tenths before the limit are not drawn: a
- * cell is either spent or not.
+ * The meter, as shares of the track's width: [spent] is hatched in ink up to the limit, and
+ * [past] runs on from the limit in vermilion cross-hatch. Both are 0 to 1 of the track.
  */
-data class Meter(val filled: Int, val past: Int, val hasHalf: Boolean)
+data class Meter(val spent: Float, val past: Float)
 
 fun meter(usedBps: Int): Meter {
-    val filled = minOf(usedBps / TENTH_BPS, METER_TENTHS)
-    val beyond = maxOf(usedBps - WHOLE_BPS, 0)
-    val past = minOf(beyond / TENTH_BPS, METER_TENTHS)
-    return Meter(filled = filled, past = past, hasHalf = past < METER_TENTHS && beyond % TENTH_BPS > 0)
+    val shown = usedBps.coerceIn(0, TRACK_BPS)
+    val spent = minOf(shown, WHOLE_BPS) / WHOLE_BPS.toFloat() * CAP_AT
+    val past = maxOf(shown - WHOLE_BPS, 0) / WHOLE_BPS.toFloat() * CAP_AT
+    return Meter(spent = spent, past = past)
+}
+
+/**
+ * Where an even pace would have spending by the end of [today], as a share of the track: the
+ * plum tick. Counts days, both ends included, so the last day of a period sits on the limit.
+ *
+ * @throws java.time.format.DateTimeParseException if either date is not ISO.
+ */
+fun paceAt(periodStartsOn: String, periodEndsOn: String, today: LocalDate): Float {
+    val start = LocalDate.parse(periodStartsOn)
+    val end = LocalDate.parse(periodEndsOn)
+    val total = ChronoUnit.DAYS.between(start, end) + 1
+    if (total <= 0) return CAP_AT
+    val gone = (ChronoUnit.DAYS.between(start, today) + 1).coerceIn(0, total)
+    return gone.toFloat() / total * CAP_AT
 }
 
 /** The line under a budget's meter, left and right, and whether it is over. */

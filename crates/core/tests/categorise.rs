@@ -419,6 +419,7 @@ fn history_skips_rows_that_cannot_teach_anything() {
 fn a_transfer_leg_never_teaches_a_category_because_it_never_has_one() {
     let history = HistoryIndex::build(&[Transaction {
         transfer_id: Some(id()),
+        counted: None,
         category_id: None,
         ..past("To GCB", Some("GCB"), id(), -1)
     }]);

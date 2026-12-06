@@ -194,6 +194,38 @@ pub fn preview(bytes: &[u8], delimiter: Option<Delimiter>) -> Result<Preview, In
     Ok(Preview { delimiter, rows })
 }
 
+/// Whether `mapping`'s date column reads as dates, in its order of day, month and year, in
+/// the rows of a [`preview`].
+///
+/// An account's saved mapping is where the next import starts, but banks change their
+/// exports and people pick the wrong account. A mapping whose dates don't read is the
+/// clearest sign it describes some other file, so the form should be guessed afresh rather
+/// than left to refuse every line.
+///
+/// Rows below the header count when they hold anything; one too short to reach the date
+/// column counts as a date that does not read. At least half must read, and at least one,
+/// because exports put lines such as "Closing balance" in the date column below the
+/// movements.
+#[must_use]
+pub fn dates_fit(rows: &[Vec<String>], mapping: &Mapping) -> bool {
+    let first_line = usize::from(mapping.skip_rows) + usize::from(mapping.has_header);
+    let column = usize::from(mapping.date);
+    let (mut read, mut looked_at) = (0usize, 0usize);
+    for row in rows.iter().skip(first_line) {
+        if row.iter().all(|cell| cell.trim().is_empty()) {
+            continue;
+        }
+        looked_at += 1;
+        let reads = row
+            .get(column)
+            .is_some_and(|cell| text::parse_date(cell, mapping.date_format).is_some());
+        if reads {
+            read += 1;
+        }
+    }
+    read > 0 && read * 2 >= looked_at
+}
+
 /// Guesses the delimiter from the first lines of a file.
 ///
 /// The one whose count per line is the same, and highest, across the most lines wins;

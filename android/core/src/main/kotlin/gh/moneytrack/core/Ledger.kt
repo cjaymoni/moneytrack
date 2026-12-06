@@ -44,6 +44,7 @@ import uniffi.mt_ffi.NewBudgetDto
 import uniffi.mt_ffi.NewCategoryDto
 import uniffi.mt_ffi.NewRecurringDto
 import uniffi.mt_ffi.NewTransactionDto
+import uniffi.mt_ffi.NewTransferDto
 import uniffi.mt_ffi.OutlookDto
 import uniffi.mt_ffi.ReconciledDto
 import uniffi.mt_ffi.RecurringRuleDto
@@ -53,10 +54,13 @@ import uniffi.mt_ffi.StatementFormat
 import uniffi.mt_ffi.Store
 import uniffi.mt_ffi.TopUpDto
 import uniffi.mt_ffi.TransactionDto
+import uniffi.mt_ffi.TransactionEditDto
 import uniffi.mt_ffi.TrendDto
 import uniffi.mt_ffi.TxSource
 import uniffi.mt_ffi.TxStatus
 import uniffi.mt_ffi.WalkDto
+import uniffi.mt_ffi.WhatIfDto
+import uniffi.mt_ffi.WhatIfSuggestionDto
 import uniffi.mt_ffi.formatAmount
 import uniffi.mt_ffi.openStore
 import uniffi.mt_ffi.parseAmount
@@ -135,9 +139,41 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     /** Every category, in display order. */
     suspend fun categories(): List<CategoryDto> = store.categories()
 
-    /** Files a row under [categoryId], or under none when it is null; returns the row as it stands. */
-    suspend fun setCategory(transactionId: String, categoryId: String?): TransactionDto =
-        store.setCategory(transactionId, categoryId)
+    /**
+     * Changes a row already written; its account stays the same. [expectedUpdatedAt] is the
+     * row's `sync.updatedAt` as it was read, so a row that changed meanwhile, here or by sync,
+     * is refused rather than overwritten; null writes regardless. The store also refuses one
+     * side of a move and a balance correction, each with its reason.
+     */
+    suspend fun editTransaction(
+        transactionId: String,
+        direction: Direction,
+        minorUnits: Long,
+        currency: String,
+        label: String,
+        bookedAt: Instant,
+        status: TxStatus,
+        counterparty: String?,
+        categoryId: String?,
+        note: String?,
+        expectedUpdatedAt: String?,
+    ): TransactionDto = store.editTransaction(
+        transactionId,
+        TransactionEditDto(
+            direction = direction,
+            amount = MoneyDto(minorUnits = minorUnits, currency = currency),
+            bookedAt = WIRE.format(bookedAt),
+            categoryId = categoryId,
+            label = label,
+            counterparty = counterparty,
+            note = note,
+            status = status,
+            expectedUpdatedAt = expectedUpdatedAt,
+        ),
+    )
+
+    /** One live row by id; throws [StoreException.NotFound] once it has been deleted. */
+    suspend fun transaction(transactionId: String): TransactionDto = store.transaction(transactionId)
 
     /**
      * Proposes a category for a row being typed: rules first, then the most recent row that
@@ -225,6 +261,47 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
      */
     suspend fun outlook(from: Instant, days: Int): List<OutlookDto> =
         store.outlook(WIRE.format(from), days.toUShort())
+
+    /**
+     * The outlook with [whatIfs] applied to the planned rows first. Nothing is written: a
+     * what-if lives only in the forecast it was asked of.
+     */
+    suspend fun outlook(from: Instant, days: Int, whatIfs: List<WhatIfDto>): List<OutlookDto> =
+        store.outlookWhatIf(WIRE.format(from), days.toUShort(), whatIfs)
+
+    /** What-ifs worth offering over the window, at most one of each kind. */
+    suspend fun whatIfSuggestions(from: Instant, days: Int): List<WhatIfSuggestionDto> =
+        store.whatIfSuggestions(WIRE.format(from), days.toUShort())
+
+    /**
+     * Moves money between two of the person's own accounts, in the same currency. Both sides
+     * are written or neither is; they come back with the side leaving first.
+     */
+    suspend fun recordTransfer(
+        fromAccountId: String,
+        toAccountId: String,
+        minorUnits: Long,
+        currency: String,
+        label: String,
+        bookedAt: Instant = Instant.now(),
+        status: TxStatus = TxStatus.CONFIRMED,
+    ): List<TransactionDto> = store.recordTransfer(
+        NewTransferDto(
+            fromAccountId = fromAccountId,
+            toAccountId = toAccountId,
+            amount = MoneyDto(minorUnits = minorUnits, currency = currency),
+            bookedAt = WIRE.format(bookedAt),
+            label = label,
+            note = null,
+            status = status,
+        )
+    )
+
+    /** Removes both sides of a transfer. */
+    suspend fun deleteTransfer(transferId: String) = store.deleteTransfer(transferId)
+
+    /** Marks both sides of a planned transfer as having happened. */
+    suspend fun settleTransfer(transferId: String) = store.settleTransfer(transferId)
 
     /** Sets a budget from the start of the period [today] falls in. */
     suspend fun createBudget(

@@ -236,8 +236,7 @@ fn a_template_expands_into_pending_rows_with_fresh_ids() {
     let wallet = account(1, 500_000);
     let rent = recurring(2, &wallet, 120_000);
 
-    let generation =
-        expand_recurrence(rent, "2026-12-31".to_owned(), NOW.to_owned(), accra()).unwrap();
+    let generation = expand_recurrence(rent, "2026-12-31".to_owned(), accra()).unwrap();
 
     assert_eq!(generation.generated_through, "2026-12-31");
     let booked: Vec<&str> = generation
@@ -271,8 +270,7 @@ fn a_template_already_generated_this_far_produces_nothing_a_second_time() {
         ..recurring(2, &wallet, 120_000)
     };
 
-    let generation =
-        expand_recurrence(rent, "2026-12-31".to_owned(), NOW.to_owned(), accra()).unwrap();
+    let generation = expand_recurrence(rent, "2026-12-31".to_owned(), accra()).unwrap();
 
     assert!(generation.rows.is_empty());
     assert_eq!(generation.generated_through, "2026-12-31");
@@ -590,22 +588,12 @@ fn a_malformed_date_or_currency_is_refused_at_the_call_itself() {
     let bad_through = expand_recurrence(
         recurring(2, &wallet, 120_000),
         "31/12/2026".to_owned(),
-        NOW.to_owned(),
         accra(),
     )
     .unwrap_err();
     assert!(
         matches!(bad_through, BridgeError::InvalidDate { ref field, .. } if field == "through")
     );
-
-    let bad_now = expand_recurrence(
-        recurring(2, &wallet, 120_000),
-        "2026-12-31".to_owned(),
-        "half past nine".to_owned(),
-        accra(),
-    )
-    .unwrap_err();
-    assert!(matches!(bad_now, BridgeError::InvalidTimestamp { ref field, .. } if field == "now"));
 }
 
 #[test]
@@ -692,8 +680,7 @@ fn a_weekly_template_fires_on_the_weekday_it_names_counting_monday_as_zero() {
         ..recurring(2, &wallet, 5_000)
     };
 
-    let generation =
-        expand_recurrence(monday, "2026-11-16".to_owned(), NOW.to_owned(), accra()).unwrap();
+    let generation = expand_recurrence(monday, "2026-11-16".to_owned(), accra()).unwrap();
 
     // 2 November 2026 is a Monday. A one-based reading of this field would put every one of
     // these a day late, for ever, with nothing on screen to say so.
@@ -723,13 +710,7 @@ fn sunday_is_reachable_and_seven_is_not_a_day() {
         ..recurring(2, &wallet, 5_000)
     };
 
-    let sunday = expand_recurrence(
-        template(6),
-        "2026-11-08".to_owned(),
-        NOW.to_owned(),
-        accra(),
-    )
-    .unwrap();
+    let sunday = expand_recurrence(template(6), "2026-11-08".to_owned(), accra()).unwrap();
     assert_eq!(
         sunday
             .rows
@@ -744,7 +725,6 @@ fn sunday_is_reachable_and_seven_is_not_a_day() {
         expand_recurrence(
             template(7),
             "2026-11-08".to_owned(),
-            NOW.to_owned(),
             accra()
         )
         .unwrap_err(),
@@ -881,7 +861,6 @@ fn a_question_outside_the_zone_tables_window_is_refused_rather_than_guessed() {
     let beyond = expand_recurrence(
         recurring(2, &wallet, 120_000),
         "2027-12-31".to_owned(),
-        NOW.to_owned(),
         london(),
     )
     .unwrap_err();
@@ -897,8 +876,7 @@ fn a_question_inside_the_window_is_answered_from_the_table_and_not_the_base_offs
         ..recurring(2, &wallet, 120_000)
     };
 
-    let generation =
-        expand_recurrence(summer, "2026-07-15".to_owned(), NOW.to_owned(), london()).unwrap();
+    let generation = expand_recurrence(summer, "2026-07-15".to_owned(), london()).unwrap();
 
     // Deliberately on the far side of a transition — London's 29 March shift is behind
     // this window, so the offset in force is not the base one. These land at local
@@ -990,7 +968,6 @@ fn a_date_at_the_end_of_the_calendar_is_refused_rather_than_overflowing_the_cale
             expand_recurrence(
                 recurring(2, &wallet, 120_000),
                 "9999-12-31".to_owned(),
-                NOW.to_owned(),
                 zone,
             )
             .unwrap_err(),
@@ -1014,7 +991,6 @@ fn a_window_reaching_past_the_ledgers_own_dates_generates_nothing() {
         expand_recurrence(
             rule.clone(),
             "2200-01-02".to_owned(),
-            NOW.to_owned(),
             accra(),
         )
         .unwrap_err(),
@@ -1022,19 +998,13 @@ fn a_window_reaching_past_the_ledgers_own_dates_generates_nothing() {
     ));
 
     // Just inside it is ordinary work.
-    let generated = expand_recurrence(
-        rule.clone(),
-        "2199-03-31".to_owned(),
-        NOW.to_owned(),
-        accra(),
-    )
-    .unwrap();
+    let generated = expand_recurrence(rule.clone(), "2199-03-31".to_owned(), accra()).unwrap();
     assert_eq!(generated.rows.len(), 3);
 
     // The edge is where the bound says it is: a row for 1 January 2200 is one the ledger
     // would refuse, so the window that would produce it is refused first.
     assert!(matches!(
-        expand_recurrence(rule, "2200-01-01".to_owned(), NOW.to_owned(), accra()).unwrap_err(),
+        expand_recurrence(rule, "2200-01-01".to_owned(), accra()).unwrap_err(),
         BridgeError::OutOfRange { ref field, .. } if field == "through"
     ));
 }
@@ -1056,7 +1026,6 @@ fn the_ledger_bound_is_read_in_the_rules_own_zone_and_not_in_utc() {
     let west = expand_recurrence(
         monthly_first("2199-12-01"),
         "2200-01-01".to_owned(),
-        NOW.to_owned(),
         ZoneDto::fixed(-5 * 3_600),
     )
     .unwrap_err();
@@ -1067,7 +1036,6 @@ fn the_ledger_bound_is_read_in_the_rules_own_zone_and_not_in_utc() {
     let east = expand_recurrence(
         monthly_first("1900-01-01"),
         "1900-03-01".to_owned(),
-        NOW.to_owned(),
         ZoneDto::fixed(3_600),
     )
     .unwrap_err();

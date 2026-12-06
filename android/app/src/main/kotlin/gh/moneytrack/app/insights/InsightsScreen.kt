@@ -82,8 +82,8 @@ fun InsightsScreen(spending: SpendingViewModel, trends: TrendsViewModel, forecas
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             val palette = MoneytrackTheme.palette
-            // The current tab in ink with an ink rule under it, the others muted: oxblood is
-            // for the mark being made, not for where you are.
+            // The current tab in ink with an ink rule under it, the others quiet: note green is
+            // for the one primary action, not for where you are.
             PrimaryTabRow(
                 selectedTabIndex = tab.ordinal,
                 containerColor = MaterialTheme.colorScheme.background,
@@ -95,7 +95,7 @@ fun InsightsScreen(spending: SpendingViewModel, trends: TrendsViewModel, forecas
                         selected = tab == each,
                         onClick = { tab = each },
                         selectedContentColor = palette.ink,
-                        unselectedContentColor = palette.inkMuted,
+                        unselectedContentColor = palette.ink3,
                         text = { Text(each.title, style = MaterialTheme.typography.labelLarge) },
                     )
                 }
@@ -129,7 +129,7 @@ internal fun SectionHeading(text: String, modifier: Modifier = Modifier) {
 /** Muted running text under a heading. */
 @Composable
 internal fun Help(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MoneytrackTheme.palette.inkSecondary)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MoneytrackTheme.palette.ink2)
 }
 
 /** A [Report] that is not ready yet, or failed: what to show instead of its figures. */
@@ -174,7 +174,7 @@ internal fun FigureTable(headers: List<String>, rows: List<List<TableCell>>) {
                 Text(
                     header,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MoneytrackTheme.palette.inkSecondary,
+                    color = MoneytrackTheme.palette.ink2,
                     modifier = Modifier.weight(if (index == 0) 1.4f else 1f),
                 )
             }
@@ -186,7 +186,7 @@ internal fun FigureTable(headers: List<String>, rows: List<List<TableCell>>) {
                     Text(
                         cell.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (cell.isShort) MoneytrackTheme.palette.grade else MoneytrackTheme.palette.ink,
+                        color = if (cell.isShort) MoneytrackTheme.palette.vermilion else MoneytrackTheme.palette.ink,
                         modifier = Modifier.weight(if (index == 0) 1.4f else 1f),
                     )
                 }

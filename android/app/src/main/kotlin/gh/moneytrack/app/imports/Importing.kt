@@ -30,6 +30,8 @@ import uniffi.mt_ffi.CsvAmountColumns
 import uniffi.mt_ffi.CsvDateFormat
 import uniffi.mt_ffi.CsvDelimiter
 import uniffi.mt_ffi.CsvMappingDto
+import uniffi.mt_ffi.CsvPreviewDto
+import uniffi.mt_ffi.csvDatesFit
 import uniffi.mt_ffi.ImportedDto
 import uniffi.mt_ffi.StatementFormat
 import uniffi.mt_ffi.StoreException
@@ -152,6 +154,28 @@ fun checkForm(form: MappingForm, delimiter: CsvDelimiter): CheckedForm {
             balance = form.balance?.toUShort(),
         ),
     )
+}
+
+/** Where a CSV import starts: the rows it shows, the delimiter they were split on, and the column form. */
+data class CsvStart(val delimiter: CsvDelimiter, val rows: List<List<String>>, val form: MappingForm)
+
+/**
+ * Starts from the account's saved mapping when its dates read in this file, split on its own
+ * delimiter; otherwise from the file as sniffed, with the columns guessed afresh. A mapping
+ * whose dates don't read was made for some other layout and would have every line refused,
+ * and its delimiter is as suspect as its columns.
+ *
+ * @param sniffed the file split on the delimiter the core guessed, carrying the saved mapping.
+ * @param asSaved the file split on the saved mapping's delimiter when that differs from the
+ *   guessed one; null when it is the same, or there is no saved mapping.
+ */
+fun csvStart(sniffed: CsvPreviewDto, asSaved: CsvPreviewDto?): CsvStart {
+    val saved = sniffed.savedMapping
+    if (saved != null) {
+        val rows = asSaved?.rows ?: sniffed.rows
+        if (csvDatesFit(rows, saved)) return CsvStart(asSaved?.delimiter ?: sniffed.delimiter, rows, formOf(saved))
+    }
+    return CsvStart(sniffed.delimiter, sniffed.rows, guessForm(sniffed.rows))
 }
 
 /** A saved mapping as a form to start from. */
@@ -446,10 +470,11 @@ class ImportViewModel(
     private suspend fun csvStage(account: String, file: StatementFile): ImportStage.Csv {
         val sniffed = ledger.previewCsv(account, file.bytes)
         val saved = sniffed.savedMapping
-        // The account's own delimiter wins over the guess: the guess is only a count of
+        // The account's own delimiter is tried before the guess, which is only a count of
         // which separator appears most.
-        val preview = if (saved != null && saved.delimiter != sniffed.delimiter) ledger.previewCsv(account, file.bytes, saved.delimiter) else sniffed
-        return ImportStage.Csv(file, preview.delimiter, preview.rows, saved?.let(::formOf) ?: guessForm(preview.rows))
+        val asSaved = if (saved != null && saved.delimiter != sniffed.delimiter) ledger.previewCsv(account, file.bytes, saved.delimiter) else null
+        val start = csvStart(sniffed, asSaved)
+        return ImportStage.Csv(file, start.delimiter, start.rows, start.form)
     }
 
     /** Runs one action, holding every other until it ends. */

@@ -67,6 +67,7 @@ pub mod reports;
 pub mod scalar;
 pub mod store;
 pub mod upkeep;
+pub mod whatif;
 pub mod zone;
 
 pub use error::BridgeError;

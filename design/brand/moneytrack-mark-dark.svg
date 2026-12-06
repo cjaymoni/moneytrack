@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="field" x1="0" y1="0" x2="0.34" y2="1"><stop offset="0" stop-color="#155642"/><stop offset="1" stop-color="#0D3A2C"/></linearGradient>
+<linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#B88A2A"/><stop offset="0.45" stop-color="#E2BC5E"/><stop offset="1" stop-color="#B88A2A"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" rx="230" fill="url(#field)"/>
+<path d="M679.3 326.2 A250 250 0 1 0 679.3 697.8" fill="none" stroke="#F2F6EE" stroke-width="128" stroke-linecap="round"/>
+<line x1="512" y1="150" x2="512" y2="874" stroke="#E2BC5E" stroke-opacity="0.4" stroke-width="5" stroke-dasharray="10 12"/>
+<rect x="483.0" y="150" width="58" height="150" rx="12" fill="url(#gold)" stroke="#0A1D16" stroke-opacity="0.3" stroke-width="3"/>
+<rect x="483.0" y="395" width="58" height="234" rx="12" fill="url(#gold)" stroke="#0A1D16" stroke-opacity="0.3" stroke-width="3"/>
+<rect x="483.0" y="724" width="58" height="150" rx="12" fill="url(#gold)" stroke="#0A1D16" stroke-opacity="0.3" stroke-width="3"/>
+</svg>

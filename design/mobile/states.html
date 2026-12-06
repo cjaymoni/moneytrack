@@ -1,61 +1,49 @@
 <!doctype html>
 <html lang="en">
 <head>
-<title>moneytrack — States</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — States</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Stardos+Stencil:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../tokens/app.css">
-<script src="../tokens/theme.js" defer></script>
+<script src="../tokens/theme.js"></script>
 </head>
 <body>
-<main class="mt-app">
-  <div class="mt-statusbar" aria-hidden="true"><span>09:41</span><span>5G&nbsp;&nbsp;86%</span></div>
-  <div class="mt-topbar"><h1>States</h1><span class="mt-label">Reference</span></div>
-
-  <section class="mt-sheet">
-    <div class="mt-label" style="padding:var(--mt-c4) 0 var(--mt-c3)">Nothing to review</div>
-    <div style="border:var(--mt-hairline) solid var(--mt-rule);border-radius:var(--mt-r-md);padding:var(--mt-c5) var(--mt-c4);text-align:center">
-      <span class="mt-stampfield" style="width:84px;height:60px;font-size:var(--mt-stamp-face);margin:0 auto var(--mt-c3);border-style:solid;border-color:var(--mt-rule-strong);color:var(--mt-ink-muted)">ALL<br>CLEAR</span>
-      <h2 style="font-size:16px;font-weight:600">Every alert is stamped</h2>
-      <p style="font-size:13px;color:var(--mt-ink-secondary);margin-top:6px">New MoMo alerts land here for a check before they join the ledger.</p>
-    </div>
-
-    <div class="mt-label" style="padding:var(--mt-c6) 0 var(--mt-c3)">No entries yet</div>
-    <div style="border:var(--mt-hairline) solid var(--mt-rule);border-radius:var(--mt-r-md);padding:var(--mt-c5) var(--mt-c4);text-align:center">
-      <h2 style="font-size:16px;font-weight:600">Your ledger starts empty</h2>
-      <p style="font-size:13px;color:var(--mt-ink-secondary);margin:6px 0 var(--mt-c4)">Add what you have in cash and on MoMo, and the rest fills itself in.</p>
-      <button class="mt-btn" type="button">Add your first account</button>
-    </div>
-
-    <div class="mt-label" style="padding:var(--mt-c6) 0 var(--mt-c3)">Loading</div>
-    <div style="border:var(--mt-hairline) solid var(--mt-rule);border-radius:var(--mt-r-md);padding:var(--mt-c4)">
-      <div class="mt-skeleton" style="width:55%"></div>
-      <div class="mt-skeleton" style="width:80%;margin-top:10px"></div>
-      <div class="mt-skeleton" style="width:35%;margin-top:10px"></div>
-    </div>
-
-    <div class="mt-label" style="padding:var(--mt-c6) 0 var(--mt-c3)">A message we could not read</div>
-    <div class="mt-error" style="margin:0">
-      <b>This alert did not match any format</b>
-      From GCB, 09:12 today. Nothing was added and the message stays on your phone.
-      <button class="mt-btn" type="button" style="margin-top:var(--mt-c3);background:none;color:var(--mt-ink);border:1px solid var(--mt-rule-strong)">Send a redacted sample</button>
-    </div>
-
-    <div class="mt-label" style="padding:var(--mt-c6) 0 var(--mt-c3)">Buttons</div>
-    <div style="display:flex;gap:var(--mt-c2);padding-bottom:var(--mt-c8)">
-      <button class="mt-btn mt-btn--grade" type="button" style="flex:1">Stamp it</button>
-      <button class="mt-btn" type="button" style="flex:1" disabled>Stamp it</button>
-    </div>
-  </section>
-
-  <nav class="mt-nav" aria-label="Sections">
-    <a href="ledger.html"><svg viewBox="0 0 24 24"><path d="M4 19V5m5 14V9m5 10V7m5 12v-6"/></svg>Ledger</a>
-    <a href="outlook.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>Outlook</a>
-    <a href="budgets.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>Budgets</a>
-    <a href="states.html" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a>
-  </nav>
+<main class="mt-app" aria-label="States">
+<div class="mt-status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+<div class="mt-bar"><h1>States</h1><span class="count">reference</span></div>
+<section class="mt-scroll" aria-label="Empty, loading and error states">
+  <div class="mt-group-head"><h2>Nothing waiting</h2><span>empty</span></div>
+  <div class="mt-empty">
+    <svg class="mt-seal" data-seal="" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-42 2 L-12 32 L44 -32" style="stroke-width:14;stroke-linecap:round;stroke-linejoin:round"/></svg>
+    <h2>Every alert is checked</h2>
+    <p>New MoMo and bank alerts show up at the top of your ledger as they arrive.</p>
+  </div>
+  <div class="mt-group-head"><h2>First day</h2><span>empty ledger</span></div>
+  <div class="mt-empty" style="padding-top:12px">
+    <h2>No entries yet</h2>
+    <p>Add today's first spend by hand, or turn on SMS reading so MoMo alerts come in on their own.</p>
+    <button class="mt-btn mt-btn--note" type="button">Add an entry</button>
+  </div>
+  <div class="mt-group-head"><h2>Loading</h2><span>reading the ledger</span></div>
+  <div style="display:grid;gap:14px;padding:8px var(--mt-gutter) 8px var(--mt-text-x)" aria-busy="true" aria-label="Loading">
+    <div class="mt-skeleton" style="width:62%"></div><div class="mt-skeleton" style="width:40%"></div><div class="mt-skeleton" style="width:70%"></div>
+  </div>
+  <div class="mt-group-head"><h2>Error</h2><span>save failed</span></div>
+  <div class="mt-error" role="alert"><b>That entry wasn't saved</b>The ledger is locked while a backup is being written. Your entry is kept here; try again in a moment.<br><button class="mt-btn mt-btn--line" type="button">Try again</button></div>
+  <div class="mt-group-head"><h2>Disabled</h2><span>nothing typed</span></div>
+  <div style="padding:8px var(--mt-gutter)"><button class="mt-btn mt-btn--note mt-btn--wide" type="button" disabled>Type an amount</button></div>
+</section>
+<nav class="mt-nav" aria-label="Sections">
+  <a href="ledger.html"><span class="ind" data-count="2"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+  <a href="outlook.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+  <a href="budgets.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+  <a href="states.html" aria-current="page"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+</nav>
 </main>
+<script src="../tokens/guilloche.js"></script>
+<script src="../tokens/reference.js"></script>
 </body>
 </html>

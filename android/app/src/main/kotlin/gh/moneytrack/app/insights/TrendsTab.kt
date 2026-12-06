@@ -145,7 +145,7 @@ private fun CategoriesBlock(breakdown: BreakdownDto) {
                     Text(
                         line.name ?: "No category",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (line.categoryId == null) palette.inkMuted else palette.ink,
+                        color = if (line.categoryId == null) palette.ink3 else palette.ink,
                         modifier = Modifier.weight(1f),
                     )
                     Text("${balanceText(line.total)} · ${line.share.label}", style = MaterialTheme.typography.bodyMedium)
@@ -165,7 +165,7 @@ private fun BalanceBlock(outlook: OutlookDto, zone: ZoneId) {
             Text(
                 " · ${balanceAheadLine(outlook, zone)}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isNegative(outlook.low)) palette.grade else palette.inkSecondary,
+                color = if (isNegative(outlook.low)) palette.vermilion else palette.ink2,
             )
         }
         BalanceLine(outlook, zone)

@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::change::{ChangeBus, ChangeObserver, SubscriptionId, Table};
 use crate::clock::{Clock, SystemClock};
+use crate::counts;
 use crate::error::StoreError;
 use crate::migrate;
 
@@ -74,6 +75,8 @@ impl Store {
         unlock(&connection, key)?;
         configure(&connection)?;
         migrate::migrate(&mut connection)?;
+        // A write that stopped between landing and settling its counts is put right here.
+        counts::settle(&connection)?;
         let device_id = resolve_device_id(&connection)?;
 
         Ok(Self {
@@ -164,8 +167,23 @@ impl Store {
     }
 
     /// Announces a committed write. Called after the commit, never inside it.
+    ///
+    /// A change to rows or accounts can move what a count's adjustment must say, so those
+    /// are worked out again first (`crate::counts`), and a screen told of the change reads
+    /// them settled. Every write releases the lock before it gets here.
     pub(crate) fn published(&self, tables: &[Table]) -> Result<(), StoreError> {
-        self.changes.publish(tables).map(|_| ())
+        let moves_balances = tables
+            .iter()
+            .any(|table| matches!(table, Table::Transactions | Table::Accounts));
+        if !moves_balances {
+            return self.changes.publish(tables).map(|_| ());
+        }
+        let has_settled = counts::settle(&*self.connection()?)?;
+        let mut changed = tables.to_vec();
+        if has_settled && !changed.contains(&Table::Transactions) {
+            changed.push(Table::Transactions);
+        }
+        self.changes.publish(&changed).map(|_| ())
     }
 }
 

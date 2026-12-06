@@ -144,11 +144,13 @@ class EntryViewModelTest {
 
         val suggested = viewModel.until { it.fields.categoryId == transport.id }
         assertEquals("Transport, as you filed it last time.", suggested.suggestionReason)
+        assertEquals("Transport, as you filed it last time.", suggested.categoryLine)
 
         // Typing on to something never seen takes back what only a suggestion chose.
         viewModel.setLabel("Trotro to Kumasi")
         val moved = viewModel.until { it.fields.label == "Trotro to Kumasi" && it.fields.categoryId == null }
         assertNull(moved.suggestionReason)
+        assertNull(moved.categoryLine, "nothing is chosen, so nothing is said above the chips")
     }
 
     @Test
@@ -171,6 +173,29 @@ class EntryViewModelTest {
         assertEquals(transport.id, settled.suggestion?.categoryId)
         assertEquals(food.id, settled.fields.categoryId)
         assertNull(settled.suggestionReason)
+        assertEquals("Filed under Food & groceries", settled.categoryLine)
+
+        // Pressing the suggested chip makes it theirs: said as filed, not as suggested.
+        viewModel.setCategory(transport.id)
+        assertNull(viewModel.state.value.suggestionReason)
+        assertEquals("Filed under Transport", viewModel.state.value.categoryLine)
+    }
+
+    @Test
+    fun `a filed row opened for changing says where it is filed, even once a suggestion arrives`() = runBlocking {
+        val ledger = testLedger.open()
+        ledger.seedCategories()
+        val transport = ledger.categories().first { it.name == "Transport" }
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro", categoryId = transport.id)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+
+        // The row's own filing is history the ladder finds, so a suggestion does come back.
+        val settled = viewModel.until { it.categories.isNotEmpty() && it.suggestion != null }
+
+        assertEquals(transport.id, settled.suggestion?.categoryId)
+        assertNull(settled.suggestionReason)
+        assertEquals("Filed under Transport", settled.categoryLine)
     }
 
     @Test
@@ -291,5 +316,180 @@ class EntryViewModelTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L
+    }
+
+    @Test
+    fun `a move writes both sides and offers only accounts in the same currency`() = runBlocking {
+        val ledger = testLedger.open()
+        val wallet = ledger.openAccount("MTN MoMo", AccountKind.MOMO, "GHS", 50_000)
+        val bank = ledger.openAccount("GCB", AccountKind.BANK, "GHS", 0)
+        ledger.openAccount("Dollar card", AccountKind.CARD, "USD", 0)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, wallet.id) }.loaded()
+
+        assertEquals(listOf(bank.id), viewModel.state.value.moveTargets.map { it.id })
+        viewModel.setMove()
+        assertEquals(bank.id, viewModel.state.value.fields.toAccountId)
+        viewModel.setAmount("200")
+        viewModel.save()
+        withTimeout(5_000) { viewModel.state.first { it.isSaved } }
+
+        assertEquals(30_000, ledger.balance(wallet.id).minorUnits)
+        assertEquals(20_000, ledger.balance(bank.id).minorUnits)
+        val leg = ledger.transactions(bank.id).single()
+        assertEquals("To GCB", leg.label)
+        assertNull(leg.categoryId)
+    }
+
+    @Test
+    fun `a move with no other account to go to is refused and writes nothing`() = runBlocking {
+        val ledger = testLedger.open()
+        val wallet = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 50_000)
+        val viewModel = viewModels.keep { EntryViewModel(ledger, wallet.id) }.loaded()
+
+        viewModel.setMove()
+        viewModel.setAmount("200")
+        viewModel.save()
+
+        assertTrue(EntryField.TO_ACCOUNT in viewModel.state.value.problems)
+        assertTrue(ledger.transactions(wallet.id).isEmpty())
+    }
+
+    /** Waits for the row being changed to be read into the form. */
+    private suspend fun EntryViewModel.ready(): EntryViewModel = apply {
+        withTimeout(TIMEOUT_MILLIS) { state.first { it.isReady } }
+    }
+
+    @Test
+    fun `a row opened for changing fills the form and saves in place`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("MTN MoMo", AccountKind.MOMO, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro", bookedAt = Instant.now().minusSeconds(86_400 * 3))
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+
+        val opened = viewModel.state.value
+        assertTrue(opened.isEditing)
+        assertEquals("10.00", opened.fields.amount)
+        assertEquals("Trotro", opened.fields.label)
+
+        viewModel.setAmount("25")
+        viewModel.setLabel("Taxi")
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        val saved = ledger.transactions(account.id).single()
+        assertEquals(row.id, saved.id)
+        assertEquals(2_500, saved.amount.minorUnits)
+        assertEquals("Taxi", saved.label)
+        assertEquals(row.bookedAt, saved.bookedAt, "left on its day, the row keeps its moment")
+    }
+
+    @Test
+    fun `a row opened for changing can be deleted`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+
+        viewModel.delete()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        assertTrue(ledger.transactions(account.id).isEmpty())
+        assertEquals(10_000, ledger.balance(account.id).minorUnits)
+    }
+
+    @Test
+    fun `a row that is gone, elsewhere or not an id is not opened, and a correction says where it changes`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val other = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
+        val adjustment = ledger.reconcile(account.id, uniffi.mt_ffi.MoneyDto(9_000, "GHS")).adjustment!!
+        val inOther = ledger.record(other.id, Direction.IN, 500, "GHS", "Interest")
+
+        val correction = viewModels.keep { EntryViewModel(ledger, account.id, editingId = adjustment.id) }
+        val missing = viewModels.keep { EntryViewModel(ledger, account.id, editingId = "00000000-0000-0000-0000-000000000000") }
+        val wrongAccount = viewModels.keep { EntryViewModel(ledger, account.id, editingId = inOther.id) }
+        val notAnId = viewModels.keep { EntryViewModel(ledger, account.id, editingId = "") }
+
+        assertTrue(withTimeout(TIMEOUT_MILLIS) { correction.state.first { it.isRowElsewhere } }.isRowElsewhere)
+        for (viewModel in listOf(missing, wrongAccount, notAnId)) {
+            assertTrue(withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isRowGone } }.isRowGone)
+        }
+        assertFalse(correction.state.value.isReady)
+        assertNull(notAnId.state.value.accountFailure)
+    }
+
+    @Test
+    fun `a row moved to another day takes that day's noon`() = runBlocking {
+        val zone = ZoneId.of("Africa/Accra")
+        val clock = Clock.fixed(Instant.parse("2026-12-06T09:30:00Z"), zone)
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro", bookedAt = Instant.parse("2026-12-04T08:15:00Z"))
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, clock, editingId = row.id) }.ready()
+
+        viewModel.setDate(LocalDate.of(2026, 12, 2))
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        assertEquals("2026-12-02T12:00:00Z", ledger.transaction(row.id).bookedAt)
+    }
+
+    @Test
+    fun `a row deleted while it is open says so and keeps what was typed`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+        ledger.deleteTransaction(row.id)
+
+        viewModel.setLabel("Taxi")
+        viewModel.save()
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
+
+        assertEquals(ENTRY_GONE, failed.saveFailure)
+        assertEquals("Taxi", failed.fields.label)
+        assertFalse(failed.isSaving)
+        assertFalse(failed.isSaved)
+
+        viewModel.delete()
+        assertEquals(ENTRY_GONE, withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { !it.isSaving && it.saveFailure != null } }.saveFailure)
+    }
+
+    @Test
+    fun `a row changed while it is open is not overwritten, and saving again is made over it knowingly`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+        // Meanwhile, sync or another screen changes it.
+        ledger.editTransaction(row.id, Direction.OUT, 1_000, "GHS", "Bus", Instant.parse(row.bookedAt), TxStatus.CONFIRMED, null, null, "from sync", null)
+
+        viewModel.setLabel("Taxi")
+        viewModel.save()
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
+
+        assertEquals(ENTRY_CHANGED, failed.saveFailure)
+        assertEquals("Taxi", failed.fields.label, "what was typed stays")
+        assertEquals("from sync", failed.editing?.note, "the screen now holds the row as it stands")
+        assertEquals("Bus", ledger.transaction(row.id).label)
+
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+        val saved = ledger.transaction(row.id)
+        assertEquals("Taxi", saved.label)
+        assertEquals("from sync", saved.note, "a second save keeps what the other change added")
+    }
+
+    @Test
+    fun `deleting a new entry does nothing`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
+        ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id) }.loaded()
+
+        viewModel.delete()
+
+        assertFalse(viewModel.state.value.isSaving)
+        assertEquals(1, ledger.transactions(account.id).size)
     }
 }

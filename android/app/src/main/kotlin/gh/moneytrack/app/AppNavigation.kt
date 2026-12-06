@@ -1,19 +1,24 @@
 package gh.moneytrack.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -55,6 +60,7 @@ import gh.moneytrack.app.settings.BACKUP_SCRATCH
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
 import gh.moneytrack.app.settings.SettingsScreen
+import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.sorting.SortScreen
 import gh.moneytrack.app.sorting.SortViewModel
 import gh.moneytrack.core.Ledger
@@ -75,8 +81,12 @@ internal object Route {
     const val SETTINGS = "settings"
     const val ACCOUNT_ID = "accountId"
     const val NEW_ENTRY = "entries/new/{$ACCOUNT_ID}"
+    const val TRANSACTION_ID = "transactionId"
+    const val EDIT_ENTRY = "entries/edit/{$ACCOUNT_ID}/{$TRANSACTION_ID}"
 
     fun newEntry(accountId: String) = "entries/new/$accountId"
+
+    fun editEntry(accountId: String, transactionId: String) = "entries/edit/$accountId/$transactionId"
 }
 
 /**
@@ -106,8 +116,11 @@ fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: Setti
                     onChooseAccount = ledgerViewModel::choose,
                     onNewAccount = { navController.navigate(Route.NEW_ACCOUNT) },
                     onNewEntry = { account -> navController.navigate(Route.newEntry(account.id)) },
-                    onRefile = ledgerViewModel::refile,
+                    onEditEntry = { accountId, transactionId -> navController.navigate(Route.editEntry(accountId, transactionId)) },
+                    onUndoCorrection = ledgerViewModel::undoCorrection,
                     onMarkHappened = ledgerViewModel::markHappened,
+                    onSettleMove = ledgerViewModel::settleMove,
+                    onDeleteMove = ledgerViewModel::deleteMove,
                     notice = notice,
                     onNoticeShown = ledgerViewModel::noticeShown,
                     onRetry = ledgerViewModel::retry,
@@ -196,6 +209,15 @@ fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: Setti
                 val viewModel: EntryViewModel = viewModel(factory = viewModelFactory { initializer { EntryViewModel(ledger, accountId) } })
                 EntryScreen(viewModel = viewModel, onClose = { navController.backToLedger() })
             }
+            composable(Route.EDIT_ENTRY) { entry ->
+                // Missing ids read as a row that is gone, which the screen says plainly.
+                val accountId = entry.arguments?.getString(Route.ACCOUNT_ID).orEmpty()
+                val transactionId = entry.arguments?.getString(Route.TRANSACTION_ID).orEmpty()
+                val viewModel: EntryViewModel = viewModel(
+                    factory = viewModelFactory { initializer { EntryViewModel(ledger, accountId, editingId = transactionId) } },
+                )
+                EntryScreen(viewModel = viewModel, onClose = { navController.backToLedger() })
+            }
         }
     }
 }
@@ -211,20 +233,42 @@ private enum class Place(val route: String, val label: String, val icon: Int) {
 /** The destinations the bar is shown on and goes between; the forms open over it. */
 private val TOP_LEVEL = Place.entries
 
-/** The platform's navigation bar, painted by the theme. */
+/**
+ * The platform's navigation bar on raised paper under a hairline. The current place is ink at
+ * 800 on a pill tinted 16% note green; the others are quiet ink, a colour rather than a fade.
+ */
 @Composable
 private fun PlacesBar(current: String?, onGo: (String) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        TOP_LEVEL.forEach { place ->
-            NavigationBarItem(
-                selected = current == place.route,
-                onClick = { onGo(place.route) },
-                icon = { Icon(painterResource(place.icon), contentDescription = null) },
-                label = { Text(place.label) },
-            )
+    val palette = MoneytrackTheme.palette
+    // Primary rather than note, so the current place still shows on the dark scheme's paper.
+    val accent = MaterialTheme.colorScheme.primary
+    Column {
+        HorizontalDivider(color = palette.rule)
+        NavigationBar(containerColor = palette.surface) {
+            TOP_LEVEL.forEach { place ->
+                val isCurrent = current == place.route
+                NavigationBarItem(
+                    selected = isCurrent,
+                    onClick = { onGo(place.route) },
+                    icon = { Icon(painterResource(place.icon), contentDescription = null) },
+                    label = {
+                        Text(place.label, style = MaterialTheme.typography.labelMedium, fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold)
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = accent,
+                        selectedTextColor = palette.ink,
+                        indicatorColor = accent.copy(alpha = INDICATOR_TINT).compositeOver(palette.surface),
+                        unselectedIconColor = palette.ink3,
+                        unselectedTextColor = palette.ink3,
+                    ),
+                )
+            }
         }
     }
 }
+
+/** How much note green tints the current place's pill. */
+private const val INDICATOR_TINT = 0.16f
 
 /**
  * Goes to a top-level place the way a navigation bar should: one copy of each on the back

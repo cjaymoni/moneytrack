@@ -106,20 +106,20 @@ private fun GroupCard(viewModel: SortViewModel, group: PayeeGroup, data: SortDat
     val remember = group.key !in forgetting
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
         Text(group.payee, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(groupSummary(group), style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
+        Text(groupSummary(group), style = MaterialTheme.typography.bodySmall, color = palette.ink2)
         group.rows.take(ROWS_SHOWN).forEach { row ->
             Row {
                 Text(
                     "${gutterDate(Instant.parse(row.bookedAt), zone)}  ${row.label}" + data.accountNames[row.accountId]?.let { " · $it" }.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary,
+                    color = palette.ink2,
                     modifier = Modifier.weight(1f),
                 )
                 Text(signedText(row.amount, row.direction), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (group.rows.size > ROWS_SHOWN) {
-            Text("and ${group.rows.size - ROWS_SHOWN} earlier", style = MaterialTheme.typography.bodySmall, color = palette.inkMuted)
+            Text("and ${group.rows.size - ROWS_SHOWN} earlier", style = MaterialTheme.typography.bodySmall, color = palette.ink3)
         }
         if (choices.isEmpty()) {
             Help(if (group.direction == Direction.OUT) "No spending categories yet." else "No income categories yet.")
