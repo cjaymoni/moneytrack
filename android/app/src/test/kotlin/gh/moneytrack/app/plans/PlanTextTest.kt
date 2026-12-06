@@ -46,12 +46,33 @@ class PlanTextTest {
             listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31).map(::ordinal))
     }
 
+    private fun assertMeter(spent: Float, past: Float, usedBps: Int) {
+        val shown = meter(usedBps)
+        assertEquals(spent, shown.spent, TOLERANCE, "spent at $usedBps bps")
+        assertEquals(past, shown.past, TOLERANCE, "past at $usedBps bps")
+    }
+
     @Test
-    fun `the meter fills whole tenths, then counts past the limit with a half cell`() {
-        assertEquals(Meter(filled = 8, past = 0, hasHalf = false), meter(8_500))
-        assertEquals(Meter(filled = 10, past = 0, hasHalf = false), meter(10_000))
-        assertEquals(Meter(filled = 10, past = 2, hasHalf = true), meter(12_500))
-        assertEquals(Meter(filled = 10, past = 10, hasHalf = false), meter(65_535))
+    fun `the meter puts the limit four fifths along and runs past it to the end`() {
+        assertMeter(spent = 0f, past = 0f, usedBps = 0)
+        assertMeter(spent = 0.68f, past = 0f, usedBps = 8_500)
+        assertMeter(spent = 0.8f, past = 0f, usedBps = 10_000)
+        assertMeter(spent = 0.8f, past = 0.2f, usedBps = 12_500)
+        // Far past the limit the track is simply full, never wider than the row.
+        assertMeter(spent = 0.8f, past = 0.2f, usedBps = 65_535)
+    }
+
+    @Test
+    fun `even pace counts today as gone and reaches the limit on the last day`() {
+        assertEquals(0.4f, paceAt("2026-12-01", "2026-12-10", LocalDate.of(2026, 12, 5)), TOLERANCE)
+        assertEquals(CAP_AT, paceAt("2026-12-01", "2026-12-10", LocalDate.of(2026, 12, 10)), TOLERANCE)
+        assertEquals(0.08f, paceAt("2026-12-01", "2026-12-10", LocalDate.of(2026, 12, 1)), TOLERANCE)
+    }
+
+    @Test
+    fun `even pace stays on the track for a day outside the period`() {
+        assertEquals(0f, paceAt("2026-12-01", "2026-12-10", LocalDate.of(2026, 11, 20)), TOLERANCE)
+        assertEquals(CAP_AT, paceAt("2026-12-01", "2026-12-10", LocalDate.of(2026, 12, 25)), TOLERANCE)
     }
 
     @Test
@@ -96,3 +117,5 @@ class PlanTextTest {
         assertEquals("At 80%", warnLabel(8_000))
     }
 }
+
+private const val TOLERANCE = 0.0001f

@@ -233,6 +233,10 @@ pub enum ValidationError {
     /// A set of transfer legs that is not a well-formed pair.
     #[error("a transfer must be exactly two legs: {0}")]
     MalformedTransfer(&'static str),
+
+    /// An adjustment without the count it records, or a count on any other row.
+    #[error("{0}")]
+    CountMismatch(&'static str),
 }
 
 /// The columns every synced row carries.
@@ -376,6 +380,15 @@ pub struct Transaction {
     pub recurring_id: Option<RecurringId>,
     /// Shared by the two legs of a transfer, which the balance walk nets against each other.
     pub transfer_id: Option<TransferId>,
+    /// What was counted in the account at `booked_at`, on an adjustment and nothing else.
+    ///
+    /// The count is what the row says; its `direction` and `amount` are worked out from
+    /// the rows before it ([`crate::ledger::settle_counts`]), so two devices that each
+    /// counted the same wallet never correct it twice, and a row from another device dated
+    /// before a count is absorbed by it rather than added on top. May be negative: an
+    /// account can be overdrawn.
+    #[serde(default)]
+    pub counted: Option<Money>,
     /// Sync bookkeeping.
     #[serde(flatten)]
     pub sync: SyncMeta,
@@ -435,7 +448,29 @@ impl Transaction {
         if self.is_transfer() && self.category_id.is_some() {
             return Err(ValidationError::CategorisedTransfer);
         }
-        Ok(())
+        self.validate_count()
+    }
+
+    /// An adjustment carries its count, in the row's currency; no other row carries one.
+    fn validate_count(&self) -> Result<(), ValidationError> {
+        let is_adjustment = self.source == TxSource::Adjustment;
+        match self.counted {
+            None if is_adjustment => Err(ValidationError::CountMismatch(
+                "an adjustment must say what was counted",
+            )),
+            Some(_) if !is_adjustment => Err(ValidationError::CountMismatch(
+                "only an adjustment records a count",
+            )),
+            Some(counted) if counted.currency() != self.amount.currency() => {
+                Err(ValidationError::CurrencyMismatch {
+                    field: "transaction.counted",
+                    expected: self.amount.currency(),
+                    found: counted.currency(),
+                })
+            }
+            Some(counted) => check_amount("transaction.counted", counted),
+            None => Ok(()),
+        }
     }
 
     /// Checks the row against the account it belongs to.

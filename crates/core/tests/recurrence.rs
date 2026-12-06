@@ -11,25 +11,16 @@ use common::{
     ACCRA, FAR_EAST, FAR_WEST, NOW, Shifting, id, midnight, minus_ten, recurring, transaction,
 };
 use mt_core::enums::{Direction, RecurrenceFreq, RecurrenceScope, TxSource, TxStatus};
-use mt_core::ids::TxId;
+use mt_core::ids::{NO_DEVICE, RecurringId, TxId};
 use mt_core::model::{RecurringRule, Transaction};
 use mt_core::recurrence::{
     Generation, MAX_GENERATED_PER_CALL, RecurrenceError, generate, instances_for_edit, occurrences,
-    scope_selects,
+    planned_row_id, scope_selects,
 };
 use mt_core::zone::Zone;
 use time::macros::{date, datetime};
 use time::{Date, Duration};
 use uuid::Uuid;
-
-/// Ids handed out in sequence, so a generated row can be named in an assertion.
-fn counter() -> impl FnMut() -> TxId {
-    let mut next = 0u128;
-    move || {
-        next += 1;
-        TxId::from_uuid(Uuid::from_u128(next))
-    }
-}
 
 /// The dates a template fires on in a window, as plain dates.
 fn dates(rule: &RecurringRule, from: Date, through: Date) -> Vec<Date> {
@@ -367,7 +358,7 @@ fn generated_rows_are_pending_and_carry_the_templates_details() {
     let Generation {
         rows,
         generated_through,
-    } = generate(&rule, date!(2027 - 02 - 28), NOW, ACCRA, counter()).unwrap();
+    } = generate(&rule, date!(2027 - 02 - 28), ACCRA).unwrap();
 
     assert_eq!(rows.len(), 3);
     assert_eq!(generated_through, date!(2027 - 02 - 28));
@@ -397,12 +388,12 @@ fn generating_twice_over_the_same_window_produces_the_rows_once() {
         ..recurring()
     };
 
-    let first_run = generate(&rule, date!(2027 - 02 - 28), NOW, ACCRA, counter()).unwrap();
+    let first_run = generate(&rule, date!(2027 - 02 - 28), ACCRA).unwrap();
     let caught_up = RecurringRule {
         generated_through: Some(first_run.generated_through),
         ..rule.clone()
     };
-    let second_run = generate(&caught_up, date!(2027 - 02 - 28), NOW, ACCRA, counter()).unwrap();
+    let second_run = generate(&caught_up, date!(2027 - 02 - 28), ACCRA).unwrap();
 
     assert_eq!(first_run.rows.len(), 3);
     assert!(second_run.rows.is_empty());
@@ -421,7 +412,7 @@ fn generation_resumes_from_the_watermark_rather_than_from_the_start() {
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2027 - 03 - 31), NOW, ACCRA, counter()).unwrap();
+    let run = generate(&rule, date!(2027 - 03 - 31), ACCRA).unwrap();
     let fired: Vec<Date> = run.rows.iter().map(|row| row.booked_at.date()).collect();
 
     assert_eq!(fired, vec![date!(2027 - 02 - 01), date!(2027 - 03 - 01)]);
@@ -441,7 +432,7 @@ fn asking_for_a_date_already_passed_leaves_the_watermark_where_it_was() {
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2027 - 01 - 31), NOW, ACCRA, counter()).unwrap();
+    let run = generate(&rule, date!(2027 - 01 - 31), ACCRA).unwrap();
 
     assert!(run.rows.is_empty());
     assert_eq!(run.generated_through, date!(2027 - 06 - 30));
@@ -460,7 +451,7 @@ fn a_template_whose_series_has_ended_generates_nothing_but_still_moves_the_water
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2026 - 12 - 31), NOW, ACCRA, counter()).unwrap();
+    let run = generate(&rule, date!(2026 - 12 - 31), ACCRA).unwrap();
 
     assert!(run.rows.is_empty());
     assert_eq!(run.generated_through, date!(2026 - 12 - 31));
@@ -477,7 +468,7 @@ fn every_generated_row_gets_its_own_id() {
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2026 - 12 - 05), NOW, ACCRA, counter()).unwrap();
+    let run = generate(&rule, date!(2026 - 12 - 05), ACCRA).unwrap();
     let mut ids: Vec<TxId> = run.rows.iter().map(|row| row.id).collect();
     let total = ids.len();
     ids.sort_unstable();
@@ -592,7 +583,7 @@ fn a_bill_lands_at_local_midnight_not_at_utc_midnight() {
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2026 - 12 - 31), NOW, FAR_WEST, counter()).unwrap();
+    let run = generate(&rule, date!(2026 - 12 - 31), FAR_WEST).unwrap();
 
     assert_eq!(run.rows.len(), 1);
     assert_eq!(run.rows[0].booked_at, datetime!(2026-12-01 11:00:00 UTC));
@@ -613,7 +604,7 @@ fn the_same_holds_east_of_greenwich() {
         ..recurring()
     };
 
-    let run = generate(&rule, date!(2026 - 12 - 31), NOW, FAR_EAST, counter()).unwrap();
+    let run = generate(&rule, date!(2026 - 12 - 31), FAR_EAST).unwrap();
 
     assert_eq!(run.rows[0].booked_at, datetime!(2026-11-30 10:00:00 UTC));
     assert_eq!(
@@ -641,7 +632,7 @@ fn a_bill_due_after_a_zone_shifts_still_lands_on_the_day_it_was_asked_for() {
     };
     let zone = Shifting::at_midnight(FAR_WEST, minus_ten(), date!(2026 - 11 - 01));
 
-    let run = generate(&rule, date!(2026 - 11 - 30), NOW, zone, counter()).unwrap();
+    let run = generate(&rule, date!(2026 - 11 - 30), zone).unwrap();
     let landed: Vec<Date> = run
         .rows
         .iter()
@@ -656,5 +647,77 @@ fn a_bill_due_after_a_zone_shifts_still_lands_on_the_day_it_was_asked_for() {
             datetime!(2026-10-01 11:00:00 UTC),
             datetime!(2026-11-01 11:00:00 UTC),
         ]
+    );
+}
+
+#[test]
+fn a_planned_row_is_named_by_its_series_and_date_and_by_nothing_else() {
+    let series = RecurringId::from_uuid(Uuid::from_u128(1));
+    let id = planned_row_id(series, date!(2026 - 12 - 01));
+
+    // Pinned: every device, every build, must arrive at this. Recomputed by hand as SHA-256
+    // over the tag, the series' 16 bytes, the year as four big-endian bytes, month and day.
+    assert_eq!(id.to_string(), "5f5db2b0-3763-81a3-be8e-9e2ac8c81878");
+    assert_eq!(id.as_uuid().get_version_num(), 8);
+    assert_eq!(id.as_uuid().get_variant(), uuid::Variant::RFC4122);
+    assert_eq!(planned_row_id(series, date!(2026 - 12 - 01)), id);
+    assert_ne!(planned_row_id(series, date!(2026 - 12 - 02)), id);
+    assert_ne!(planned_row_id(series, date!(2027 - 12 - 01)), id);
+    assert_ne!(
+        planned_row_id(
+            RecurringId::from_uuid(Uuid::from_u128(2)),
+            date!(2026 - 12 - 01)
+        ),
+        id
+    );
+}
+
+#[test]
+fn generated_rows_are_the_same_whichever_device_and_window_wrote_them() {
+    let rule = RecurringRule {
+        starts_on: date!(2026 - 12 - 01),
+        ..recurring()
+    };
+    // One device writes three months at once; another, a month at a time.
+    let at_once = generate(&rule, date!(2027 - 02 - 28), ACCRA).unwrap();
+    let first = generate(&rule, date!(2026 - 12 - 31), ACCRA).unwrap();
+    let rest = generate(
+        &RecurringRule {
+            generated_through: Some(first.generated_through),
+            ..rule.clone()
+        },
+        date!(2027 - 02 - 28),
+        ACCRA,
+    )
+    .unwrap();
+
+    let in_steps: Vec<Transaction> = first.rows.into_iter().chain(rest.rows).collect();
+    assert_eq!(at_once.rows, in_steps);
+    for row in &at_once.rows {
+        let on = ACCRA.local_date(row.booked_at);
+        assert_eq!(row.id, planned_row_id(rule.id, on));
+        // Stamped when the series was made, by no device: an edit anywhere is later.
+        assert_eq!(row.sync.created_at, rule.sync.created_at);
+        assert_eq!(row.sync.updated_at, rule.sync.created_at);
+        assert_eq!(row.sync.device_id, NO_DEVICE);
+    }
+}
+
+#[test]
+fn a_series_edited_on_another_device_still_generates_the_same_rows() {
+    // Its last writer changes with the edit; the rows it writes do not name a writer.
+    let rule = recurring();
+    let edited_elsewhere = RecurringRule {
+        sync: mt_core::model::SyncMeta {
+            updated_at: rule.sync.updated_at + Duration::hours(1),
+            device_id: mt_core::ids::DeviceId::from_uuid(Uuid::from_u128(99)),
+            ..rule.sync
+        },
+        ..rule.clone()
+    };
+
+    assert_eq!(
+        generate(&rule, date!(2027 - 02 - 28), ACCRA).unwrap(),
+        generate(&edited_elsewhere, date!(2027 - 02 - 28), ACCRA).unwrap()
     );
 }

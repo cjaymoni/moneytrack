@@ -3,13 +3,15 @@
 Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Written 2026-11-10, revision 1; revised
 2026-12-02 when the server and its Postgres schema were removed
 ([decisions/0004-no-server.md](decisions/0004-no-server.md)), and again the same day for
-revision 2, statement import on the device. Describes the two places the
+revision 2, statement import on the device; revision 3 (2026-12-05) renames planned rows
+and starter categories to the ids every device gives them; revision 4 (2026-12-05) has an
+adjustment keep the count it settles. Describes the two places the
 shape of the data is written down and how they are kept in agreement:
 
 | Where | File | Holds |
 |---|---|---|
 | Rust | `crates/core/src/model.rs`, `enums.rs`, `money.rs`, `ids.rs` | the types every rule reads |
-| Device | `db/sqlite/0001_init.sql`, `0002_import.sql` | SQLite on the phone or the Mac, one encrypted database per person per device |
+| Device | `db/sqlite/0001_init.sql`, `0002_import.sql`, `0003_shared_ids.sql`, `0004_counts.sql` | SQLite on the phone or the Mac, one encrypted database per person per device |
 
 Drawn out in [SCHEMA-DIAGRAM.md](SCHEMA-DIAGRAM.md).
 
@@ -158,10 +160,22 @@ db/tests/sqlite_constraints.sh            # device schema, needs sqlite3
 
 ## Still open
 
-- **Migrations.** The schema is at revision 2. `crates/store` reads `PRAGMA user_version`,
+- **Migrations.** The schema is at revision 4. `crates/store` reads `PRAGMA user_version`,
   applies every later revision in one transaction, and refuses a file written by a later build
-  rather than opening it blind. The step from 1 to 2 is tested on a file holding rows. A
-  restored backup will have to meet the same rule.
+  rather than opening it blind; a restored backup is brought up the same way first. Revision 3
+  changes no table: it gives planned rows and starter categories written before it the ids
+  every device now gives them, a step SQL cannot do, so `crates/store/src/rekey.rs` runs it in
+  the same transaction. Starters are recognised by how they were seeded (together, first, at
+  the top level, in the list's order), so a renamed one is still found; a ledger whose first
+  categories do not have that shape is left alone. The steps from 1 to 2 and from 2 to 3 are
+  tested on files holding rows (`crates/store/tests/planned.rs`, `starter_ids.rs`), the
+  latter on a restored backup too. Revision 4 adds `transactions.counted_minor`: what was
+  counted, on an adjustment and nothing else. The adjustment's `direction` and
+  `amount_minor` are derived from it on each device and never stamped
+  (`crates/store/src/counts.rs`), so two counts of one wallet correct it once. Its Rust step
+  fills in the count for adjustments already written as the balance each left, so no balance
+  moves; a row booked at the very instant of a count now walks before it, and that count
+  reads the balance after both (`crates/store/tests/count_sync.rs`).
 - **Attachment blobs.** The `attachments` table holds metadata. Whether the bytes go into a
   backup, and how, is not decided.
 - **Cross-currency transfers.** Refused for now. Supporting them means storing both legs'

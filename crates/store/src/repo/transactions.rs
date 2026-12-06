@@ -1,9 +1,9 @@
 //! Transactions: the row everything else is derived from.
 
 use mt_core::enums::{Direction, TxSource, TxStatus};
-use mt_core::ids::{AccountId, CategoryId, TxId};
+use mt_core::ids::{AccountId, CategoryId, TransferId, TxId};
 use mt_core::ledger::{self, BalanceBasis};
-use mt_core::model::{SyncMeta, Transaction};
+use mt_core::model::{SyncMeta, Transaction, validate_transfer_pair};
 use mt_core::money::Money;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -45,6 +45,51 @@ pub struct NewTransaction {
     pub source: TxSource,
 }
 
+/// What a caller supplies to move money between two of their own accounts.
+///
+/// One amount, one moment, one label for both sides. A move between currencies is two
+/// separate rows, recorded as money out and money in, since no rate is kept to join them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewTransfer {
+    /// The account the money leaves.
+    pub from: AccountId,
+    /// The account it arrives in.
+    pub to: AccountId,
+    /// Always positive, in both accounts' currency.
+    pub amount: Money,
+    /// When it happened, or is expected to.
+    pub booked_at: OffsetDateTime,
+    /// What it was, on both sides.
+    pub label: String,
+    /// Free text, on both sides.
+    pub note: Option<String>,
+    /// Pending or confirmed: a planned move is planned on both sides.
+    pub status: TxStatus,
+}
+
+/// What a person can change about a row they already have: everything they typed, but not
+/// the account it is in. Moving a row to another account is deleting it and recording it
+/// there, since its currency, balance walk and counts all belong to the account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransactionEdit {
+    /// In or out, from the account's point of view.
+    pub direction: Direction,
+    /// Always positive; must be in the account's currency.
+    pub amount: Money,
+    /// When it happened, or is expected to.
+    pub booked_at: OffsetDateTime,
+    /// The category, absent for uncategorised. Must be of the direction's kind.
+    pub category_id: Option<CategoryId>,
+    /// What it was.
+    pub label: String,
+    /// Merchant, sender or recipient.
+    pub counterparty: Option<String>,
+    /// Free text.
+    pub note: Option<String>,
+    /// Pending or confirmed.
+    pub status: TxStatus,
+}
+
 /// What correcting an account to a count found, and the row it wrote, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconciled {
@@ -69,7 +114,7 @@ impl Store {
     /// kind, or a row the model refuses, or [`StoreError::Database`] if the insert fails.
     pub fn record_transaction(&self, new: &NewTransaction) -> Result<Transaction, StoreError> {
         let connection = self.connection()?;
-        let transaction = self.write_new(&connection, new)?;
+        let transaction = self.write_new(&connection, new, None, None)?;
         // Published after the lock is released, so an observer may query the store from
         // inside the notification without deadlocking against itself.
         drop(connection);
@@ -82,10 +127,32 @@ impl Store {
     /// The account is read and the row written under that one lock. Two would be a
     /// check-then-act: the account could be archived, or its currency changed, between the
     /// check passing and the insert landing.
+    ///
+    /// `counted` is the count an adjustment records, and `None` for any other row; the
+    /// model refuses either one in the wrong place. `transfer_id` is the pair a transfer leg
+    /// belongs to, and `None` for any other row.
     fn write_new(
         &self,
         connection: &rusqlite::Connection,
         new: &NewTransaction,
+        counted: Option<Money>,
+        transfer_id: Option<TransferId>,
+    ) -> Result<Transaction, StoreError> {
+        let transaction = self.build_new(connection, new, counted, transfer_id)?;
+        transaction
+            .validate()
+            .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
+        insert(connection, &transaction)?;
+        Ok(transaction)
+    }
+
+    /// Checks a new row against its account and category and builds it, unwritten.
+    fn build_new(
+        &self,
+        connection: &rusqlite::Connection,
+        new: &NewTransaction,
+        counted: Option<Money>,
+        transfer_id: Option<TransferId>,
     ) -> Result<Transaction, StoreError> {
         let account = accounts::one(connection, new.account_id)?;
         if new.amount.currency() != account.currency {
@@ -120,7 +187,8 @@ impl Store {
             source_ref: None,
             external_id: None,
             recurring_id: None,
-            transfer_id: None,
+            transfer_id,
+            counted,
             sync: SyncMeta {
                 created_at: now,
                 updated_at: now,
@@ -128,43 +196,6 @@ impl Store {
                 device_id: self.device_id(),
             },
         };
-        transaction
-            .validate()
-            .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
-
-        let booked_at = sql::millis_from_instant(ENTITY, transaction.booked_at)?;
-        let stamped = sql::millis_from_instant(ENTITY, now)?;
-        connection
-            .execute(
-                "INSERT INTO transactions (
-                         id, account_id, direction, amount_minor, currency, booked_at,
-                         category_id, label, counterparty, note, status, source,
-                         source_ref, external_id, recurring_id, transfer_id,
-                         created_at, updated_at, deleted_at, device_id
-                     ) VALUES (
-                         ?1, ?2, ?3, ?4, ?5, ?6,
-                         ?7, ?8, ?9, ?10, ?11, ?12,
-                         NULL, NULL, NULL, NULL,
-                         ?13, ?13, NULL, ?14
-                     )",
-                rusqlite::params![
-                    transaction.id.to_string(),
-                    transaction.account_id.to_string(),
-                    transaction.direction.as_str(),
-                    transaction.amount.minor(),
-                    transaction.amount.currency().code(),
-                    booked_at,
-                    transaction.category_id.map(|id| id.to_string()),
-                    transaction.label,
-                    transaction.counterparty,
-                    transaction.note,
-                    transaction.status.as_str(),
-                    transaction.source.as_str(),
-                    stamped,
-                    transaction.sync.device_id.to_string(),
-                ],
-            )
-            .map_err(|error| StoreError::database("insert a transaction", &error))?;
         Ok(transaction)
     }
 
@@ -175,6 +206,11 @@ impl Store {
     /// no row can land between the reading and the correction. A count that agrees writes
     /// nothing. A count that does not writes one confirmed adjustment row, in the direction
     /// that closes the gap, in the words every client uses.
+    ///
+    /// The row keeps the count. Its amount is the gap now, and is worked out again whenever
+    /// a row lands before it — from this device or another — so it always closes the gap
+    /// to what was counted, and a second count of the same wallet does not correct it
+    /// twice.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] if the account does not exist, [`StoreError::Invalid`] for a
@@ -231,6 +267,8 @@ impl Store {
                 status: TxStatus::Confirmed,
                 source: TxSource::Adjustment,
             },
+            Some(counted),
+            None,
         )?;
         drop(connection);
         self.published(&[Table::Transactions])?;
@@ -268,6 +306,122 @@ impl Store {
             .map_err(|error| StoreError::database("delete a transaction", &error))?;
         drop(connection);
         self.published(&[Table::Transactions])
+    }
+
+    /// Changes what a person typed about a row, and returns the row as it now stands.
+    ///
+    /// The row keeps its id, account, where it came from and its bank reference, so a
+    /// statement imported again still knows it, and a payment from a series still says it
+    /// was one. Read, checked and written under one lock, as [`Store::set_category`] is.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if the row or the category does not exist;
+    /// [`StoreError::Invalid`] for one side of a transfer (changed as a pair), a balance
+    /// correction (undone and counted again, since its amount is worked out), an amount in
+    /// another currency, a category of the other kind, a planned payment moved onto a day
+    /// its series already has, or a row the model refuses; or [`StoreError::Database`].
+    pub fn edit_transaction(
+        &self,
+        id: TxId,
+        edit: &TransactionEdit,
+    ) -> Result<Transaction, StoreError> {
+        let connection = self.connection()?;
+        let row = one(&connection, id)?;
+        let refuse = |reason: &str| StoreError::Invalid {
+            entity: ENTITY,
+            reason: reason.to_owned(),
+        };
+        if row.transfer_id.is_some() {
+            return Err(refuse(
+                "a transfer between your own accounts is changed as a pair, not one side",
+            ));
+        }
+        if row.counted.is_some() || row.source == TxSource::Adjustment {
+            return Err(refuse(
+                "a balance correction is undone and counted again, not edited",
+            ));
+        }
+        if edit.amount.currency() != row.amount.currency() {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: format!(
+                    "the amount is in {} and the account holds {}",
+                    edit.amount.currency().code(),
+                    row.amount.currency().code()
+                ),
+            });
+        }
+        if let Some(category) = edit.category_id {
+            categories::require(&connection, category, edit.direction)?;
+        }
+        let booked_at = sql::to_stored_precision(ENTITY, edit.booked_at)?;
+        if let Some(series) = row.recurring_id {
+            // A series has one payment a day; the unique index would refuse the move with a
+            // constraint error, and the person deserves to be told what clashed.
+            let clash: i64 = connection
+                .query_row(
+                    "SELECT count(*) FROM transactions
+                     WHERE recurring_id = ?1 AND booked_at = ?2 AND id != ?3",
+                    rusqlite::params![
+                        series.to_string(),
+                        sql::millis_from_instant(ENTITY, booked_at)?,
+                        id.to_string()
+                    ],
+                    |found| found.get(0),
+                )
+                .map_err(|error| {
+                    StoreError::database("check a series for a payment that day", &error)
+                })?;
+            if clash > 0 {
+                return Err(refuse(
+                    "this repeating payment already has a payment at that moment",
+                ));
+            }
+        }
+        let edited = Transaction {
+            direction: edit.direction,
+            amount: edit.amount,
+            booked_at,
+            category_id: edit.category_id,
+            label: edit.label.clone(),
+            counterparty: edit.counterparty.clone(),
+            note: edit.note.clone(),
+            status: edit.status,
+            ..row.clone()
+        };
+        edited
+            .validate()
+            .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
+
+        // Never earlier than the row's own `updated_at`, for the reason `set_category` gives.
+        let now = sql::to_stored_precision(ENTITY, self.now())?.max(row.sync.updated_at);
+        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        connection
+            .execute(
+                "UPDATE transactions
+                 SET direction = ?2, amount_minor = ?3, booked_at = ?4, category_id = ?5, label = ?6,
+                     counterparty = ?7, note = ?8, status = ?9,
+                     updated_at = max(updated_at + 1, ?10), device_id = ?11, dirty = 1
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                rusqlite::params![
+                    id.to_string(),
+                    edited.direction.as_str(),
+                    edited.amount.minor(),
+                    sql::millis_from_instant(ENTITY, edited.booked_at)?,
+                    edited.category_id.map(|category| category.to_string()),
+                    edited.label,
+                    edited.counterparty,
+                    edited.note,
+                    edited.status.as_str(),
+                    stamped,
+                    self.device_id().to_string()
+                ],
+            )
+            .map_err(|error| StoreError::database("edit a transaction", &error))?;
+        let written = one(&connection, id)?;
+        drop(connection);
+        self.published(&[Table::Transactions])?;
+        Ok(written)
     }
 
     /// Files a row under a category, or under none, and returns the row as it now stands.
@@ -363,6 +517,141 @@ impl Store {
         Ok(settled)
     }
 
+    /// Moves money between two of a person's own accounts: two rows sharing one transfer
+    /// id, out of one and into the other, written together or not at all.
+    ///
+    /// Both accounts are read and both rows written under one lock, so neither can be
+    /// archived or deleted between the check and the insert.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if either account does not exist, [`StoreError::Invalid`]
+    /// for the same account twice, an amount of zero or less, an amount in another currency
+    /// than either account's, or a pair the model refuses, or [`StoreError::Database`] if the inserts fail.
+    pub fn record_transfer(&self, new: &NewTransfer) -> Result<[Transaction; 2], StoreError> {
+        if new.from == new.to {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: "a move needs two different accounts".to_owned(),
+            });
+        }
+        if new.amount.minor() <= 0 {
+            return Err(StoreError::Invalid {
+                entity: ENTITY,
+                reason: "a move needs an amount above zero".to_owned(),
+            });
+        }
+        let mut connection = self.connection()?;
+        let transfer_id = TransferId::from(Uuid::now_v7());
+        let leg = |account_id, direction| NewTransaction {
+            account_id,
+            direction,
+            amount: new.amount,
+            booked_at: new.booked_at,
+            category_id: None,
+            label: new.label.clone(),
+            counterparty: None,
+            note: new.note.clone(),
+            status: new.status,
+            source: TxSource::Manual,
+        };
+        let out = self.build_new(
+            &connection,
+            &leg(new.from, Direction::Out),
+            None,
+            Some(transfer_id),
+        )?;
+        let mut into = self.build_new(
+            &connection,
+            &leg(new.to, Direction::In),
+            None,
+            Some(transfer_id),
+        )?;
+        // One write, one moment: both sides carry the same stamp.
+        into.sync = out.sync;
+        validate_transfer_pair(&[out.clone(), into.clone()])
+            .map_err(|reason| StoreError::invalid(ENTITY, &reason))?;
+
+        let transaction = connection
+            .transaction()
+            .map_err(|error| StoreError::database("begin a transfer", &error))?;
+        insert(&transaction, &out)?;
+        insert(&transaction, &into)?;
+        transaction
+            .commit()
+            .map_err(|error| StoreError::database("commit a transfer", &error))?;
+        drop(connection);
+        self.published(&[Table::Transactions])?;
+        Ok([out, into])
+    }
+
+    /// Deletes both sides of a transfer, keeping tombstones as [`Store::delete_transaction`]
+    /// does for one row.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if no live row carries `transfer_id`, or
+    /// [`StoreError::Database`].
+    pub fn delete_transfer(&self, transfer_id: TransferId) -> Result<(), StoreError> {
+        self.update_pair(
+            transfer_id,
+            "delete a transfer",
+            "UPDATE transactions SET deleted_at = ?2, updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
+             WHERE transfer_id = ?1 AND deleted_at IS NULL",
+        )
+    }
+
+    /// Marks both sides of a planned transfer as happened, together.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if no live row carries `transfer_id`, or
+    /// [`StoreError::Database`].
+    pub fn settle_transfer(&self, transfer_id: TransferId) -> Result<(), StoreError> {
+        self.update_pair(
+            transfer_id,
+            "settle a transfer",
+            "UPDATE transactions SET status = 'confirmed', updated_at = max(updated_at + 1, ?2), device_id = ?3, dirty = 1
+             WHERE transfer_id = ?1 AND deleted_at IS NULL AND status = 'pending'",
+        )
+    }
+
+    /// Runs one update over both live legs of a transfer, in one statement, stamped now.
+    ///
+    /// `statement` takes the transfer id as `?1`, the stamp as `?2` and this device as `?3`.
+    fn update_pair(
+        &self,
+        transfer_id: TransferId,
+        operation: &'static str,
+        statement: &str,
+    ) -> Result<(), StoreError> {
+        let connection = self.connection()?;
+        let legs = query(
+            &connection,
+            "SELECT * FROM transactions WHERE transfer_id = ?1 AND deleted_at IS NULL",
+            rusqlite::params![transfer_id.to_string()],
+        )?;
+        let Some(latest) = legs.iter().map(|leg| leg.sync.updated_at).max() else {
+            return Err(StoreError::NotFound {
+                entity: ENTITY,
+                id: transfer_id.to_string(),
+            });
+        };
+        // Never earlier than either leg's own `updated_at`, for the reason `set_category`
+        // gives.
+        let now = sql::to_stored_precision(ENTITY, self.now())?.max(latest);
+        let stamped = sql::millis_from_instant(ENTITY, now)?;
+        connection
+            .execute(
+                statement,
+                rusqlite::params![
+                    transfer_id.to_string(),
+                    stamped,
+                    self.device_id().to_string()
+                ],
+            )
+            .map_err(|error| StoreError::database(operation, &error))?;
+        drop(connection);
+        self.published(&[Table::Transactions])
+    }
+
     /// Every live row in one account, in the order the balance walk wants them.
     ///
     /// Pending rows included: the walk decides what a basis counts, and a query that
@@ -385,6 +674,47 @@ impl Store {
     pub fn transactions(&self) -> Result<Vec<Transaction>, StoreError> {
         all(&*self.connection()?)
     }
+}
+
+/// Inserts one built row, on a connection or transaction the caller already holds.
+fn insert(connection: &rusqlite::Connection, transaction: &Transaction) -> Result<(), StoreError> {
+    let now = transaction.sync.created_at;
+    let booked_at = sql::millis_from_instant(ENTITY, transaction.booked_at)?;
+    let stamped = sql::millis_from_instant(ENTITY, now)?;
+    connection
+        .execute(
+            "INSERT INTO transactions (
+                     id, account_id, direction, amount_minor, currency, booked_at,
+                     category_id, label, counterparty, note, status, source,
+                     source_ref, external_id, recurring_id, transfer_id,
+                     created_at, updated_at, deleted_at, device_id, counted_minor
+                 ) VALUES (
+                     ?1, ?2, ?3, ?4, ?5, ?6,
+                     ?7, ?8, ?9, ?10, ?11, ?12,
+                     NULL, NULL, NULL, ?16,
+                     ?13, ?13, NULL, ?14, ?15
+                 )",
+            rusqlite::params![
+                transaction.id.to_string(),
+                transaction.account_id.to_string(),
+                transaction.direction.as_str(),
+                transaction.amount.minor(),
+                transaction.amount.currency().code(),
+                booked_at,
+                transaction.category_id.map(|id| id.to_string()),
+                transaction.label,
+                transaction.counterparty,
+                transaction.note,
+                transaction.status.as_str(),
+                transaction.source.as_str(),
+                stamped,
+                transaction.sync.device_id.to_string(),
+                transaction.counted.map(Money::minor),
+                transaction.transfer_id.map(|id| id.to_string()),
+            ],
+        )
+        .map_err(|error| StoreError::database("insert a transaction", &error))?;
+    Ok(())
 }
 
 /// Every live row in one account, on a connection the caller already holds.
@@ -499,10 +829,10 @@ pub(crate) fn insert_generated(
                  id, account_id, direction, amount_minor, currency, booked_at,
                  category_id, label, counterparty, note, status, source,
                  source_ref, external_id, recurring_id, transfer_id,
-                 created_at, updated_at, deleted_at, device_id
+                 created_at, updated_at, deleted_at, device_id, dirty
              ) VALUES (
                  ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?11,
-                 NULL, NULL, ?12, NULL, ?13, ?13, NULL, ?14
+                 NULL, NULL, ?12, NULL, ?13, ?13, NULL, ?14, 0
              )
              ON CONFLICT DO NOTHING",
             rusqlite::params![
@@ -591,6 +921,7 @@ pub(crate) fn read(row: &rusqlite::Row<'_>) -> Result<Transaction, StoreError> {
         external_id: reader.optional_text("external_id")?,
         recurring_id: reader.optional_id("recurring_id")?,
         transfer_id: reader.optional_id("transfer_id")?,
+        counted: reader.optional_money("counted_minor", currency)?,
         sync: SyncMeta {
             created_at: reader.instant("created_at")?,
             updated_at: reader.instant("updated_at")?,

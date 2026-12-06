@@ -13,7 +13,7 @@ import uniffi.mt_ffi.TxStatus
 import uniffi.mt_ffi.VerdictBasis
 
 /** A field on the entry form that can be refused. */
-enum class EntryField { AMOUNT, LABEL }
+enum class EntryField { AMOUNT, LABEL, TO_ACCOUNT }
 
 /** What the person has typed so far. */
 data class EntryFields(
@@ -37,6 +37,10 @@ data class EntryFields(
     val isDateByHand: Boolean = false,
     /** Still to happen: written as pending, so the forecast counts it and the balance does not. */
     val isExpected: Boolean = false,
+    /** Money moving to another of the person's own accounts, rather than in or out. */
+    val isMove: Boolean = false,
+    /** Where a move goes. Kept when the person switches away from Move and back. */
+    val toAccountId: String? = null,
 ) {
     /**
      * Moves the entry to [day]. A day still to come makes the row expected; a day already
@@ -57,11 +61,18 @@ data class EntryFields(
      * or the other way, so a change of direction clears it.
      */
     fun directed(direction: Direction): EntryFields =
-        if (direction == this.direction) {
+        if (direction == this.direction && !isMove) {
             this
         } else {
-            copy(direction = direction, categoryId = null, isCategoryByHand = false)
+            copy(direction = direction, isMove = false, categoryId = null, isCategoryByHand = false)
         }
+
+    /**
+     * Makes the entry a move to another account, going to [fallbackTo] unless one was already
+     * picked. A move is never filed under a category, so any category is cleared.
+     */
+    fun moving(fallbackTo: String?): EntryFields =
+        copy(isMove = true, direction = Direction.OUT, categoryId = null, isCategoryByHand = false, toAccountId = toAccountId ?: fallbackTo)
 
     /** The person pressed a chip: [categoryId] is theirs from now on, even if it is none. */
     fun filedByHand(categoryId: String?): EntryFields = copy(categoryId = categoryId, isCategoryByHand = true)
@@ -76,6 +87,7 @@ data class EntryFields(
     /** What a suggestion is asked about: nothing, until there are words to go on. */
     val suggestionQuery: SuggestionQuery?
         get() {
+            if (isMove) return null
             val words = label.trim()
             val who = counterparty.trim().ifEmpty { null }
             return if (words.isEmpty() && who == null) null else SuggestionQuery(words, who, direction)
@@ -124,6 +136,8 @@ data class CheckedEntry(
     val categoryId: String?,
     val bookedAt: Instant,
     val status: TxStatus,
+    /** For a move, the account it goes to; null for a row in or out of one account. */
+    val toAccountId: String? = null,
 )
 
 /** The verdict on a form: ready to write, or what to fix, field by field. */
@@ -134,6 +148,9 @@ sealed interface EntryCheck {
 
 /**
  * Checks the form against [currency], reading the amount in Rust.
+ *
+ * A move ([EntryFields.isMove]) needs the account it goes to, named [toAccountName], and is
+ * labelled "To" that account unless the person typed a label; it takes no category.
  *
  * The amount must be above zero because the direction carries the sign: a negative figure
  * under "Out" would be money in that looks like money out.
@@ -149,6 +166,7 @@ fun checkEntry(
     categoryName: String?,
     now: Instant,
     zone: ZoneId,
+    toAccountName: String? = null,
 ): EntryCheck {
     val problems = mutableMapOf<EntryField, String>()
 
@@ -163,8 +181,14 @@ fun checkEntry(
         problems[EntryField.AMOUNT] = "Enter an amount above zero. Out or In says which way it went."
     }
 
-    val label = fields.label.trim().ifEmpty { categoryName.orEmpty() }
-    if (label.isEmpty()) {
+    // A move needs somewhere to go, and is labelled with it unless the person says more.
+    val isMoveReady = fields.isMove && fields.toAccountId != null && toAccountName != null
+    if (fields.isMove && !isMoveReady) {
+        problems[EntryField.TO_ACCOUNT] = "Pick the account the money goes to."
+    }
+    val fallbackLabel = if (fields.isMove) toAccountName?.let { "To $it" } else categoryName
+    val label = fields.label.trim().ifEmpty { fallbackLabel.orEmpty() }
+    if (label.isEmpty() && !fields.isMove) {
         problems[EntryField.LABEL] = "Say what it was, like “Trotro”, or pick a category."
     }
 
@@ -175,10 +199,11 @@ fun checkEntry(
             direction = fields.direction,
             minorUnits = minorUnits,
             label = label,
-            counterparty = fields.counterparty.trim().ifEmpty { null },
-            categoryId = fields.categoryId,
+            counterparty = if (fields.isMove) null else fields.counterparty.trim().ifEmpty { null },
+            categoryId = if (fields.isMove) null else fields.categoryId,
             bookedAt = bookedAt(fields.date, now, zone),
             status = if (fields.isExpected) TxStatus.PENDING else TxStatus.CONFIRMED,
+            toAccountId = if (fields.isMove) fields.toAccountId else null,
         )
     )
 }

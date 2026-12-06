@@ -218,6 +218,82 @@ fn a_preview_splits_the_first_rows_into_cells() {
     );
 }
 
+fn preview_rows(csv_text: &str) -> Vec<Vec<String>> {
+    csv::preview(csv_text.as_bytes(), None).unwrap().rows
+}
+
+#[test]
+fn a_mapping_fits_when_its_dates_read_in_its_order() {
+    let rows = preview_rows(
+        "Date,Description,Amount,Balance\n\
+         13/12/2026,Transfer from Ama,250.00,1200.00\n\
+         25/12/2026,Bolt ride,-38.50,1161.50\n",
+    );
+
+    assert!(csv::dates_fit(&rows, &signed_mapping()));
+    let year_first = Mapping {
+        date_format: DateFormat::YearMonthDay,
+        ..signed_mapping()
+    };
+    assert!(!csv::dates_fit(&rows, &year_first));
+    let month_first = Mapping {
+        date_format: DateFormat::MonthDayYear,
+        ..signed_mapping()
+    };
+    assert!(
+        !csv::dates_fit(&rows, &month_first),
+        "13 and 25 are no months"
+    );
+}
+
+#[test]
+fn a_mapping_pointing_at_another_column_or_past_the_lines_does_not_fit() {
+    let rows = preview_rows("Date,Description\n03/12/2026,Bolt ride\n04/12/2026,Shoprite\n");
+
+    let description = Mapping {
+        date: 1,
+        ..signed_mapping()
+    };
+    assert!(!csv::dates_fit(&rows, &description));
+    let past_the_edge = Mapping {
+        date: 5,
+        ..signed_mapping()
+    };
+    assert!(!csv::dates_fit(&rows, &past_the_edge));
+    let skipping_everything = Mapping {
+        skip_rows: 10,
+        ..signed_mapping()
+    };
+    assert!(
+        !csv::dates_fit(&rows, &skipping_everything),
+        "no line to judge is no fit"
+    );
+}
+
+#[test]
+fn a_closing_line_under_the_movements_does_not_spoil_the_fit() {
+    let rows = preview_rows(
+        "Statement for MoMo wallet\n\
+         Date,Description,Amount,Balance\n\
+         03/12/2026,Bolt ride,-38.50,1161.50\n\
+         ,,,\n\
+         Closing balance,,,1161.50\n",
+    );
+    let below_one_line = Mapping {
+        skip_rows: 1,
+        ..signed_mapping()
+    };
+
+    assert!(
+        csv::dates_fit(&rows, &below_one_line),
+        "one of two reads; the blank line is not counted"
+    );
+    assert!(
+        !csv::dates_fit(&rows, &signed_mapping()),
+        "without the skip, the real header is judged as a movement"
+    );
+}
+
 #[test]
 fn a_mapping_that_cannot_describe_a_statement_is_refused_before_reading() {
     let same_columns = Mapping {

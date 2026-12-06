@@ -55,6 +55,7 @@ pub mod recurrence;
 pub mod report;
 pub mod starters;
 pub mod trend;
+pub mod whatif;
 pub mod zone;
 
 pub use enums::{

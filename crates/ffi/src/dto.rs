@@ -173,6 +173,10 @@ pub struct TransactionDto {
     pub recurring_id: Option<String>,
     /// Pairs the two legs of a transfer.
     pub transfer_id: Option<String>,
+    /// On an adjustment, what was counted in the account at `booked_at`; absent on every
+    /// other row. The adjustment's amount is the gap to it, and can change when a row
+    /// dated before it arrives.
+    pub counted: Option<MoneyDto>,
     /// Sync columns.
     pub sync: SyncMetaDto,
 }
@@ -202,6 +206,10 @@ impl TransactionDto {
                 self.recurring_id.as_ref(),
             )?,
             transfer_id: scalar::optional_id("transaction.transfer_id", self.transfer_id.as_ref())?,
+            counted: match &self.counted {
+                Some(money) => Some(money.parse("transaction.counted")?),
+                None => None,
+            },
             sync: self.sync.to_core()?,
         };
         transaction
@@ -231,6 +239,7 @@ impl TransactionDto {
             external_id: transaction.external_id.clone(),
             recurring_id: transaction.recurring_id.map(|id| id.to_string()),
             transfer_id: transaction.transfer_id.map(|id| id.to_string()),
+            counted: transaction.counted.map(MoneyDto::from),
             sync: SyncMetaDto::from_core(&transaction.sync)?,
         })
     }

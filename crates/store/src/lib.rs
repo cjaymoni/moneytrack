@@ -46,10 +46,12 @@
 pub mod backup;
 pub mod change;
 pub mod clock;
+mod counts;
 pub mod error;
 mod migrate;
 pub mod open;
 pub mod query;
+mod rekey;
 pub mod repo;
 mod sql;
 
@@ -73,4 +75,4 @@ pub use repo::snapshot::Snapshot;
 pub use repo::sorting::{LEARNED_PRIORITY, Lesson, MOST_FILED};
 pub use repo::suggest::Suggestion;
 pub use repo::syncing::{Applied, Overwritten};
-pub use repo::transactions::{NewTransaction, Reconciled};
+pub use repo::transactions::{NewTransaction, NewTransfer, Reconciled, TransactionEdit};

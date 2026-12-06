@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — two directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Figtree", system-ui, sans-serif; background: #E6E9EE; color: #0D1117; padding: 48px 32px 72px; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+h1 { font-size: 30px; font-weight: 700; letter-spacing: -.015em; }
+.lede { margin-top: 10px; max-width: 64ch; color: #364050; font-size: 15.5px; line-height: 1.5; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; margin-top: 32px; }
+a.option { display: grid; gap: 14px; text-decoration: none; color: inherit; border-radius: 24px; padding: 28px; transition: transform .25s cubic-bezier(.16,1,.3,1), box-shadow .25s; box-shadow: 0 1px 2px rgba(13,17,23,.08), 0 8px 24px rgba(13,17,23,.08); }
+a.option:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(13,17,23,.10), 0 16px 36px rgba(13,17,23,.14); }
+a.option:focus-visible { outline: 3px solid #0D1117; outline-offset: 4px; }
+a.option.a { background: #1A3FBF; color: #fff; }
+.a h2 { font-family: "Bowlby One", sans-serif; font-weight: 400; font-size: 34px; line-height: 1; }
+.a .bands { height: 14px; margin: 0 -28px; background: linear-gradient(#FFC21A 0 7px, #fff 7px 9px, #C21D17 9px 14px); }
+a.option.b { background: linear-gradient(160deg, #13604A, #0E4A38 60%); color: #F2F6EE; }
+.b h2 { font-family: "Bodoni Moda", serif; font-weight: 800; font-size: 38px; line-height: 1; font-variation-settings: "opsz" 11; }
+.b .bands { height: 14px; margin: 0 -28px; background: repeating-linear-gradient(to right, #B88A2A 0 12px, transparent 12px 20px); }
+.option p { font-size: 15px; line-height: 1.5; opacity: .92; }
+.option ul { list-style: none; display: grid; gap: 6px; font-size: 14.5px; }
+.option li::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 1px; background: currentColor; margin-right: 10px; vertical-align: middle; opacity: .7; }
+.go { font-weight: 700; font-size: 15px; }
+.same { margin-top: 36px; max-width: 70ch; color: #364050; font-size: 14.5px; line-height: 1.55; }
+.same b { color: #0D1117; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>moneytrack: two directions</h1>
+  <p class="lede">Five screens each (Ledger, checking an alert, New entry, Outlook, Budgets), in daylight and evening schemes, with working interactions. All figures and merchants are invented sample data. The current Cocoa Grade Stencil references in <code>design/mobile/</code> are untouched.</p>
+
+  <div class="pair">
+    <a class="option a" href="a-hull/index.html">
+      <h2>A — Painted Hull</h2>
+      <div class="bands" aria-hidden="true"></div>
+      <p>The hand-painted fishing canoes on the coast. Bold, sunny, loud in a good way: flat cobalt, yolk and red with chunky lettering.</p>
+      <ul>
+        <li>Confirming an alert paints it in with the category's colours</li>
+        <li>Budget caps drawn as a Plimsoll load line, overspend runs past it</li>
+        <li>Outlook: zero is the waterline, drag rent and watch it rise</li>
+        <li>Per-account balances always visible on the hull</li>
+      </ul>
+      <span class="go">Open Option A →</span>
+    </a>
+    <a class="option b" href="b-thread/index.html">
+      <h2>B — Security Thread</h2>
+      <div class="bands" aria-hidden="true"></div>
+      <p>Banknote security printing. Rich and precise: engraved guilloche, green shifting to plum, denomination numerals, a gold thread.</p>
+      <ul>
+        <li>A gold thread runs down every checked row and breaks where nobody has</li>
+        <li>Alerts confirmed right inside the ledger, no extra screen</li>
+        <li>Outlook what-if switches: move rent, pause DStv, spend less</li>
+        <li>Budgets lead with what's left, not what's spent</li>
+      </ul>
+      <span class="go">Open Option B →</span>
+    </a>
+  </div>
+
+  <p class="same"><b>Kept in both:</b> one continuous ledger running through today into planned rows, the rule that nothing parsed counts until you confirm it, a visible mark on every row for how it got there (checked or typed by hand), overspend that can never look like exactly 100%, meaning that survives in greyscale, 48px touch targets, and platform-native navigation and controls on device.</p>
+</div>
+</body>
+</html>

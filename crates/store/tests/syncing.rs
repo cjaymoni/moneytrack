@@ -74,6 +74,20 @@ fn everything(device: &Device) -> HashMap<Uuid, Row> {
     by_id(device.store.unsent(usize::MAX).unwrap())
 }
 
+/// Every row `device` holds, as [`everything`] reads them; then every row is marked sent,
+/// so the test goes on from a device with nothing waiting to go.
+fn held(device: &Device) -> HashMap<Uuid, Row> {
+    let rows = everything(device);
+    raw_connection(&device.directory)
+        .execute_batch(
+            "UPDATE accounts SET dirty = 0; UPDATE categories SET dirty = 0;
+             UPDATE recurring SET dirty = 0; UPDATE transactions SET dirty = 0;
+             UPDATE category_rules SET dirty = 0; UPDATE budgets SET dirty = 0;",
+        )
+        .unwrap();
+    rows
+}
+
 fn by_id(rows: Vec<Row>) -> HashMap<Uuid, Row> {
     rows.into_iter().map(|row| (row.id(), row)).collect()
 }
@@ -140,7 +154,10 @@ fn a_row_made_on_one_device_arrives_whole_on_the_other() {
 #[test]
 fn every_synced_table_arrives_column_for_column() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(10_000)).unwrap();
     let food = expense_categories(&phone.store)[0].clone();
     let snacks = phone
@@ -191,8 +208,12 @@ fn every_synced_table_arrives_column_for_column() {
     }
 
     send(&phone, &mac);
+    // What was not sent, each wrote itself: the starters on opening, the planned rows here.
+    mac.store.top_up(date!(2026 - 11 - 15)).unwrap();
 
-    assert_eq!(everything(&mac), sent);
+    let on_mac = everything(&mac);
+    assert!(sent.iter().all(|(id, row)| on_mac.get(id) == Some(row)));
+    assert_eq!(on_mac, everything(&phone));
 }
 
 fn kind(row: &Row) -> &'static str {
@@ -226,7 +247,10 @@ fn rent(account_id: mt_core::ids::AccountId) -> NewRecurring {
 #[test]
 fn a_newer_copy_replaces_every_column_of_every_table() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(10_000)).unwrap();
     let other_account = phone
         .store
@@ -283,6 +307,7 @@ fn a_newer_copy_replaces_every_column_of_every_table() {
         .unwrap();
     let first = phone.store.unsent(usize::MAX).unwrap();
     send(&phone, &mac);
+    let before = held(&mac);
 
     let later = NOW + Duration::hours(1);
     let writer = DeviceId::from(Uuid::now_v7());
@@ -295,8 +320,11 @@ fn a_newer_copy_replaces_every_column_of_every_table() {
     };
     // The category to change: the last spending one, which nothing is filed under.
     let changed_category = spending.last().unwrap().id;
+    // The starter to change was never sent: both devices seeded it.
+    let starter = before[changed_category.as_uuid()].clone();
     let newer: Vec<Row> = first
         .iter()
+        .chain(core::iter::once(&starter))
         .filter_map(|row| {
             let mut row = row.clone();
             match &mut row {
@@ -350,7 +378,9 @@ fn a_newer_copy_replaces_every_column_of_every_table() {
                     changed.counterparty = Some("Me".to_owned());
                     changed.note = Some("between my own".to_owned());
                     changed.status = TxStatus::Pending;
-                    changed.source = TxSource::Csv;
+                    // An adjustment, so the count it records is a column to replace too.
+                    changed.source = TxSource::Adjustment;
+                    changed.counted = Some(cedis(400));
                     changed.source_ref = Some("import:1".to_owned());
                     changed.external_id = Some("BANK-REF-9".to_owned());
                     changed.recurring_id = Some(series.id);
@@ -392,7 +422,7 @@ fn a_newer_copy_replaces_every_column_of_every_table() {
 
     assert_eq!(applied.replaced, newer.len());
     assert!(applied.overwritten.is_empty());
-    let mut expected = by_id(first);
+    let mut expected = before;
     for row in newer {
         let row = match row {
             Row::Recurring(rule) => Row::Recurring(mt_core::model::RecurringRule {
@@ -409,7 +439,10 @@ fn a_newer_copy_replaces_every_column_of_every_table() {
 #[test]
 fn a_newer_edit_wins_on_both_devices_whichever_sends_first() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(0)).unwrap();
     let row = phone
         .store
@@ -453,7 +486,10 @@ fn a_newer_edit_wins_on_both_devices_whichever_sends_first() {
 #[test]
 fn an_unsent_edit_that_loses_is_reported_and_never_goes_out() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(0)).unwrap();
     let row = phone
         .store
@@ -527,7 +563,10 @@ fn an_empty_batch_is_nothing_to_do() {
 #[test]
 fn a_deletion_newer_than_an_edit_wins() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(0)).unwrap();
     let row = phone
         .store
@@ -558,7 +597,10 @@ fn a_deletion_newer_than_an_edit_wins() {
 #[test]
 fn an_edit_newer_than_a_deletion_brings_the_row_back() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(0)).unwrap();
     let row = phone
         .store
@@ -738,7 +780,10 @@ fn a_write_the_schema_refuses_is_refused_whole_and_says_which_row() {
 #[test]
 fn two_copies_of_one_row_settle_on_the_newer_whichever_comes_first() {
     let (phone, mac, tablet) = (device(), device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac, &tablet] {
+        device.store.seed_categories().unwrap();
+    }
     let account = phone.store.create_account(&wallet(0)).unwrap();
     let row = phone
         .store
@@ -989,6 +1034,9 @@ fn a_planned_row_whose_series_never_came_is_refused_naming_it() {
         .store
         .create_recurring(&rent(account.id), date!(2026 - 11 - 15))
         .unwrap();
+    // Untouched planned rows are not sent; one marked as paid is an edit, and is.
+    let planned = phone.store.transactions_for_account(account.id).unwrap()[0].clone();
+    phone.store.mark_happened(planned.id).unwrap();
     let rows: Vec<Row> = phone
         .store
         .unsent(usize::MAX)
@@ -996,7 +1044,7 @@ fn a_planned_row_whose_series_never_came_is_refused_naming_it() {
         .into_iter()
         .filter(|row| row.id() != *series.id.as_uuid())
         .collect();
-    assert!(rows.iter().any(|row| matches!(row, Row::Transaction(_))));
+    assert!(rows.iter().any(|row| row.id() == *planned.id.as_uuid()));
 
     let refused = mac.store.apply_incoming(&rows).unwrap_err();
 
@@ -1083,7 +1131,10 @@ fn a_row_from_another_device_in_another_currency_than_its_account_is_a_conflict(
 #[test]
 fn two_devices_limiting_the_same_spending_over_overlapping_dates_are_refused_naming_both() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     send(&phone, &mac);
     let food = expense_categories(&phone.store)[0].id;
     let limit = |store: &Store, today| {
@@ -1121,7 +1172,10 @@ fn two_devices_limiting_the_same_spending_over_overlapping_dates_are_refused_nam
 #[test]
 fn budgets_on_the_same_spending_in_two_currencies_both_arrive() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     send(&phone, &mac);
     let food = expense_categories(&phone.store)[0].id;
     let weekly = NewBudget {
@@ -1156,7 +1210,10 @@ fn budgets_on_the_same_spending_in_two_currencies_both_arrive() {
 #[test]
 fn a_budget_the_batch_also_removes_is_no_overlap() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     send(&phone, &mac);
     let food = expense_categories(&phone.store)[0].id;
     let weekly = NewBudget {
@@ -1205,7 +1262,10 @@ fn november_limit(store: &Store) -> mt_core::model::Budget {
 fn a_limit_changed_from_a_later_month_arrives_as_the_old_one_ended_and_the_new_one() {
     for batch in [usize::MAX, 1] {
         let (phone, mac) = (device(), device());
-        phone.store.seed_categories().unwrap();
+        // Every device seeds its own on first open; untouched starters do not travel.
+        for device in [&phone, &mac] {
+            device.store.seed_categories().unwrap();
+        }
         let limit = november_limit(&phone.store);
         send(&phone, &mac);
         phone.clock.advance(Duration::days(20));
@@ -1242,7 +1302,10 @@ fn a_limit_changed_from_a_later_month_arrives_as_the_old_one_ended_and_the_new_o
 #[test]
 fn two_overlapping_limits_arriving_together_are_a_conflict() {
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let limit = november_limit(&phone.store);
     let mut rows = phone.store.unsent(usize::MAX).unwrap();
     let twin_id = Uuid::now_v7();
@@ -1263,7 +1326,7 @@ fn two_overlapping_limits_arriving_together_are_a_conflict() {
         "{reason}"
     );
     assert!(
-        mac.store.categories().unwrap().is_empty(),
+        mac.store.budgets().unwrap().is_empty(),
         "nothing in the batch is written"
     );
 }
@@ -1273,7 +1336,10 @@ fn an_older_copy_of_a_limit_kept_out_is_no_conflict() {
     // The phone edits November's limit in place; the Mac, later and in December, ends it
     // and starts a new one. The phone's older copy reaches the Mac and is kept out.
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let limit = november_limit(&phone.store);
     send(&phone, &mac);
     phone.clock.advance(Duration::minutes(1));
@@ -1315,7 +1381,10 @@ fn a_limit_ended_on_one_device_and_edited_later_on_the_other_is_a_conflict_for_a
     // November, edits the old one in place, leaving it open. Both stand on the Mac, and
     // they overlap: no device's changes will settle that.
     let (phone, mac) = (device(), device());
-    phone.store.seed_categories().unwrap();
+    // Every device seeds its own on first open; untouched starters do not travel.
+    for device in [&phone, &mac] {
+        device.store.seed_categories().unwrap();
+    }
     let limit = november_limit(&phone.store);
     send(&phone, &mac);
     phone.clock.advance(Duration::minutes(1));

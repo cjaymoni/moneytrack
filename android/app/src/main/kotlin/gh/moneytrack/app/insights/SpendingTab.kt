@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import gh.moneytrack.app.R
 import gh.moneytrack.app.theme.MoneytrackTheme
+import gh.moneytrack.app.ui.Figure
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.isNegative
@@ -85,14 +86,21 @@ fun SpendingTab(viewModel: SpendingViewModel, onSeeTrends: () -> Unit) {
 private fun MonthSplit(breakdown: BreakdownDto, month: java.time.YearMonth) {
     val palette = MoneytrackTheme.palette
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.C1)) {
-        Text("Money out", style = MaterialTheme.typography.labelLarge, color = palette.inkSecondary)
-        Text("${balanceText(breakdown.spending.total)} ${breakdown.currency}", style = MaterialTheme.typography.headlineMedium)
+        Text("Money out", style = MaterialTheme.typography.labelLarge, color = palette.ink2)
+        Figure(
+            figure = balanceText(breakdown.spending.total),
+            currency = breakdown.currency,
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.ink,
+            currencyColor = palette.ink3,
+            modifier = Modifier.semantics(mergeDescendants = true) {},
+        )
         Row {
-            Text("Money in ${balanceText(breakdown.income.total)} · Difference ", style = MaterialTheme.typography.bodyMedium, color = palette.inkSecondary)
+            Text("Money in ${balanceText(breakdown.income.total)} · Difference ", style = MaterialTheme.typography.bodyMedium, color = palette.ink2)
             Text(
                 balanceText(breakdown.net),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isNegative(breakdown.net)) palette.grade else palette.inkSecondary,
+                color = if (isNegative(breakdown.net)) palette.vermilion else palette.ink2,
             )
         }
     }
@@ -100,8 +108,8 @@ private fun MonthSplit(breakdown: BreakdownDto, month: java.time.YearMonth) {
         Help("No transactions in ${monthName(month)}. Add some from the ledger, and they'll be split by category here.")
         return
     }
-    if (breakdown.spending.lines.isNotEmpty()) SideList("Spending", breakdown.spending, palette.ink.copy(alpha = 0.55f))
-    if (breakdown.income.lines.isNotEmpty()) SideList("Income", breakdown.income, palette.income.copy(alpha = 0.75f))
+    if (breakdown.spending.lines.isNotEmpty()) SideList("Spending", breakdown.spending, palette.chartOut)
+    if (breakdown.income.lines.isNotEmpty()) SideList("Income", breakdown.income, palette.chartIn)
     Help(
         "Moving money between your own accounts isn't counted as spending or income. " +
             "Entries with a later date are planned, and planned ones aren't counted here.",
@@ -155,8 +163,8 @@ private fun ShareRow(name: String, isUnnamed: Boolean, share: String, amount: St
     val palette = MoneytrackTheme.palette
     val style = if (isChild) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = style, color = if (isUnnamed) palette.inkMuted else palette.ink, modifier = Modifier.weight(1f))
-        Text(share, style = MaterialTheme.typography.labelSmall, color = palette.inkMuted, modifier = Modifier.padding(end = Spacing.C3))
+        Text(name, style = style, color = if (isUnnamed) palette.ink3 else palette.ink, modifier = Modifier.weight(1f))
+        Text(share, style = MaterialTheme.typography.labelSmall, color = palette.ink3, modifier = Modifier.padding(end = Spacing.C3))
         Text(amount, style = style, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -54,6 +54,7 @@ import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.launchOr
 import java.io.IOException
 import uniffi.mt_ffi.CsvDateFormat
@@ -100,7 +101,7 @@ fun ImportScreen(viewModel: ImportViewModel, onBack: () -> Unit, onReview: () ->
                     if (current is ImportStage.Csv) Columns(current, isBusy, viewModel)
                     problem?.let { Problem(it) }
                     if (current is ImportStage.Csv || current is ImportStage.Ofx) {
-                        Button(onClick = viewModel::import, enabled = !isBusy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TARGET)) {
+                        Button(onClick = viewModel::import, enabled = !isBusy, colors = noteButton(), modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.TARGET)) {
                             Text(if (isBusy) "Importing…" else "Import")
                         }
                     }
@@ -194,7 +195,7 @@ private fun Samples(stage: ImportStage.Csv) {
         }
         samples.forEach { line ->
             Row {
-                Text(line.date.ifEmpty { "no date" }, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary, modifier = Modifier.weight(1f))
+                Text(line.date.ifEmpty { "no date" }, style = MaterialTheme.typography.bodySmall, color = palette.ink2, modifier = Modifier.weight(1f))
                 Text(line.label.ifEmpty { "no description" }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2f))
                 Text(line.amount.ifEmpty { "no amount" }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             }
@@ -242,11 +243,11 @@ private fun Finished(done: ImportStage.Done, onAnother: () -> Unit, onDone: () -
         val problems = problemLines(done.imported)
         if (problems.isNotEmpty()) {
             Text("Left out", style = MaterialTheme.typography.labelLarge)
-            problems.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MoneytrackTheme.palette.inkSecondary) }
+            problems.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MoneytrackTheme.palette.ink2) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.C2)) {
             OutlinedButton(onClick = onAnother) { Text("Import another") }
-            if (done.imported.added > 0u) Button(onClick = onReview) { Text("Check the new lines") } else Button(onClick = onDone) { Text("Done") }
+            if (done.imported.added > 0u) Button(onClick = onReview, colors = noteButton()) { Text("Check the new lines") } else Button(onClick = onDone, colors = noteButton()) { Text("Done") }
         }
     }
 }

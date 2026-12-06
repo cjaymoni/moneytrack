@@ -14,6 +14,14 @@
 //! from the template's start date and an occurrence number, so a short month borrows nothing
 //! from the month after it.
 //!
+//! ## Every device writes the same planned rows
+//!
+//! Each device generates a series' rows itself; they are not sent between devices. So a
+//! planned row is the same on every device until someone edits it: its id comes from the
+//! series and the date ([`planned_row_id`]), and it is stamped when the series was created,
+//! by no device ([`NO_DEVICE`]). Any edit is stamped later than that, so an edit made on one
+//! device wins over the untouched copy on every other.
+//!
 //! ## Time zones
 //!
 //! A rule stores an IANA zone name but this crate has no zone database. The caller resolves
@@ -22,10 +30,29 @@
 //! [`time::UtcOffset`] is itself a [`Zone`].
 
 use crate::enums::{RecurrenceScope, TxSource, TxStatus};
-use crate::ids::TxId;
+use crate::ids::{NO_DEVICE, RecurringId, TxId, derived};
 use crate::model::{RecurringRule, SyncMeta, Transaction, ValidationError};
 use crate::zone::Zone;
 use time::{Date, Duration, Month, OffsetDateTime};
+
+/// Separates these ids from any other hash of the same bytes. Changing it changes every
+/// planned row's id, so it is never changed; a new scheme gets a new tag.
+const PLANNED_ROW_TAG: &[u8] = b"moneytrack planned row v1";
+
+/// The id of a series' planned row on `on`, the same on every device.
+///
+/// [`derived`] from the series id, the year as four big-endian bytes, the month and the day.
+#[must_use]
+pub fn planned_row_id(series: RecurringId, on: Date) -> TxId {
+    TxId::from_uuid(derived(
+        PLANNED_ROW_TAG,
+        &[
+            series.as_uuid().as_bytes(),
+            &on.year().to_be_bytes(),
+            &[u8::from(on.month()), on.day()],
+        ],
+    ))
+}
 
 /// Most rows one call to [`generate`] will produce.
 ///
@@ -223,8 +250,9 @@ fn clamped_date(year: i32, month: Month, day: u8) -> Option<Date> {
 /// date in the template's own zone. They are ordinary ledger rows from that point on: the
 /// user can confirm one, edit one, or delete one, and the balance walk makes no distinction.
 ///
-/// `new_id` supplies an id per row and `now` the sync timestamps, because this crate has
-/// neither a clock nor a source of randomness. `zone` resolves the template's own zone.
+/// Each row's id is [`planned_row_id`], and its sync columns are the series' creation time
+/// and [`NO_DEVICE`], so two devices generating the same series write the same rows. `zone`
+/// resolves the template's own zone.
 ///
 /// ## The caller must write both halves of the result together
 ///
@@ -238,17 +266,11 @@ fn clamped_date(year: i32, month: Month, day: u8) -> Option<Date> {
 ///
 /// # Errors
 /// As [`occurrences`].
-pub fn generate<I, Z>(
+pub fn generate<Z: Zone>(
     rule: &RecurringRule,
     through: Date,
-    now: OffsetDateTime,
     zone: Z,
-    mut new_id: I,
-) -> Result<Generation, RecurrenceError>
-where
-    I: FnMut() -> TxId,
-    Z: Zone,
-{
+) -> Result<Generation, RecurrenceError> {
     rule.validate()?;
 
     let from = match rule.generated_through {
@@ -271,7 +293,7 @@ where
         .map(|date| {
             let booked_at = zone.start_of_day(date);
             Transaction {
-                id: new_id(),
+                id: planned_row_id(rule.id, date),
                 account_id: rule.account_id,
                 direction: rule.direction,
                 amount: rule.amount,
@@ -286,11 +308,12 @@ where
                 external_id: None,
                 recurring_id: Some(rule.id),
                 transfer_id: None,
+                counted: None,
                 sync: SyncMeta {
-                    created_at: now,
-                    updated_at: now,
+                    created_at: rule.sync.created_at,
+                    updated_at: rule.sync.created_at,
                     deleted_at: None,
-                    device_id: rule.sync.device_id,
+                    device_id: NO_DEVICE,
                 },
             }
         })

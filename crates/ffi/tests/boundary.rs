@@ -14,7 +14,7 @@ mod common;
 
 use common::{NOW, account, money, sync, transaction, uuid};
 use mt_ffi::dto::{SyncMetaDto, TransactionDto, transactions_to_core};
-use mt_ffi::enums::Direction;
+use mt_ffi::enums::{Direction, TxSource};
 use mt_ffi::error::BridgeError;
 use mt_ffi::scalar::MoneyDto;
 
@@ -142,6 +142,48 @@ fn a_transaction_survives_the_round_trip_through_the_core_unchanged() {
     let rendered = TransactionDto::from_core(&original.to_core().unwrap()).unwrap();
 
     assert_eq!(rendered, original);
+}
+
+#[test]
+fn an_adjustment_carries_its_count_across_and_back() {
+    let wallet = account(1, 0);
+    let mut original = transaction(2, &wallet, Direction::Out, 400, NOW);
+    original.source = TxSource::Adjustment;
+    original.counted = Some(money(-1_500));
+
+    let core = original.to_core().unwrap();
+
+    assert_eq!(core.counted.map(|counted| counted.minor()), Some(-1_500));
+    assert_eq!(TransactionDto::from_core(&core).unwrap(), original);
+}
+
+#[test]
+fn an_adjustment_without_its_count_is_refused_at_the_boundary() {
+    let wallet = account(1, 0);
+    let mut row = transaction(2, &wallet, Direction::Out, 400, NOW);
+    row.source = TxSource::Adjustment;
+
+    let error = row.to_core().unwrap_err();
+
+    assert!(matches!(error, BridgeError::InvalidRow { ref row, .. } if row == "transaction"));
+}
+
+#[test]
+fn a_count_in_a_currency_nobody_knows_names_its_field() {
+    let wallet = account(1, 0);
+    let mut row = transaction(2, &wallet, Direction::Out, 400, NOW);
+    row.source = TxSource::Adjustment;
+    row.counted = Some(MoneyDto {
+        minor_units: 1,
+        currency: "XX".to_owned(),
+    });
+
+    let error = row.to_core().unwrap_err();
+
+    assert!(
+        format!("{error:?}").contains("transaction.counted"),
+        "{error:?}"
+    );
 }
 
 #[test]

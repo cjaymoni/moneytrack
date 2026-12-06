@@ -423,6 +423,20 @@ impl Store {
 }
 
 /// Refuses a statement with a date the zone table cannot place.
+/// Whether a mapping's date column reads as dates, in its order, in a preview's rows.
+///
+/// The app starts the column form from the account's saved mapping only when this holds,
+/// and guesses afresh otherwise, so a file laid out differently from last time is not
+/// imported with every line refused. A mapping that is not valid fits no file, and is
+/// answered `false` for the same reason.
+#[uniffi::export]
+#[must_use]
+pub fn csv_dates_fit(rows: Vec<Vec<String>>, mapping: CsvMappingDto) -> bool {
+    mapping
+        .to_core()
+        .is_ok_and(|mapping| csv::dates_fit(&rows, &mapping))
+}
+
 fn check_covers(table: &crate::zone::ZoneTable, statement: &Statement) -> Result<(), BridgeError> {
     let dates = statement.lines.iter().map(|line| line.booked_on);
     let (Some(earliest), Some(latest)) = (dates.clone().min(), dates.max()) else {

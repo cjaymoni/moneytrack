@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — iPhone, Liquid Glass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../tokens/app.css">
+<link rel="stylesheet" href="glass.css">
+<script src="../../tokens/theme.js"></script>
+<script src="../../tokens/guilloche.js" defer></script>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>iPhone — Liquid Glass</h1>
+      <p>Security Thread on iOS 26. Glass appears only on the controls that float over the content: the toolbar buttons, the tab bar and its accessory, and sheets. The green engraved field, the rows and the charts are content. They scroll under the glass and never wear it. Labels on glass stay one colour; green is kept for the selected tab and the single main action on each screen. Interface text is SF Pro, and Bodoni appears only in figures. On device the bars, sheets, switches and segmented control are the system's own; here they're stand-ins.</p>
+      <p>All figures, merchants and dates are invented sample data. Tap “Add to ledger”, the keypad and the what-if switches.</p>
+    </div>
+    <div class="toggles">
+      <div class="seg-toggle" role="group" aria-label="Appearance"><button type="button" data-theme-set="light">Daylight</button><button type="button" data-theme-set="dark">Evening</button></div>
+      <div class="seg-toggle" role="group" aria-label="Transparency"><button type="button" data-transparency-set="normal">Glass</button><button type="button" data-transparency-set="reduced">Reduce Transparency</button></div>
+    </div>
+  </header>
+  <div class="phones">
+<figure><section class="ip" aria-label="Ledger, at rest">
+  <div class="scroller"><div class="mt-note on-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <h2 class="large-title">Ledger</h2>
+  <div class="mt-balance" aria-label="Balance 2,418 cedis 60 pesewas"><div class="mt-fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div><div class="mt-meta">Thursday 10 November</div></div>
+  <div class="mt-serial"><div><span>Cash</span><b>312.40</b></div><div><span>MTN MoMo</span><b>1,164.20</b></div><div><span>GCB Bank</span><b>942.00</b></div></div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div><div class="mt-group-head mt-group-head--waiting"><h2 data-wait-title>2 alerts waiting for you</h2><span>from your statement import</span></div><article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Kwame Fuel Stn</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 09:38 · not counted yet</span><span class="printed">MTN MoMo · Fuel · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−150.00</div>
+    <div class="confirm-line"><span class="guess">As <b>Fuel</b></span><button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Kwame Fuel Stn">Edit</button><button class="mt-btn mt-btn--note" type="button" data-thread>Add to ledger</button></div>
+  </article><article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Melcom East Legon</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 08:12 · not counted yet</span><span class="printed">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−96.00</div>
+    <div class="confirm-line"><span class="guess">As <b>Groceries</b></span><button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Melcom East Legon">Edit</button><button class="mt-btn mt-btn--note" type="button" data-thread>Add to ledger</button></div>
+  </article><div class="mt-group-head"><h2>Today</h2><span>−189.20</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Shoprite Accra Mall</div><div class="sub">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−184.20</div></article>
+<article class="mt-row mt-row--hand"><div class="label">Trotro, Madina–Circle</div><div class="sub">Cash · Transport · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">−5.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 8 Nov</h2><span>−62.50</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Mama Esi Provisions</div><div class="sub">Telecel Cash · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−62.50</div></article>
+<div class="mt-group-head"><h2>Saturday 5 Nov</h2><span>−120.00</span></div>
+<article class="mt-row mt-row--checked"><div class="label">ECG prepaid top-up</div><div class="sub">MTN MoMo · Utilities · <span class="mt-proof">Checked</span></div><div class="amt">−120.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 1 Nov</h2><span>not counted</span></div>
+<article class="mt-row mt-row--hand"><div class="label">MoMo to GCB Bank</div><div class="sub">Transfer between your accounts · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">500.00</div></article>
+<div class="mt-today" role="separator" aria-label="Today. Planned rows follow."><svg class="mt-seal" data-seal viewBox="-100 -100 200 200" aria-hidden="true"></svg><b>Today</b><i></i><span>Planned</span></div>
+<article class="mt-row mt-row--future"><div class="label">Rent, Spintex</div><div class="sub">GCB Bank · every month · 25 Nov</div><div class="amt">−1,400.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">DStv subscription</div><div class="sub">MTN MoMo · every month · 26 Nov</div><div class="amt">−160.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">Salary</div><div class="sub">GCB Bank · every month · 28 Nov</div><div class="amt in">+4,200.00</div></article></div>
+  <div class="toolbar on-note"><span class="spacer"></span><button class="tb-btn glass" type="button">All accounts<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button><button class="tb-btn circle glass" type="button" aria-label="More"><svg viewBox="0 0 24 24" class="fill"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button></div><div class="bottom"><div class="accessory glass"><button type="button" data-open="entry"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New entry</button><i aria-hidden="true"></i><button type="button" data-open="check"><span class="dot" data-waiting>2</span>to check</button></div><nav class="tabbar glass" aria-label="Sections"><a class="tab" href="#" aria-current="page" aria-label="Ledger"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Ledger</a><a class="tab" href="#" aria-label="Outlook"><svg viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg>Outlook</a><a class="tab" href="#" aria-label="Budgets"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg>Budgets</a><a class="tab" href="#" aria-label="You"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a></nav></div><div class="island" aria-hidden="true"></div><div class="status light" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+</section><figcaption><b>Ledger, at rest</b>The green field is content, under the status bar and the floating glass buttons, which lighten their labels over it. The tab bar floats as a glass capsule with labels in one colour; only the current tab is green. Add and the review count sit in the tab bar's accessory, within thumb reach. That's a judgement call: the alternative is a + button top-right in the toolbar. Tabs only navigate.</figcaption></figure>
+<figure><section class="ip" aria-label="Ledger, scrolled">
+  <div class="scroller" data-start-scroll="360"><div class="mt-note on-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <h2 class="large-title">Ledger</h2>
+  <div class="mt-balance" aria-label="Balance 2,418 cedis 60 pesewas"><div class="mt-fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div><div class="mt-meta">Thursday 10 November</div></div>
+  <div class="mt-serial"><div><span>Cash</span><b>312.40</b></div><div><span>MTN MoMo</span><b>1,164.20</b></div><div><span>GCB Bank</span><b>942.00</b></div></div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div><div class="mt-group-head mt-group-head--waiting"><h2 data-wait-title>2 alerts waiting for you</h2><span>from your statement import</span></div><article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Kwame Fuel Stn</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 09:38 · not counted yet</span><span class="printed">MTN MoMo · Fuel · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−150.00</div>
+    <div class="confirm-line"><span class="guess">As <b>Fuel</b></span><button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Kwame Fuel Stn">Edit</button><button class="mt-btn mt-btn--note" type="button">Add to ledger</button></div>
+  </article><article class="mt-row mt-row--waiting" data-wait>
+    <div class="label">Melcom East Legon</div>
+    <div class="sub"><span class="unchecked">MTN MoMo · 08:12 · not counted yet</span><span class="printed">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></span></div>
+    <div class="amt">−96.00</div>
+    <div class="confirm-line"><span class="guess">As <b>Groceries</b></span><button class="mt-btn mt-btn--line" type="button" aria-label="Change details for Melcom East Legon">Edit</button><button class="mt-btn mt-btn--note" type="button">Add to ledger</button></div>
+  </article><div class="mt-group-head"><h2>Today</h2><span>−189.20</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Shoprite Accra Mall</div><div class="sub">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−184.20</div></article>
+<article class="mt-row mt-row--hand"><div class="label">Trotro, Madina–Circle</div><div class="sub">Cash · Transport · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">−5.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 8 Nov</h2><span>−62.50</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Mama Esi Provisions</div><div class="sub">Telecel Cash · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−62.50</div></article>
+<div class="mt-group-head"><h2>Saturday 5 Nov</h2><span>−120.00</span></div>
+<article class="mt-row mt-row--checked"><div class="label">ECG prepaid top-up</div><div class="sub">MTN MoMo · Utilities · <span class="mt-proof">Checked</span></div><div class="amt">−120.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 1 Nov</h2><span>not counted</span></div>
+<article class="mt-row mt-row--hand"><div class="label">MoMo to GCB Bank</div><div class="sub">Transfer between your accounts · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">500.00</div></article>
+<div class="mt-today" role="separator" aria-label="Today. Planned rows follow."><svg class="mt-seal" data-seal viewBox="-100 -100 200 200" aria-hidden="true"></svg><b>Today</b><i></i><span>Planned</span></div>
+<article class="mt-row mt-row--future"><div class="label">Rent, Spintex</div><div class="sub">GCB Bank · every month · 25 Nov</div><div class="amt">−1,400.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">DStv subscription</div><div class="sub">MTN MoMo · every month · 26 Nov</div><div class="amt">−160.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">Salary</div><div class="sub">GCB Bank · every month · 28 Nov</div><div class="amt in">+4,200.00</div></article></div>
+  <div class="edge" aria-hidden="true"></div>
+  <div class="toolbar"><div class="inline-title"><b>Ledger</b><span>GH₵2,418.60</span></div><span class="spacer"></span><button class="tb-btn circle glass" type="button" aria-label="Filter accounts: all accounts"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button><button class="tb-btn circle glass" type="button" aria-label="More"><svg viewBox="0 0 24 24" class="fill"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button></div>
+  <div class="bottom minimized"><nav class="tabbar glass" aria-label="Sections"><a class="tab" href="#" aria-current="page" aria-label="Ledger"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Ledger</a></nav><div class="accessory glass"><button type="button" data-open="entry"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New entry</button><i aria-hidden="true"></i><button type="button" data-open="check"><span class="dot" data-waiting>2</span>to check</button></div></div><div class="island" aria-hidden="true"></div><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+</section><figcaption><b>Ledger, scrolled</b>Rows pass under the glass. Where they meet the toolbar the scroll edge effect blurs and fades them, with no solid bar painted behind. The title moves inline with the balance under it. The tab bar shrinks to the current tab, and the accessory moves inline beside it.</figcaption></figure>
+<figure><section class="ip" aria-label="Check alert sheet">
+  <div class="scroller" style="overflow:hidden"><div class="mt-note on-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <h2 class="large-title">Ledger</h2>
+  <div class="mt-balance" aria-label="Balance 2,418 cedis 60 pesewas"><div class="mt-fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div><div class="mt-meta">Thursday 10 November</div></div>
+  <div class="mt-serial"><div><span>Cash</span><b>312.40</b></div><div><span>MTN MoMo</span><b>1,164.20</b></div><div><span>GCB Bank</span><b>942.00</b></div></div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div><div class="mt-group-head"><h2>Today</h2><span>−189.20</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Shoprite Accra Mall</div><div class="sub">MTN MoMo · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−184.20</div></article>
+<article class="mt-row mt-row--hand"><div class="label">Trotro, Madina–Circle</div><div class="sub">Cash · Transport · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">−5.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 8 Nov</h2><span>−62.50</span></div>
+<article class="mt-row mt-row--checked"><div class="label">Mama Esi Provisions</div><div class="sub">Telecel Cash · Groceries · <span class="mt-proof">Checked</span></div><div class="amt">−62.50</div></article>
+<div class="mt-group-head"><h2>Saturday 5 Nov</h2><span>−120.00</span></div>
+<article class="mt-row mt-row--checked"><div class="label">ECG prepaid top-up</div><div class="sub">MTN MoMo · Utilities · <span class="mt-proof">Checked</span></div><div class="amt">−120.00</div></article>
+<div class="mt-group-head"><h2>Tuesday 1 Nov</h2><span>not counted</span></div>
+<article class="mt-row mt-row--hand"><div class="label">MoMo to GCB Bank</div><div class="sub">Transfer between your accounts · <span class="mt-proof mt-proof--hand">By hand</span></div><div class="amt">500.00</div></article>
+<div class="mt-today" role="separator" aria-label="Today. Planned rows follow."><svg class="mt-seal" data-seal viewBox="-100 -100 200 200" aria-hidden="true"></svg><b>Today</b><i></i><span>Planned</span></div>
+<article class="mt-row mt-row--future"><div class="label">Rent, Spintex</div><div class="sub">GCB Bank · every month · 25 Nov</div><div class="amt">−1,400.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">DStv subscription</div><div class="sub">MTN MoMo · every month · 26 Nov</div><div class="amt">−160.00</div></article>
+<article class="mt-row mt-row--future"><div class="label">Salary</div><div class="sub">GCB Bank · every month · 28 Nov</div><div class="amt in">+4,200.00</div></article></div>
+  <div class="toolbar on-note"><span class="spacer"></span><button class="tb-btn glass" type="button">All accounts<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button><button class="tb-btn circle glass" type="button" aria-label="More"><svg viewBox="0 0 24 24" class="fill"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg></button></div><div class="island" aria-hidden="true"></div><div class="status light" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+  <div class="dim" aria-hidden="true"></div>
+  <div class="sheet medium" role="dialog" aria-label="Check alert, Kwame Fuel Stn">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-bar"><h2>Check alert</h2><span class="spacer"></span><button class="tb-btn circle glass" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+    <div class="mt-checknote" id="ip-note">
+      <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div class="who">Kwame Fuel Stn</div>
+      <div class="mt-fig"><span class="cur">GH₵</span><span class="sign">−</span>150.00</div>
+      <dl class="mt-facts"><dt>From</dt><dd>MTN MoMo</dd><dt>When</dt><dd>Today, 09:38</dd></dl>
+      <div class="proof-line" id="ip-proof" aria-live="polite"></div>
+    </div>
+    <div class="mt-section"><h2>Category</h2><p>Guessed from your last fuel stop.</p>
+      <div class="mt-seals" role="group" aria-label="Category">
+        <button class="mt-seal-btn" type="button" aria-pressed="true"><svg class="mt-seal" data-seal="F" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Fuel</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="T" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Transport</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="C" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Car</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="+" viewBox="-100 -100 200 200" aria-hidden="true"></svg>More</button>
+      </div></div>
+    <div class="sheet-actions"><button class="pill quiet" type="button">Not mine</button><button class="pill prominent" type="button" id="ip-confirm"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Add to ledger</button></div>
+  </div>
+</section><figcaption><b>Check alert</b>A medium-detent sheet, inset from the screen edges with corners that follow the device's. It has a grabber and swipes down to dismiss. One tinted action, “Add to ledger”; “Not mine” stays plain. Confirming weaves the gold thread down the note's edge.</figcaption></figure>
+<figure><section class="ip" aria-label="New entry sheet">
+  <div class="scroller" style="overflow:hidden"><div class="mt-note on-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <h2 class="large-title">Ledger</h2>
+  <div class="mt-balance" aria-label="Balance 2,418 cedis 60 pesewas"><div class="mt-fig"><span class="cur">GH₵</span><span>2,418<span class="dec">.60</span></span></div><div class="mt-meta">Thursday 10 November</div></div>
+  <div class="mt-serial"><div><span>Cash</span><b>312.40</b></div><div><span>MTN MoMo</span><b>1,164.20</b></div><div><span>GCB Bank</span><b>942.00</b></div></div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div></div>
+  <div class="island" aria-hidden="true"></div><div class="status light" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+  <div class="dim" aria-hidden="true"></div>
+  <div class="sheet large" role="dialog" aria-label="New entry">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-bar"><button class="tb-btn circle glass" type="button" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2>New entry</h2><span class="spacer"></span><button class="tb-btn circle prominent" type="button" id="ip-save" aria-label="Save GH₵5.00 out"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
+    <div class="from"><button type="button">From Cash<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button></div>
+    <div class="mt-entry"><div class="mt-fig" aria-live="polite"><span class="cur">GH₵</span><span id="ip-amt">5</span><span class="mt-caret" aria-hidden="true"></span></div></div>
+    <div class="ios-seg" role="group" aria-label="Direction"><button type="button" aria-pressed="true">Money out</button><button type="button" aria-pressed="false">Money in</button><button type="button" aria-pressed="false">Move</button></div>
+    <div class="mt-section" style="padding-top:12px"><p style="margin:0">Transport, from your last trotro fare</p>
+      <div class="mt-seals" role="group" aria-label="Category" style="margin-top:8px">
+        <button class="mt-seal-btn" type="button" aria-pressed="true"><svg class="mt-seal" data-seal="T" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Transport</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="G" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Groceries</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="E" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Eating out</button>
+        <button class="mt-seal-btn" type="button" aria-pressed="false"><svg class="mt-seal" data-seal="A" viewBox="-100 -100 200 200" aria-hidden="true"></svg>Airtime</button>
+      </div></div>
+    <div class="keyboard" role="group" aria-label="Decimal keypad (system keyboard)"><button type="button" data-key="1">1<small>&nbsp;</small></button><button type="button" data-key="2">2<small>ABC</small></button><button type="button" data-key="3">3<small>DEF</small></button><button type="button" data-key="4">4<small>GHI</small></button><button type="button" data-key="5">5<small>JKL</small></button><button type="button" data-key="6">6<small>MNO</small></button><button type="button" data-key="7">7<small>PQRS</small></button><button type="button" data-key="8">8<small>TUV</small></button><button type="button" data-key="9">9<small>WXYZ</small></button><button type="button" class="fn" data-key=".">.</button><button type="button" data-key="0">0</button><button type="button" class="fn" data-key="del" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg></button></div>
+  </div>
+</section><figcaption><b>New entry</b>A large-detent sheet. Cancel is a plain glass circle on the left. Save is the one tinted circle on the right, with its label read out as “Save GH₵5.00 out”. Direction is a standard segmented control. The keypad stands in for the system decimal pad, so on device it follows the keyboard's own appearance.</figcaption></figure>
+<figure><section class="ip" aria-label="Outlook">
+  <div class="scroller">
+    <div class="plain-head"><h2 class="large-title">Outlook</h2></div>
+    <section class="mt-low is-under" id="ip-low" aria-live="polite"><div class="mt-fig"><span class="cur">GH₵</span><span id="ip-low-fig">−185.20</span></div><p id="ip-low-text">Lowest point.</p></section>
+    <div class="mt-engraving"><svg id="ip-chart" viewBox="0 0 350 180" role="img" aria-label="Projected balance from today to 10 December"></svg></div>
+    <div class="grouped" style="margin-top:22px">
+      <div class="g-row"><div><b>Pay rent on 29 Nov</b><span>After salary instead of the 25th</span></div><button class="ios-switch" type="button" role="switch" aria-checked="false" data-whatif="rent" aria-label="Pay rent on 29 November"></button></div>
+      <div class="g-row"><div><b>Pause DStv this month</b><span>Saves 160.00 on 26 Nov</span></div><button class="ios-switch" type="button" role="switch" aria-checked="false" data-whatif="dstv" aria-label="Pause DStv this month"></button></div>
+      <div class="g-row"><div><b>Spend 20 less a day</b><span>About what eating out costs you</span></div><button class="ios-switch" type="button" role="switch" aria-checked="false" data-whatif="daily" aria-label="Spend 20 cedis less a day"></button></div>
+    </div>
+    <p class="list-foot">What-ifs only change this view. Nothing in your ledger moves.</p>
+  </div>
+  <div class="toolbar"><span class="spacer"></span><button class="tb-btn glass" type="button">To 10 Dec<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button></div>
+  <div class="bottom"><div class="accessory glass"><button type="button" data-open="entry"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New entry</button><i aria-hidden="true"></i><button type="button" data-open="check"><span class="dot" data-waiting>2</span>to check</button></div><nav class="tabbar glass" aria-label="Sections"><a class="tab" href="#" aria-label="Ledger"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Ledger</a><a class="tab" href="#" aria-current="page" aria-label="Outlook"><svg viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg>Outlook</a><a class="tab" href="#" aria-label="Budgets"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg>Budgets</a><a class="tab" href="#" aria-label="You"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a></nav></div><div class="island" aria-hidden="true"></div><div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+</section><figcaption><b>Outlook</b>Large title on paper, with one glass control for the date range. The engraved walk uses one scale above and below zero. The what-ifs are an inset grouped list with standard switches tinted note green.</figcaption></figure>
+<figure><section class="ip" aria-label="Budgets">
+  <div class="scroller">
+    <div class="mt-note on-note">
+      <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <h2 class="large-title">Budgets</h2>
+      <div class="mt-month"><div class="mt-fig"><span class="cur">GH₵</span>864<span class="of">left of 2,050</span></div><div class="mt-meta">1,186 spent · 10 days to go · 1 over its cap</div></div>
+      <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <div class="mt-key-line" aria-hidden="true"><span><svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>Cap</span><span><i class="k-pace"></i>Even pace for today</span></div>
+    <div class="mt-budget is-over"><div class="mt-budget-head"><span class="n">Transport</span><span class="left">46<small>over</small></span></div>
+  <div class="mt-hatch" role="img" aria-label="Transport, 246 spent of a 200 cap, 23 percent over"><div class="track"><div class="fill" style="width:100%"></div></div><div class="past" style="width:18.4%"></div><div class="pace" style="left:53.3%"></div><svg class="mt-pin" data-pin viewBox="-100 -100 200 200" aria-hidden="true"></svg></div>
+  <div class="mt-budget-foot"><span>246 of 200 · over since 6 Nov</span><span>123%</span></div></div>
+    <div class="mt-budget"><div class="mt-budget-head"><span class="n">Groceries</span><span class="left">69<small>left</small></span></div>
+  <div class="mt-hatch" role="img" aria-label="Groceries, 431 of 500, ahead of an even pace"><div class="track"><div class="fill" style="width:86.2%"></div></div><div class="pace" style="left:53.3%"></div><svg class="mt-pin" data-pin viewBox="-100 -100 200 200" aria-hidden="true"></svg></div>
+  <div class="mt-budget-foot"><span>431 of 500</span><span>Running ahead</span></div></div>
+    <div class="mt-budget"><div class="mt-budget-head"><span class="n">Eating out</span><span class="left">75<small>left</small></span></div>
+  <div class="mt-hatch" role="img" aria-label="Eating out, 325 of 400"><div class="track"><div class="fill" style="width:81.3%"></div></div><div class="pace" style="left:53.3%"></div><svg class="mt-pin" data-pin viewBox="-100 -100 200 200" aria-hidden="true"></svg></div>
+  <div class="mt-budget-foot"><span>325 of 400</span><span>Tight</span></div></div>
+    <div class="mt-budget"><div class="mt-budget-head"><span class="n">Utilities</span><span class="left">166<small>left</small></span></div>
+  <div class="mt-hatch" role="img" aria-label="Utilities, 184 of 350, under pace"><div class="track"><div class="fill" style="width:52.6%"></div></div><div class="pace" style="left:53.3%"></div><svg class="mt-pin" data-pin viewBox="-100 -100 200 200" aria-hidden="true"></svg></div>
+  <div class="mt-budget-foot"><span>184 of 350</span><span>Under pace</span></div></div>
+    <p class="mt-hint">Caps are per currency. Your dollar savings have their own budget.</p>
+  </div>
+  <div class="toolbar on-note"><span class="spacer"></span><button class="tb-btn glass" type="button">November · GH₵<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button></div>
+  <div class="bottom"><div class="accessory glass"><button type="button" data-open="entry"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New entry</button><i aria-hidden="true"></i><button type="button" data-open="check"><span class="dot" data-waiting>2</span>to check</button></div><nav class="tabbar glass" aria-label="Sections"><a class="tab" href="#" aria-label="Ledger"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Ledger</a><a class="tab" href="#" aria-label="Outlook"><svg viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg>Outlook</a><a class="tab" href="#" aria-current="page" aria-label="Budgets"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg>Budgets</a><a class="tab" href="#" aria-label="You"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a></nav></div><div class="island" aria-hidden="true"></div><div class="status light" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 13" aria-hidden="true"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="6" width="3.4" height="7" rx="1"/><rect x="10" y="3.5" width="3.4" height="9.5" rx="1"/><rect x="15" y="1" width="3.4" height="12" rx="1"/><path d="M27 4.5a10 10 0 0 1 14 0l-1.6 1.6a7.7 7.7 0 0 0-10.8 0zM30.2 7.7a5.5 5.5 0 0 1 7.6 0L34 11.5z"/><rect x="44" y="1" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="45.8" y="2.8" width="15" height="7.4" rx="2"/><rect x="66" y="4.5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div><div class="home" aria-hidden="true"></div>
+</section><figcaption><b>Budgets</b>Leads with what's left. Engraved hatching runs up to a seal pin at each cap, with vermilion cross-hatch past it, worst first. Only the month filter floats as glass.</figcaption></figure>
+  </div>
+</div>
+
+<script>
+/* Interactions for the reference only. Money is held in pesewas (integers). */
+// Runs after guilloche.js (deferred), which it uses for the low-point seal.
+document.addEventListener("DOMContentLoaded", function () {
+  "use strict";
+  var MINUS = "−", SVG_NS = "http://www.w3.org/2000/svg";
+  function formatPesewas(p) { var s = p < 0 ? MINUS : "", a = Math.abs(p); return s + Math.floor(a / 100).toLocaleString("en-GH") + "." + String(a % 100).padStart(2, "0"); }
+  function svg(tag, attrs) { var n = document.createElementNS(SVG_NS, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---- page toggles: theme and Reduce Transparency ---- */
+  var root = document.documentElement;
+  function syncToggles() {
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.setAttribute("aria-pressed", String((root.dataset.theme || "light") === b.dataset.themeSet)); });
+    document.querySelectorAll("[data-transparency-set]").forEach(function (b) { b.setAttribute("aria-pressed", String((root.dataset.transparency || "normal") === b.dataset.transparencySet)); });
+  }
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.addEventListener("click", function () { root.dataset.theme = b.dataset.themeSet; syncToggles(); }); });
+  document.querySelectorAll("[data-transparency-set]").forEach(function (b) { b.addEventListener("click", function () { root.dataset.transparency = b.dataset.transparencySet; syncToggles(); }); });
+  syncToggles();
+
+  /* ---- a scrolled frame starts scrolled ---- */
+  document.querySelectorAll("[data-start-scroll]").forEach(function (s) { s.scrollTop = parseInt(s.dataset.startScroll, 10); });
+
+  /* ---- single-choice groups ---- */
+  document.querySelectorAll('[role="group"]').forEach(function (group) {
+    var choices = group.querySelectorAll(".mt-seal-btn, .ios-seg button");
+    choices.forEach(function (c) { c.addEventListener("click", function () { choices.forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); }); }); });
+  });
+
+  /* ---- the thread, woven into a waiting row where it is ---- */
+  function refreshWaiting() {
+    document.querySelectorAll("[data-wait-title]").forEach(function (t) {
+      var frame = t.closest(".ip"), n = frame.querySelectorAll(".mt-row--waiting:not(.is-threaded)").length;
+      t.textContent = n === 0 ? "All alerts checked" : n === 1 ? "1 alert waiting for you" : n + " alerts waiting for you";
+      frame.querySelectorAll("[data-waiting]").forEach(function (d) { d.textContent = String(n); d.hidden = n === 0; });
+    });
+  }
+  document.querySelectorAll("[data-thread]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var row = button.closest("[data-wait]");
+      var finish = function () { row.classList.remove("is-threading"); row.classList.add("is-threaded"); refreshWaiting(); };
+      row.classList.add("is-threading");
+      if (reduceMotion) { finish(); return; }
+      row.addEventListener("animationend", function onEnd(e) { if (e.target !== row) return; row.removeEventListener("animationend", onEnd); finish(); });
+    });
+  });
+
+  /* ---- check alert sheet ---- */
+  document.getElementById("ip-confirm").addEventListener("click", function () {
+    document.getElementById("ip-note").classList.add("is-threaded");
+    document.getElementById("ip-proof").textContent = "Checked 10 Nov, 09:41 · in the ledger";
+    this.disabled = true;
+  });
+
+  /* ---- new entry keypad ---- */
+  var MAX_DIGITS = 7, typed = "5";
+  var amountEl = document.getElementById("ip-amt"), saveEl = document.getElementById("ip-save");
+  function toPesewas(t) { var p = t.split("."); return parseInt(p[0] || "0", 10) * 100 + parseInt((p[1] || "").padEnd(2, "0").slice(0, 2), 10); }
+  function renderAmount() {
+    var p = typed.split("."), grouped = parseInt(p[0] || "0", 10).toLocaleString("en-GH");
+    amountEl.textContent = p.length > 1 ? grouped + "." + p[1] : grouped;
+    var pesewas = toPesewas(typed);
+    saveEl.disabled = pesewas === 0;
+    saveEl.setAttribute("aria-label", pesewas === 0 ? "Save, type an amount first" : "Save GH₵" + formatPesewas(pesewas) + " out");
+  }
+  document.querySelectorAll(".keyboard button").forEach(function (key) {
+    key.addEventListener("click", function () {
+      var v = key.dataset.key;
+      if (v === "del") typed = typed.length > 1 ? typed.slice(0, -1) : "0";
+      else if (v === ".") { if (typed.indexOf(".") < 0) typed += "."; }
+      else {
+        var f = typed.split(".")[1];
+        if (f !== undefined && f.length >= 2) return;
+        if (typed.replace(".", "").length >= MAX_DIGITS) return;
+        typed = typed === "0" ? v : typed + v;
+      }
+      renderAmount();
+    });
+  });
+  renderAmount();
+
+  /* ---- outlook: engraved walk with what-ifs ---- */
+  var START_DAY = 10, DAYS = 30, MONTH_DAYS = 30;
+  var START_BALANCE = 241860, DAILY_SPEND = 6140, DAILY_SAVING = 2000;
+  var RENT = 140000, DSTV = 16000, SALARY = 420000;
+  var RENT_DAY = 25, RENT_LATE_DAY = 29, DSTV_DAY = 26, SALARY_DAY = 28;
+  var whatIf = { rent: false, dstv: false, daily: false };
+  function dayLabel(o) { var d = START_DAY + o; return d <= MONTH_DAYS ? d + " Nov" : (d - MONTH_DAYS) + " Dec"; }
+  function project() {
+    var rentDay = whatIf.rent ? RENT_LATE_DAY : RENT_DAY, daily = DAILY_SPEND - (whatIf.daily ? DAILY_SAVING : 0);
+    var out = [START_BALANCE], b = START_BALANCE;
+    for (var o = 1; o <= DAYS; o++) {
+      var d = START_DAY + o; b -= daily;
+      if (d === rentDay) b -= RENT;
+      if (d === DSTV_DAY && !whatIf.dstv) b -= DSTV;
+      if (d === SALARY_DAY) b += SALARY;
+      out.push(b);
+    }
+    return out;
+  }
+  var chart = document.getElementById("ip-chart"), W = 350, TOP = 10, BOTTOM = 150, FLOOR_SHARE = 0.16;
+  function draw(bal) {
+    var max = Math.max.apply(null, bal.concat([1])), min = Math.min(Math.min.apply(null, bal), -max * FLOOR_SHARE);
+    var k = (BOTTOM - TOP) / (max - min), y = function (v) { return TOP + (max - v) * k; }, x = function (i) { return (i / DAYS) * W; }, zy = y(0);
+    chart.replaceChildren();
+    var defs = svg("defs", {});
+    var up = svg("pattern", { id: "ip-hatch", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-25)" });
+    up.appendChild(svg("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "var(--mt-note)", "stroke-width": 1 }));
+    var down = svg("pattern", { id: "ip-cross", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(30)" });
+    down.appendChild(svg("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "var(--mt-vermilion)", "stroke-width": 1.2 }));
+    down.appendChild(svg("line", { x1: 0, y1: 2, x2: 4, y2: 2, stroke: "var(--mt-vermilion)", "stroke-width": 0.8 }));
+    var ca = svg("clipPath", { id: "ip-above" }); ca.appendChild(svg("rect", { x: -10, y: -20, width: W + 20, height: zy + 20 }));
+    var cb = svg("clipPath", { id: "ip-below" }); cb.appendChild(svg("rect", { x: -10, y: zy, width: W + 20, height: 200 }));
+    [up, down, ca, cb].forEach(function (n) { defs.appendChild(n); }); chart.appendChild(defs);
+    var line = ""; bal.forEach(function (v, i) { line += (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); });
+    var area = line + "L" + W + " " + zy.toFixed(1) + "L0 " + zy.toFixed(1) + "Z";
+    chart.appendChild(svg("path", { d: area, fill: "url(#ip-hatch)", opacity: 0.55, "clip-path": "url(#ip-above)" }));
+    chart.appendChild(svg("path", { d: area, fill: "url(#ip-cross)", "clip-path": "url(#ip-below)" }));
+    chart.appendChild(svg("line", { x1: 0, y1: zy, x2: W, y2: zy, stroke: "var(--mt-ink)", "stroke-width": 1 }));
+    chart.appendChild(svg("line", { x1: 0, y1: zy + 3, x2: W, y2: zy + 3, stroke: "var(--mt-ink)", "stroke-width": 0.5 }));
+    chart.appendChild(svg("path", { d: line, fill: "none", stroke: "var(--mt-ink)", "stroke-width": 2.2, "stroke-linejoin": "round", "clip-path": "url(#ip-above)" }));
+    chart.appendChild(svg("path", { d: line, fill: "none", stroke: "var(--mt-vermilion)", "stroke-width": 2.6, "stroke-linejoin": "round", "clip-path": "url(#ip-below)" }));
+    var low = 0; bal.forEach(function (v, i) { if (v < bal[low]) low = i; });
+    var lx = x(low), ly = y(bal[low]);
+    chart.appendChild(svg("line", { x1: lx, y1: ly + 8, x2: lx, y2: BOTTOM + 10, stroke: "var(--mt-ink-2)", "stroke-width": 1, "stroke-dasharray": "2 3" }));
+    var seal = svg("g", { transform: "translate(" + lx.toFixed(1) + " " + ly.toFixed(1) + ") scale(.075)" });
+    seal.appendChild(svg("circle", { r: 100, fill: "var(--mt-paper)" }));
+    seal.appendChild(svg("path", { d: window.mtGuilloche.rosettePath.apply(null, window.mtGuilloche.ring), fill: "none", stroke: bal[low] < 0 ? "var(--mt-vermilion)" : "var(--mt-ink)", "stroke-width": 12 }));
+    chart.appendChild(seal);
+    [["Today", 0, "start", false], [dayLabel(low), lx, "middle", true], ["10 Dec", W, "end", false]].forEach(function (l) {
+      var t = svg("text", { x: l[1], y: BOTTOM + 24, "text-anchor": l[2] }); t.textContent = l[0];
+      if (l[3]) t.setAttribute("style", "fill:var(--mt-ink)"); chart.appendChild(t);
+    });
+    var z = svg("text", { x: W, y: zy - 7, "text-anchor": "end" }); z.textContent = "zero"; chart.appendChild(z);
+    return low;
+  }
+  var lowBox = document.getElementById("ip-low"), lowFig = document.getElementById("ip-low-fig"), lowText = document.getElementById("ip-low-text");
+  function renderOutlook() {
+    var bal = project(), low = draw(bal), v = bal[low], f = formatPesewas(v);
+    lowFig.replaceChildren();
+    if (f.charAt(0) === MINUS) { var s = document.createElement("span"); s.className = "sign"; s.textContent = MINUS; lowFig.append(s, f.slice(1)); } else lowFig.textContent = f;
+    lowBox.classList.toggle("is-under", v < 0);
+    var gap = SALARY_DAY - (START_DAY + low), when = gap === 1 ? ", the day before salary" : gap > 1 ? ", " + gap + " days before salary" : "";
+    lowText.innerHTML = (v < 0 ? "You go below zero. Lowest on <b>" : "You stay above zero. Lowest on <b>") + dayLabel(low) + "</b>" + when + ".";
+  }
+  document.querySelectorAll(".ios-switch").forEach(function (s) {
+    s.addEventListener("click", function () {
+      var on = s.getAttribute("aria-checked") !== "true";
+      s.setAttribute("aria-checked", String(on));
+      if (s.dataset.whatif) { whatIf[s.dataset.whatif] = on; renderOutlook(); }
+    });
+  });
+  renderOutlook();
+});
+</script>
+</body>
+</html>

@@ -1,6 +1,9 @@
 package gh.moneytrack.app.plans
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,14 +58,20 @@ import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.ReportOr
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.theme.MoneytrackTheme
+import gh.moneytrack.app.ui.CROSS_HATCH_DEGREES
+import gh.moneytrack.app.ui.HATCH_DEGREES
+import gh.moneytrack.app.ui.Seal
+import gh.moneytrack.app.ui.hatch
 import gh.moneytrack.app.ui.Spacing
+import gh.moneytrack.app.ui.signedFigure
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.fullName
-import gh.moneytrack.app.ui.inkButton
+import gh.moneytrack.app.ui.noteButton
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import uniffi.mt_ffi.BudgetLevel
+import uniffi.mt_ffi.BudgetStatusDto
 import uniffi.mt_ffi.BudgetPeriod
 import uniffi.mt_ffi.BudgetViewDto
 
@@ -111,7 +124,7 @@ private fun BudgetsBody(viewModel: BudgetsViewModel, data: BudgetsData) {
     if (showForm) {
         AddBudgetForm(viewModel, data, canClose = running.isNotEmpty(), onDone = { isAdding = false })
     } else {
-        Button(onClick = { isAdding = true }, colors = inkButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a budget") }
+        Button(onClick = { isAdding = true }, colors = noteButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a budget") }
     }
 
     if (running.isEmpty()) {
@@ -129,7 +142,7 @@ private fun BudgetsBody(viewModel: BudgetsViewModel, data: BudgetsData) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
             SectionHeading("Earlier budgets")
             earlier.forEach { view ->
-                Text(earlierLine(view) { LONG_DATE.format(it) }, style = MaterialTheme.typography.bodyMedium, color = MoneytrackTheme.palette.inkSecondary)
+                Text(earlierLine(view) { LONG_DATE.format(it) }, style = MaterialTheme.typography.bodyMedium, color = MoneytrackTheme.palette.ink2)
             }
         }
     }
@@ -171,7 +184,7 @@ private fun AddBudgetForm(viewModel: BudgetsViewModel, data: BudgetsData, canClo
             Button(
                 onClick = { viewModel.add(data.currencies) },
                 enabled = !form.isSaving,
-                colors = inkButton(),
+                colors = noteButton(),
                 modifier = Modifier.weight(1f),
             ) { Text(if (form.isSaving) "Setting" else "Set budget") }
         }
@@ -192,48 +205,78 @@ private fun BudgetRow(viewModel: BudgetsViewModel, view: BudgetViewDto, today: L
                 modifier = Modifier.heightIn(min = Spacing.TARGET).semantics { contentDescription = "${view.name}, edit" },
             ) { Text(view.name, style = MaterialTheme.typography.titleSmall, color = palette.ink) }
             Spacer(Modifier.weight(1f))
-            Text(balanceText(now.spent), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(" of ${balanceText(now.cap)} $currency", style = MaterialTheme.typography.bodyMedium, color = palette.inkSecondary)
         }
-        MeterBar(now.usedBps.toInt())
+        // What is left leads, in Bodoni; past the limit it is the overspend, in vermilion.
+        val isOver = now.level == BudgetLevel.OVER
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+            Text(
+                signedFigure(balanceText(now.remaining)),
+                style = MaterialTheme.typography.headlineSmall,
+                color = if (isOver) palette.vermilion else palette.ink,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                "${if (isOver) "over" else "left"} of ${balanceText(now.cap)} $currency · ${balanceText(now.spent)} spent",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.ink3,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+        MeterBar(now, today)
         val foot = budgetFoot(now, today)
-        val footColour = if (foot.isOver) palette.grade else palette.inkSecondary
+        val footColour = if (foot.isOver) palette.vermilion else palette.ink2
         Row {
             Text(foot.left, style = MaterialTheme.typography.labelSmall, color = footColour, modifier = Modifier.weight(1f))
             Text(foot.right, style = MaterialTheme.typography.labelSmall, color = footColour)
         }
         plannedLine(view)?.let { line ->
             val isOverLater = view.expected?.level == BudgetLevel.OVER
-            Text(line, style = MaterialTheme.typography.bodySmall, color = if (isOverLater) palette.grade else palette.inkSecondary)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = if (isOverLater) palette.vermilion else palette.ink2)
         }
         if (isEditing) edit?.let { ChangeForm(viewModel, it, view.name) }
     }
 }
 
 /**
- * Ten tenths up to the limit, the limit itself as an oxblood rule, then past it. Fixed
- * widths, so the limit sits in the same place on every row. Silent to a screen reader: the
- * line under it says the same in words.
+ * The engraved meter: a recessed track with ink hatching up to what is spent, a seal pin at the
+ * limit four fifths along, vermilion cross-hatch past it, and a plum tick where an even pace
+ * would be today. Silent to a screen reader: the line under it says the same in words.
  */
 @Composable
-private fun MeterBar(usedBps: Int) {
+private fun MeterBar(now: BudgetStatusDto, today: LocalDate) {
     val palette = MoneytrackTheme.palette
-    val cells = meter(usedBps)
-    Row(Modifier.fillMaxWidth().height(14.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        repeat(METER_TENTHS) { index ->
-            Cell(if (index < cells.filled) palette.ink else palette.rule, Modifier.weight(1f))
+    val shown = meter(now.usedBps.toInt())
+    val pace = paceAt(now.periodStartsOn, now.periodEndsOn, today)
+    val isOver = now.level == BudgetLevel.OVER
+    BoxWithConstraints(Modifier.fillMaxWidth().height(PIN_SIZE).clearAndSetSemantics {}) {
+        Canvas(Modifier.fillMaxSize()) {
+            val track = TRACK_HEIGHT.toPx()
+            val top = (size.height - track) / 2
+            val radius = CornerRadius(track / 2)
+            drawRoundRect(palette.sunk, Offset(0f, top), Size(size.width, track), radius)
+            clipRect(top = top, bottom = top + track) {
+                hatch(palette.ink, 0f, size.width * shown.spent, HATCH_DEGREES)
+                if (shown.past > 0f) {
+                    val from = size.width * CAP_AT
+                    val to = from + size.width * shown.past
+                    hatch(palette.vermilion, from, to, HATCH_DEGREES)
+                    hatch(palette.vermilion, from, to, CROSS_HATCH_DEGREES)
+                }
+            }
+            val tick = size.width * pace
+            drawLine(palette.plum, Offset(tick, top - 3.dp.toPx()), Offset(tick, top + track + 3.dp.toPx()), strokeWidth = 2.dp.toPx())
         }
-        Box(Modifier.width(2.dp).fillMaxHeight().background(palette.grade))
-        repeat(cells.past) { Cell(palette.grade, Modifier.weight(1f)) }
-        if (cells.hasHalf) Cell(palette.grade, Modifier.weight(0.5f))
-        repeat(METER_TENTHS - cells.past - if (cells.hasHalf) 1 else 0) { Spacer(Modifier.weight(1f)) }
+        Seal(
+            PIN_SIZE,
+            if (isOver) palette.vermilion else palette.ink,
+            Modifier.offset(x = maxWidth * CAP_AT - PIN_SIZE / 2),
+            isPin = true,
+        )
     }
 }
 
-@Composable
-private fun Cell(colour: Color, modifier: Modifier) {
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(1.dp)).background(colour))
-}
+private val TRACK_HEIGHT = 12.dp
+private val PIN_SIZE = 20.dp
 
 @Composable
 private fun ChangeForm(viewModel: BudgetsViewModel, edit: BudgetEdit, name: String) {
@@ -257,14 +300,14 @@ private fun ChangeForm(viewModel: BudgetsViewModel, edit: BudgetEdit, name: Stri
         edit.problem?.let { Problem(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = viewModel::remove, enabled = !edit.isSaving) {
-                Text("Remove budget", color = MoneytrackTheme.palette.grade)
+                Text("Remove budget", color = MoneytrackTheme.palette.vermilion)
             }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = viewModel::cancelEditing) { Text("Cancel") }
             Button(
                 onClick = viewModel::saveEdit,
                 enabled = !edit.isSaving,
-                colors = inkButton(),
+                colors = noteButton(),
             ) { Text(if (edit.isSaving) "Saving" else "Save") }
         }
     }

@@ -84,6 +84,7 @@ pub fn transaction(
         external_id: None,
         recurring_id: None,
         transfer_id: None,
+        counted: None,
         sync: sync(),
     }
 }

@@ -6,7 +6,7 @@
 mod common;
 
 use common::{NOW, cedis, ghs, spend, store, wallet};
-use mt_core::enums::{AccountKind, Direction, TxSource, TxStatus};
+use mt_core::enums::{AccountKind, Direction, TxStatus};
 use mt_core::ids::AccountId;
 use mt_core::ledger::BalanceBasis;
 use mt_core::money::{Currency, Money};
@@ -328,7 +328,6 @@ fn a_booked_at_before_the_epoch_reads_back_as_written() {
     let written = store
         .record_transaction(&NewTransaction {
             booked_at: in_1968,
-            source: TxSource::Adjustment,
             ..spend(account.id, 1_000)
         })
         .unwrap();

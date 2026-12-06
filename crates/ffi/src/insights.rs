@@ -18,7 +18,7 @@
 
 use mt_core::budget::Period;
 use mt_core::ledger::{self, BalanceBasis as CoreBasis};
-use mt_core::model::{Category, Transaction};
+use mt_core::model::{Account, Category, Transaction};
 use mt_core::money::Money;
 use mt_core::trend::Scale;
 use mt_core::{breakdown, outlook, trend};
@@ -358,53 +358,75 @@ impl Store {
     /// [`StoreError::Value`] for an instant that does not parse, a window out of range, or
     /// rows that will not walk; or a store error from the read.
     pub async fn outlook(&self, from: String, days: u16) -> Result<Vec<OutlookDto>, StoreError> {
-        if !(1..=MOST_OUTLOOK_DAYS).contains(&days) {
-            return Err(BridgeError::OutOfRange {
-                field: "days".to_owned(),
-                value: days.to_string(),
-            }
-            .into());
-        }
-        let from = scalar::instant("from", &from)?;
-        let until = from
-            .checked_add(Duration::days(i64::from(days)))
-            .ok_or_else(|| BridgeError::OutOfRange {
-                field: "from".to_owned(),
-                value: format!("{days} days after {from}"),
-            })?;
+        let (from, until) = outlook_window(&from, days)?;
         let snapshot = blocking("read the ledger for a forecast", {
             let store = self.device();
             move || store.snapshot()
         })
         .await?;
-
-        snapshot
-            .accounts
-            .iter()
-            .filter(|account| !account.is_archived())
-            .map(|account| {
-                let own: Vec<Transaction> = snapshot
-                    .transactions
-                    .iter()
-                    .filter(|row| row.account_id == account.id)
-                    .cloned()
-                    .collect();
-                let walk = |basis| {
-                    ledger::walk(account, &own, basis)
-                        .map_err(|reason| BridgeError::rule("walk", reason))
-                };
-                let confirmed = walk(CoreBasis::Confirmed)?;
-                let projected = walk(CoreBasis::Projected)?;
-                let ahead = outlook::outlook(&projected, from, until);
-                outlook_out(
-                    account_out(account)?,
-                    confirmed.closing,
-                    projected.closing,
-                    &ahead,
-                )
-            })
-            .collect()
+        outlooks(&snapshot.accounts, &snapshot.transactions, from, until)
     }
+}
+
+/// The window an outlook covers: `from`, and `days` days after it.
+///
+/// # Errors
+/// [`BridgeError`] for an instant that does not parse or a length outside 1 to
+/// [`MOST_OUTLOOK_DAYS`].
+pub(crate) fn outlook_window(
+    from: &str,
+    days: u16,
+) -> Result<(OffsetDateTime, OffsetDateTime), BridgeError> {
+    if !(1..=MOST_OUTLOOK_DAYS).contains(&days) {
+        return Err(BridgeError::OutOfRange {
+            field: "days".to_owned(),
+            value: days.to_string(),
+        });
+    }
+    let from = scalar::instant("from", from)?;
+    let until = from
+        .checked_add(Duration::days(i64::from(days)))
+        .ok_or_else(|| BridgeError::OutOfRange {
+            field: "from".to_owned(),
+            value: format!("{days} days after {from}"),
+        })?;
+    Ok((from, until))
+}
+
+/// Each live account's outlook over the window, walked from `rows`.
+///
+/// # Errors
+/// [`StoreError::Value`] for rows that will not walk.
+pub(crate) fn outlooks(
+    accounts: &[Account],
+    rows: &[Transaction],
+    from: OffsetDateTime,
+    until: OffsetDateTime,
+) -> Result<Vec<OutlookDto>, StoreError> {
+    accounts
+        .iter()
+        .filter(|account| !account.is_archived())
+        .map(|account| {
+            let own: Vec<Transaction> = rows
+                .iter()
+                .filter(|row| row.account_id == account.id)
+                .cloned()
+                .collect();
+            let walk = |basis| {
+                ledger::walk(account, &own, basis)
+                    .map_err(|reason| BridgeError::rule("walk", reason))
+            };
+            let confirmed = walk(CoreBasis::Confirmed)?;
+            let projected = walk(CoreBasis::Projected)?;
+            let ahead = outlook::outlook(&projected, from, until);
+            outlook_out(
+                account_out(account)?,
+                confirmed.closing,
+                projected.closing,
+                &ahead,
+            )
+        })
+        .collect()
 }
 
 /// A month number as the calendar's month.

@@ -30,6 +30,8 @@ sealed interface LedgerState {
         val account: AccountDto,
         val categories: List<CategoryDto>,
         val view: LedgerView,
+        /** Rows checked since this account was last shown: their thread weaves in. */
+        val weaving: Set<String> = emptySet(),
     ) : LedgerState
 
     /** A read failed. [reason] is for the person; the detail went to the log. */
@@ -83,39 +85,53 @@ class LedgerViewModel(
     }
 
     /**
-     * Files a row under [categoryId], or under none. The ledger re-reads itself when the
-     * write commits, so nothing here touches the state; a failure becomes a [notice].
+     * Takes back a balance correction, so the balance returns to what the ledger said before
+     * the count. The ledger re-reads itself when the write commits; a failure becomes a [notice].
      */
-    fun refile(transactionId: String, categoryId: String?) {
+    fun undoCorrection(transactionId: String) =
+        write("That correction was not undone. Try again.", "undo balance correction $transactionId") {
+            ledger.deleteTransaction(transactionId)
+        }
+
+    /**
+     * Marks a planned row as paid or received. Like [undoCorrection], the ledger re-reads
+     * itself when the write commits; a failure becomes a [notice].
+     */
+    fun markHappened(transactionId: String) = write("That was not marked as happened. Try again.", "mark transaction $transactionId as happened") {
+        ledger.markHappened(transactionId)
+    }
+
+    /** Marks both sides of a planned move as made. */
+    fun settleMove(transferId: String) = write("That move was not marked as made. Try again.", "settle transfer $transferId") {
+        ledger.settleTransfer(transferId)
+    }
+
+    /** Removes both sides of a move. */
+    fun deleteMove(transferId: String) = write("That move was not deleted. Try again.", "delete transfer $transferId") {
+        ledger.deleteTransfer(transferId)
+    }
+
+    /** Runs a write; the ledger re-reads itself when it commits, and a failure becomes a [notice]. */
+    private fun write(failureNotice: String, operation: String, body: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                ledger.setCategory(transactionId, categoryId)
+                body()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableNotice.value = reported(
-                    "The category was not changed. Try again.",
-                    "refile transaction $transactionId under ${categoryId ?: "no category"}",
-                    failure,
-                )
+                mutableNotice.value = reported(failureNotice, operation, failure)
             }
         }
     }
 
-    /**
-     * Marks a planned row as paid or received. Like [refile], the ledger re-reads itself
-     * when the write commits; a failure becomes a [notice].
-     */
-    fun markHappened(transactionId: String) {
-        viewModelScope.launch {
-            try {
-                ledger.markHappened(transactionId)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                mutableNotice.value = reported("That was not marked as happened. Try again.", "mark transaction $transactionId as happened", failure)
-            }
-        }
+    /** Per account, the rows already shown wearing the gold thread. Guarded by itself. */
+    private val shownChecked = HashMap<String, Set<String>>()
+
+    /** Records what [view] shows for [accountId] and answers which of its checked rows are new. */
+    private fun weavingFor(accountId: String, view: LedgerView): Set<String> = synchronized(shownChecked) {
+        val weaving = newlyChecked(shownChecked[accountId], view)
+        shownChecked[accountId] = checkedIds(view)
+        weaving
     }
 
     /** Tries again after a failure: subscribes afresh and reads. */
@@ -134,6 +150,6 @@ class LedgerViewModel(
         val balance = ledger.balance(account.id, BalanceBasis.CONFIRMED)
         val categories = ledger.categories()
         val view = ledgerView(account, walked, balance, categories, clock.instant(), clock.zone)
-        return LedgerState.Showing(accounts, account, categories, view)
+        return LedgerState.Showing(accounts, account, categories, view, weavingFor(account.id, view))
     }
 }

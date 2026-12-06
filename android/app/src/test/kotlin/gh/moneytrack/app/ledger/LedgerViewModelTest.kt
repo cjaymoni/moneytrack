@@ -75,32 +75,29 @@ class LedgerViewModelTest {
     }
 
     @Test
-    fun `refiling a row shows it under the new category`() = runBlocking {
+    fun `undoing a correction takes it out and the balance goes back`() = runBlocking {
         val ledger = testLedger.open()
-        ledger.seedCategories()
-        val transport = ledger.categories().first { it.name == "Transport" }
-        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val adjustment = ledger.reconcile(account.id, uniffi.mt_ffi.MoneyDto(9_000, "GHS")).adjustment!!
         val viewModel = viewModels.keep { LedgerViewModel(ledger) }
         viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 }
 
-        viewModel.refile(row.id, transport.id)
+        viewModel.undoCorrection(adjustment.id)
 
-        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.single()?.category == "Transport" }
-        assertEquals(transport.id, ledger.transactions(account.id).single().categoryId)
+        viewModel.next { (it as? LedgerState.Showing)?.view?.past?.isEmpty() == true }
+        assertEquals(10_000, ledger.balance(account.id).minorUnits)
     }
 
     @Test
-    fun `a refiling that fails is told, not swallowed`() = runBlocking {
+    fun `an undo that fails is told, not swallowed`() = runBlocking {
         val ledger = testLedger.open()
-        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
-        val row = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 500, currency = "GHS", label = "Trotro")
+        ledger.openAccount("Cash", AccountKind.CASH, "GHS", 0)
         val viewModel = viewModels.keep { LedgerViewModel(ledger) }
 
-        viewModel.refile(row.id, "00000000-0000-0000-0000-000000000000")
+        viewModel.undoCorrection("00000000-0000-0000-0000-000000000000")
 
         val notice = withTimeout(TIMEOUT_MILLIS) { viewModel.notice.first { it != null } }!!
-        assertEquals("The category was not changed. Try again.", notice)
+        assertEquals("That correction was not undone. Try again.", notice)
         viewModel.noticeShown()
         assertEquals(null, viewModel.notice.value)
     }
@@ -190,5 +187,40 @@ class LedgerViewModelTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L
+    }
+
+    @Test
+    fun `a planned move settles as a pair and then deletes as a pair`() = runBlocking {
+        val ledger = testLedger.open()
+        val cash = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 5_000)
+        val bank = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
+        val legs = ledger.recordTransfer(
+            cash.id, bank.id, 2_000, "GHS", "To Bank",
+            bookedAt = Instant.now().minusSeconds(3_600), status = uniffi.mt_ffi.TxStatus.PENDING,
+        )
+        val transferId = legs[0].transferId!!
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+        val due = (viewModel.next { (it as? LedgerState.Showing)?.view?.past?.size == 1 } as LedgerState.Showing).view.past.single()
+        assertEquals(transferId, due.transferId)
+
+        viewModel.settleMove(transferId)
+        viewModel.next { (it as? LedgerState.Showing)?.view?.balance == "30.00" }
+        assertEquals(2_000, ledger.balance(bank.id).minorUnits)
+
+        viewModel.deleteMove(transferId)
+        val emptied = viewModel.next { (it as? LedgerState.Showing)?.view?.past?.isEmpty() == true } as LedgerState.Showing
+        assertEquals("50.00", emptied.view.balance)
+        assertEquals(0, ledger.balance(bank.id).minorUnits)
+    }
+
+    @Test
+    fun `deleting a move that is not there is told, not swallowed`() = runBlocking {
+        val ledger = testLedger.open()
+        val viewModel = viewModels.keep { LedgerViewModel(ledger) }
+
+        viewModel.deleteMove("00000000-0000-0000-0000-000000000000")
+
+        val notice = withTimeout(TIMEOUT_MILLIS) { viewModel.notice.first { it != null } }
+        assertEquals("That move was not deleted. Try again.", notice)
     }
 }

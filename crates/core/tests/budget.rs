@@ -17,14 +17,12 @@ use mt_core::budget::{
 };
 use mt_core::enums::{BudgetPeriod, Direction, RecurrenceFreq, TxStatus};
 use mt_core::ids::CategoryId;
-use mt_core::ids::TxId;
 use mt_core::ledger::BalanceBasis;
 use mt_core::model::{Budget, Category, RecurringRule, Transaction};
 use mt_core::money::Money;
 use mt_core::recurrence::generate;
 use time::macros::{date, datetime};
 use time::{Date, Duration};
-use uuid::Uuid;
 
 /// A monthly cedi cap on one category, warning at 80%.
 fn monthly_cap(category_id: Option<CategoryId>, cap_minor: i64) -> Budget {
@@ -224,6 +222,7 @@ fn moving_money_between_your_own_accounts_does_not_eat_a_budget() {
     let budget = monthly_cap(None, 50_000);
     let rows = vec![Transaction {
         transfer_id: Some(id()),
+        counted: None,
         category_id: None,
         ..spend(None, 40_000, date!(2026 - 03 - 10))
     }];
@@ -751,18 +750,7 @@ fn a_bill_generated_for_the_first_of_the_month_is_counted_in_that_month() {
         ..monthly_cap(None, 200_000)
     };
 
-    let mut next = 0u128;
-    let generated = generate(
-        &rule,
-        date!(2026 - 11 - 30),
-        midnight(date!(2026 - 10 - 01)),
-        zone,
-        || {
-            next += 1;
-            TxId::from_uuid(Uuid::from_u128(next))
-        },
-    )
-    .unwrap();
+    let generated = generate(&rule, date!(2026 - 11 - 30), zone).unwrap();
     let rows: Vec<Transaction> = generated
         .rows
         .into_iter()

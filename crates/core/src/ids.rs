@@ -1,13 +1,40 @@
 //! Typed row identifiers.
 //!
-//! Every id is a UUIDv7: time-ordered, so index locality stays good as rows are appended,
+//! Most ids are UUIDv7: time-ordered, so index locality stays good as rows are appended,
 //! and generated on whichever device created the row, so two offline devices can insert
-//! without coordinating. Each table gets its own type so an `AccountId` cannot be passed
+//! without coordinating. Rows every device makes the same way — a series' planned rows, the
+//! starting categories — get a [`derived`] id instead, so each device makes the same row,
+//! not one of its own. Each table gets its own type so an `AccountId` cannot be passed
 //! where a `CategoryId` is wanted.
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
+
+/// The writer a row names when no device wrote it: a row every device makes the same way,
+/// until someone edits it. Paired with an early stamp, so any edit is later.
+pub const NO_DEVICE: DeviceId = DeviceId::from_uuid(Uuid::nil());
+
+/// An id every device arrives at from the same parts, without talking.
+///
+/// A version 8 UUID from SHA-256 over `tag` and then each part. The tag keeps one kind of
+/// derived id from colliding with another made from the same bytes, and is never changed: a
+/// new scheme gets a new tag, since a changed one would rename every row made under it. Not
+/// a secret and not a check on anything.
+#[must_use]
+pub fn derived(tag: &[u8], parts: &[&[u8]]) -> Uuid {
+    let mut hasher = Sha256::new().chain_update(tag);
+    for part in parts {
+        hasher.update(part);
+    }
+    let digest = hasher.finalize();
+    let mut bytes = [0u8; 16];
+    for (byte, hashed) in bytes.iter_mut().zip(digest.iter()) {
+        *byte = *hashed;
+    }
+    Uuid::new_v8(bytes)
+}
 
 macro_rules! typed_id {
     ($($name:ident, $doc:literal;)*) => {

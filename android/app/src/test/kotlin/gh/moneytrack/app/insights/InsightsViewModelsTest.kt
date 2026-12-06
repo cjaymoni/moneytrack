@@ -87,14 +87,53 @@ class InsightsViewModelsTest {
         ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 1_000, currency = "GHS", label = "Dues", bookedAt = Instant.parse("2027-01-20T09:00:00Z"), status = TxStatus.PENDING)
         val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
 
-        val (window, outlooks) = viewModel.report.ready()
-        assertEquals(DEFAULT_FORECAST_DAYS, window)
-        assertEquals(1, outlooks.single().points.size)
+        val first = viewModel.report.ready()
+        assertEquals(DEFAULT_FORECAST_DAYS, first.days)
+        assertEquals(1, first.outlooks.single().points.size)
 
         viewModel.lookAhead(30)
-        assertTrue(viewModel.report.ready { it.first == 30 }.second.single().points.isEmpty())
+        assertTrue(viewModel.report.ready { it.days == 30 }.outlooks.single().points.isEmpty())
         assertFailsWith<IllegalArgumentException> { viewModel.lookAhead(45) }
         Unit
+    }
+
+    @Test
+    fun `a what-if switched on changes the forecast, and off again puts it back`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 15_000, currency = "GHS", label = "Rent", bookedAt = Instant.parse("2026-11-20T09:00:00Z"), status = TxStatus.PENDING)
+        ledger.record(accountId = account.id, direction = Direction.IN, minorUnits = 30_000, currency = "GHS", label = "Salary", bookedAt = Instant.parse("2026-11-25T09:00:00Z"), status = TxStatus.PENDING)
+        val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
+
+        val plain = viewModel.report.ready()
+        val payAfter = plain.whatIfs.first { it.title == "Pay rent on 26 Nov" }
+        assertEquals(-5_000L, plain.outlooks.single().low.minorUnits)
+        assertTrue(plain.applied.isEmpty())
+
+        viewModel.setWhatIf(payAfter.id, isOn = true)
+        val changed = viewModel.report.ready { payAfter.id in it.applied }
+        assertEquals(10_000L, changed.outlooks.single().low.minorUnits)
+        assertEquals(plain.plannedIds, changed.plannedIds)
+
+        viewModel.setWhatIf(payAfter.id, isOn = false)
+        assertEquals(-5_000L, viewModel.report.ready { it.applied.isEmpty() }.outlooks.single().low.minorUnits)
+    }
+
+    @Test
+    fun `a switch whose row has since been paid drops away`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val rent = ledger.record(accountId = account.id, direction = Direction.OUT, minorUnits = 15_000, currency = "GHS", label = "Rent", bookedAt = Instant.parse("2026-11-20T09:00:00Z"), status = TxStatus.PENDING)
+        ledger.record(accountId = account.id, direction = Direction.IN, minorUnits = 30_000, currency = "GHS", label = "Salary", bookedAt = Instant.parse("2026-11-25T09:00:00Z"), status = TxStatus.PENDING)
+        val viewModel = viewModels.keep { ForecastViewModel(ledger, clock) }
+        val payAfter = viewModel.report.ready().whatIfs.first { it.id == "pay-after:${rent.id}" }
+
+        viewModel.setWhatIf(payAfter.id, isOn = true)
+        viewModel.report.ready { payAfter.id in it.applied }
+        ledger.markHappened(rent.id)
+
+        val shown = viewModel.report.ready { it.whatIfs.none { line -> line.id == payAfter.id } }
+        assertTrue(shown.applied.isEmpty())
     }
 
     @Test

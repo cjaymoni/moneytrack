@@ -1,104 +1,147 @@
 ---
 name: moneytrack
-description: A ledger where the act of checking is visible — Ghana's cocoa grading line, rendered as a money app.
+description: A ledger whose integrity you can see. Banknote security printing, with a gold thread down every row a person has checked.
 colors:
-  ground: "#EFE7D7"
-  surface: "#F7F2E7"
-  sunk: "#E5DAC3"
-  ink: "#17150F"
-  ink-secondary: "#4A4438"
-  ink-muted: "#6B6454"
-  ink-future: "#655E4E"
-  ink-hover: "#23201A"
-  rule: "#D1C5AD"
-  rule-strong: "#B6A789"
-  grade: "#8C3A1E"
-  grade-hover: "#79311A"
-  income: "#2F5B42"
-  await: "#854B0E"
-  await-wash: "#EADBC2"
-  await-edge: "#C2762B"
-  await-hover: "#E3D2B5"
-  backdrop: "#2A251D"
-  ground-dark: "#141210"
-  surface-dark: "#1D1A16"
-  sunk-dark: "#0E0C0A"
-  ink-dark: "#F2EADA"
-  ink-secondary-dark: "#BAB1A0"
-  ink-muted-dark: "#948B7A"
-  ink-future-dark: "#948B7A"
-  ink-hover-dark: "#E4DACA"
-  rule-dark: "#332E26"
-  rule-strong-dark: "#4A4337"
-  grade-dark: "#D9704A"
-  grade-hover-dark: "#E98764"
-  income-dark: "#6FB98E"
-  await-dark: "#E0A253"
-  await-wash-dark: "#2A2219"
-  await-edge-dark: "#B4791F"
-  await-hover-dark: "#382D20"
-  backdrop-dark: "#0A0908"
+  paper: "#E8EFE8"
+  surface: "#F5F8F4"
+  sunk: "#D9E3DA"
+  ink: "#0A1D16"
+  ink-2: "#2C463B"
+  ink-3: "#486156"
+  ink-future: "#465C52"
+  rule: "#C5D3C8"
+  rule-strong: "#74897B"
+  note: "#0E4A38"
+  note-2: "#13604A"
+  on-note: "#F2F6EE"
+  on-note-2: "#C4D9CC"
+  income: "#0E6A43"
+  plum: "#5A2770"
+  plum-wash: "#ECE2F0"
+  plum-edge: "#9D78AE"
+  gold: "#B88A2A"
+  gold-hi: "#E2BC5E"
+  gold-text: "#775310"
+  vermilion: "#B0301B"
+  chart-in: "#0E6A43"
+  chart-out: "#5E6F8C"
+  backdrop: "#D3DDD5"
+  paper-dark: "#0B1511"
+  surface-dark: "#121F19"
+  sunk-dark: "#1A2A23"
+  ink-dark: "#E9F0EA"
+  ink-2-dark: "#B7C7BD"
+  ink-3-dark: "#8FA397"
+  ink-future-dark: "#95A89C"
+  rule-dark: "#22342B"
+  rule-strong-dark: "#5A7064"
+  note-dark: "#0D3A2C"
+  note-2-dark: "#155642"
+  on-note-2-dark: "#A9C6B5"
+  income-dark: "#5CD39A"
+  on-income-dark: "#04140D"
+  plum-dark: "#D2A6E4"
+  plum-wash-dark: "#251A2C"
+  plum-edge-dark: "#7E5A92"
+  gold-dark: "#C99A38"
+  gold-hi-dark: "#EBC873"
+  gold-text-dark: "#E3BF6A"
+  vermilion-dark: "#FF7A5E"
+  chart-in-dark: "#5CD39A"
+  chart-out-dark: "#9AABC8"
+  backdrop-dark: "#050A08"
 typography:
+  amount-entry:
+    fontFamily: "Bodoni Moda, Didot, Georgia, serif"
+    fontSize: "4.75rem"
+    fontWeight: 800
+    lineHeight: 0.95
+    letterSpacing: "-0.025em"
+    fontFeature: "tabular-nums lining-nums"
+    fontVariation: "'opsz' 11"
   amount-hero:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "54px"
-    fontWeight: 600
-    lineHeight: 0.96
-    letterSpacing: "-0.035em"
-    fontFeature: "tabular-nums"
-  amount-lg:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "34px"
-    fontWeight: 600
-    letterSpacing: "-0.035em"
-    fontFeature: "tabular-nums"
-  amount:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "16px"
-    fontWeight: 600
+    fontFamily: "Bodoni Moda, Didot, Georgia, serif"
+    fontSize: "3.75rem"
+    fontWeight: 800
+    lineHeight: 0.95
     letterSpacing: "-0.02em"
-    fontFeature: "tabular-nums"
+    fontFeature: "tabular-nums lining-nums"
+    fontVariation: "'opsz' 11"
+  amount-lg:
+    fontFamily: "Bodoni Moda, Didot, Georgia, serif"
+    fontSize: "3.375rem"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.02em"
+    fontFeature: "tabular-nums lining-nums"
+    fontVariation: "'opsz' 11"
+  amount-md:
+    fontFamily: "Bodoni Moda, Didot, Georgia, serif"
+    fontSize: "1.625rem"
+    fontWeight: 800
+    letterSpacing: "-0.01em"
+    fontFeature: "tabular-nums lining-nums"
+    fontVariation: "'opsz' 11"
+  keypad:
+    fontFamily: "Bodoni Moda, Didot, Georgia, serif"
+    fontSize: "26px"
+    fontWeight: 700
+    fontVariation: "'opsz' 11"
+  amount:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "1.03125rem"
+    fontWeight: 700
+    letterSpacing: "-0.005em"
+    fontFeature: "tabular-nums lining-nums"
+  currency:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 700
+    letterSpacing: "0.04em"
   title:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "19px"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "1.1875rem"
+    fontWeight: 700
+    letterSpacing: "-0.005em"
+  row-label:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.96875rem"
     fontWeight: 600
-    letterSpacing: "-0.012em"
+    lineHeight: 1.25
   body:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "15px"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.90625rem"
     fontWeight: 400
-    lineHeight: 1.42
+    lineHeight: 1.4
   body-sm:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "13.5px"
-    fontWeight: 400
-    lineHeight: 1.35
-  label:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "13.5px"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.8125rem"
     fontWeight: 600
-    letterSpacing: "0"
+    lineHeight: 1.4
+  proof:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 700
+    letterSpacing: "0.02em"
   micro:
-    fontFamily: "Archivo, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "12px"
-    fontWeight: 500
-    letterSpacing: "0"
-  stamp:
-    fontFamily: "Stardos Stencil, Archivo, sans-serif"
-    fontSize: "11px"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.08em"
-  stamp-lg:
-    fontFamily: "Stardos Stencil, Archivo, sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.08em"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 600
+  floor:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 800
+  ios-large-title:
+    fontFamily: "-apple-system, SF Pro Display, system-ui, sans-serif"
+    fontSize: "34px"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.01em"
 rounded:
-  sm: "2px"
-  md: "3px"
-  lg: "4px"
+  sm: "10px"
+  md: "14px"
+  lg: "22px"
+  pill: "999px"
 spacing:
   c1: "4px"
   c2: "8px"
@@ -109,327 +152,305 @@ spacing:
   c8: "32px"
   c10: "40px"
   gutter: "20px"
+  thread-x: "26px"
+  text-x: "52px"
   target-gap: "8px"
   target-ios: "44px"
   target-android: "48px"
   target: "48px"
 components:
-  button-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.ground}"
-    typography: "{typography.label}"
-    rounded: "{rounded.md}"
-    padding: "15px 0"
-    width: "100%"
-  button-primary-hover:
-    backgroundColor: "{colors.ink-hover}"
-    textColor: "{colors.ground}"
-  button-grade:
-    backgroundColor: "{colors.grade}"
-    textColor: "{colors.ground}"
-    typography: "{typography.label}"
-    rounded: "{rounded.md}"
-    padding: "15px 0"
-  button-grade-hover:
-    backgroundColor: "{colors.grade-hover}"
-    textColor: "{colors.ground}"
+  button-note:
+    backgroundColor: "{colors.note}"
+    textColor: "{colors.on-note}"
+    typography: "{typography.row-label}"
+    rounded: "{rounded.pill}"
+    padding: "0 18px"
+    height: "48px"
+  button-note-dark:
+    backgroundColor: "{colors.income-dark}"
+    textColor: "{colors.on-income-dark}"
+  button-line:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    typography: "{typography.row-label}"
+    rounded: "{rounded.pill}"
+    padding: "0 18px"
+    height: "48px"
+  button-line-hover:
+    backgroundColor: "{colors.sunk}"
+    textColor: "{colors.ink}"
   button-disabled:
-    backgroundColor: "{colors.rule}"
-    textColor: "{colors.ink-muted}"
-    rounded: "{rounded.md}"
-    padding: "15px 0"
+    backgroundColor: "{colors.sunk}"
+    textColor: "{colors.ink-3}"
+    rounded: "{rounded.pill}"
+    height: "48px"
   chip:
     backgroundColor: "transparent"
-    textColor: "{colors.ink-secondary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    padding: "6px 12px"
-    height: "{spacing.target-ios}"
-  category-chip:
-    backgroundColor: "transparent"
+    textColor: "{colors.on-note}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px 0 14px"
+    height: "40px"
+  row-waiting:
+    backgroundColor: "{colors.plum-wash}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.sm}"
-    padding: "8px 14px"
-    height: "{spacing.target}"
-  category-chip-selected:
-    backgroundColor: "{colors.grade}"
-    textColor: "{colors.ground}"
-    rounded: "{rounded.sm}"
-    padding: "8px 14px"
-    height: "{spacing.target}"
-  segment:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink-secondary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    padding: "9px 0"
-    height: "{spacing.target}"
-  segment-selected:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.ground}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    height: "{spacing.target}"
-  review-strip:
-    backgroundColor: "{colors.await-wash}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
     rounded: "{rounded.md}"
-    padding: "{spacing.c3}"
-  review-strip-hover:
-    backgroundColor: "{colors.await-hover}"
-  stamp:
-    backgroundColor: "transparent"
-    textColor: "{colors.grade}"
-    typography: "{typography.stamp}"
-    rounded: "{rounded.sm}"
-    padding: "2px 6px 3px"
-  stamp-lg:
-    backgroundColor: "transparent"
-    textColor: "{colors.grade}"
-    typography: "{typography.stamp-lg}"
-    rounded: "{rounded.sm}"
-    padding: "6px 11px 7px"
-  stamp-field:
-    backgroundColor: "transparent"
-    textColor: "{colors.await}"
-    typography: "{typography.stamp}"
-    rounded: "{rounded.sm}"
-    width: "66px"
-    height: "46px"
-  by-hand:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink-muted}"
-    typography: "{typography.micro}"
+    padding: "12px 12px 12px 40px"
+  checknote:
+    backgroundColor: "{colors.note}"
+    textColor: "{colors.on-note}"
+    rounded: "{rounded.lg}"
+    padding: "18px 18px 16px 34px"
+  seal-button:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "16px"
+    padding: "8px 4px"
+    height: "80px"
   fab:
-    backgroundColor: "{colors.grade}"
-    textColor: "{colors.ground}"
+    backgroundColor: "{colors.note}"
+    textColor: "{colors.on-note}"
+    rounded: "{rounded.lg}"
+    size: "64px"
+  nav-badge:
+    backgroundColor: "{colors.plum}"
+    textColor: "#FFFFFF"
+    typography: "{typography.floor}"
+    rounded: "9px"
+    height: "18px"
+  switch:
+    backgroundColor: "{colors.rule-strong}"
+    rounded: "16px"
+    width: "52px"
+    height: "32px"
+  switch-on:
+    backgroundColor: "{colors.note}"
+  error-box:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-2}"
     rounded: "{rounded.md}"
-    size: "56px"
-  nav-item:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-muted}"
-    typography: "{typography.micro}"
-    padding: "9px 8px 24px"
-  nav-item-active:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
-    typography: "{typography.micro}"
+    padding: "14px 16px"
 ---
 
 # Design System: moneytrack
 
 ## Overview
 
-**Creative North Star: "Cocoa Grade Stencil"**
+**Creative North Star: "The Security Thread"**
 
-The world is taken from Ghana's cocoa grading and bagging line: oat jute under near-black stencil ink, grade marks pressed in oxblood, everything ruled on a hard cell. It lends this app four things and nothing else — the type register, the palette, the density, and one signature move. It does not lend navigation, control shape, sheet behaviour, gestures or system motion. Everything a cocoa shed does not need, this app does not have.
+moneytrack is drawn as banknote security printing. A pale sage security paper carries green-black ink; the top of the main screens is an engraved intaglio-green field with hypotrochoid guilloche and an iris shift into plum in its top-right corner; and a windowed gold security thread runs down the left edge of the ledger. On a banknote the thread is the thing you hold up to the light to know the note is real. Here it marks the rows a person has actually checked, and it breaks where nobody has. That is the whole idea: a money app that shows which numbers you have verified, instead of a gradient total, an account carousel and a category donut.
 
-The thesis the build defends is that the act of checking should be visible. A money app's default arrangement — gradient hero balance, carousel of account cards, donut of categories — shows a total and hides which rows a human has actually verified. Here the screen is one continuous ledger running through today into future pending rows; the only coloured object above it is the strip saying machine guesses are still waiting for you; and every settled row declares how it got there, either with a pressed stamp or with a by-hand mark. Hierarchy comes from scale contrast alone: monumental tabular figures set against small sentence-case labels, with no weight tricks, no boxes, no cards stacked for emphasis.
+The world lends type, palette, density and one signature move. It does not lend navigation, control shapes, sheets, gestures or system motion; those stay native on each OS. Android leans Material 3 with Hanken Grotesk as the interface face; iPhone is iOS 26 with SF Pro and Liquid Glass on the functional layer only. The per-OS mapping lives in `design/ADAPTIVE.md` and is authoritative; this file does not repeat it. The `.mt-*` classes in `design/tokens/app.css` are painted stand-ins for the HTML references, not a component library to port.
 
-The light scheme is the default because the confirmed usage scene is direct Ghanaian sunlight. That one fact drove the whole palette: oat ground rather than white, near-black ink rather than grey, and no state carried by a transparency. Every text and mark pair is measured against its own background and held above WCAG AA 4.5:1 in both schemes — the quietest pair in the system, the date gutter on oat, sits at 4.78:1, and future rows get their own ink colour (5.23:1) rather than a faded one. Dark is the evening sit-down review: roasted, warm-black, not an inversion.
+Density is a working ledger's: one continuous threaded list through today, 66px rows, day groups with their totals, planned rows below a double-ruled Today line. Everything is tuned for four scenes: one-handed on the move, direct sunlight, a low-end Android on a small screen, and an unhurried evening review in the dark scheme. All figures, merchants and dates in the references are invented sample data. There are no users.
 
 **Key Characteristics:**
-- Oat ground (#EFE7D7), never white; near-black stencil ink, never grey body text.
-- Monumental tabular figures against small sentence-case labels — scale contrast is the only hierarchy device.
-- One continuous ledger through a ruled oxblood TODAY line, not a dashboard of tiles.
-- Every past row declares its verification state: a pressed stamp or a by-hand mark.
-- A 4dp cell grid nothing sits off, and platform touch-target floors nothing falls under.
-- One colour, one job: oxblood, leaf green, tally amber each mean exactly one thing.
-- One authored motion moment in the whole app: the stamp pressing.
+- One threaded ledger, history and plan in a single list, with today as a double rule.
+- Gold thread windows mean checked; a plain ink line means typed by hand; a plum dashed stub means waiting for your check; dots mean planned.
+- Bodoni Moda for figures, always at the low-contrast optical size; a grotesque for every word.
+- Engraved linework (guilloche, hatching, seals) generated from one hypotrochoid, never imaged.
+- Every mark colour has one job. Contrast is measured, and holds in sunlight.
+- One authored motion, the weave, behind reduced motion.
 
 ## Colors
 
-A grading-shed palette: a warm oat ground carrying near-black ink, with three marks that each carry one meaning and are never borrowed for anything else.
+Security paper and green-black ink, one engraved green field, and four marks that each mean exactly one thing.
 
 ### Primary
-- **Grade Oxblood** (`{colors.grade}`): the stamp border and stamp text, the ruled TODAY line, the drawn budget cap boundary and the overspend cells past it, the primary-action control, the caret in the amount field, the outlook's low-point marker, the error rule, and every focus ring. It is the colour of a mark being made or a limit being crossed. Hover deepens to `{colors.grade-hover}`.
+
+- **Intaglio Green** (`note`, #0E4A38; dark #0D3A2C): the engraved field behind the screen title, balance and serial line, the note being checked, and the fill of the one primary action (Add to ledger, Save, the FAB). Its lit corner is **Field Highlight** (`note-2`, #13604A), the start of the field's 160° gradient. In the dark scheme the primary action fills with `income-dark` instead, because a dark-green button on dark-green paper would vanish.
+- **Note Paper Text** (`on-note`, #F2F6EE) and **Engraved Mist** (`on-note-2`, #C4D9CC; dark #A9C6B5): primary and secondary text on the field. Engraved Mist holds 6.88:1 on the field and also strokes the guilloche.
 
 ### Secondary
-- **Leaf Green** (`{colors.income}`): money in, and budget still within its cap. Income amounts, the magnitude bar under an income row, the account-filter status dot. Nothing else is green.
+
+- **Money-In Green** (`income`, #0E6A43; dark #5CD39A): money in, always paired with a `+`. 5.68:1 on paper.
 
 ### Tertiary
-- **Tally Amber** (`{colors.await}` for text, `{colors.await-edge}` for the dashed edge, `{colors.await-wash}` for the ground, `{colors.await-hover}` for the pressed strip): "awaiting your check", and nothing else. The review strip, the empty stamp field, and the unstamped cards in the review inbox. When nothing is waiting, there is no amber on the screen.
+
+- **Awaiting Plum** (`plum`, #5A2770; dark #D2A6E4): something waiting for your check (the waiting group heading, the count badge) and the even-pace tick on budgets. 9.16:1 on paper. Its stub ground is **Plum Wash** (#ECE2F0) and its dashed edge **Plum Edge** (#9D78AE). Plum also tints the iris shift in the field's corner.
+- **Thread Gold** (`gold`, #B88A2A; dark #C99A38) with **Thread Highlight** (`gold-hi`, #E2BC5E): the security thread, the focus ring and the entry caret. Graphic only.
+- **Proof Gold** (`gold-text`, #775310; dark #E3BF6A): the "Checked" proof word. 5.92:1 on paper.
+- **Vermilion** (`vermilion`, #B0301B; dark #FF7A5E): below zero, past a cap, and errors. 5.46:1 on paper.
 
 ### Neutral
-- **Oat Ground** (`{colors.ground}`): the page, and the ring that separates the floating action control from whatever sits under it.
-- **Raised Oat** (`{colors.surface}`): the one step up — the bottom navigation bar and sheet surfaces.
-- **Sunk Oat** (`{colors.sunk}`): the one step down — recessed fields and pressed states.
-- **Stencil Ink** (`{colors.ink}`): all primary text, all amounts, the selected segment fill, the budget tiers within cap, the outlook's balance line. Hover deepens to `{colors.ink-hover}`.
-- **Counterparty Ink** (`{colors.ink-secondary}`): counterparty, meta lines, labels, the small GHS beside the balance.
-- **Gutter Ink** (`{colors.ink-muted}`): the date gutter, inactive navigation labels, the by-hand mark.
-- **Future Ink** (`{colors.ink-future}`): pending and future-dated rows. Quieter than the present without being faint — a colour, never an opacity.
-- **Hairline** (`{colors.rule}`) and **Strong Rule** (`{colors.rule-strong}`): row dividers and empty budget tiers, and section rules and chip strokes respectively. A field's underline is its only edge, so it uses Gutter Ink (`{colors.ink-muted}`) to clear 3:1 against the page; Strong Rule measured 1.9:1 there.
-- **Backdrop** (`{colors.backdrop}`): the space outside the device frame in the HTML references only; it has no role in the app.
 
-The dark scheme re-grades every one of these roles (`{colors.ground-dark}` through `{colors.backdrop-dark}`); it is not an algorithmic inversion, and the marks are lifted rather than merely lightened.
+- **Security Paper** (`paper`, #E8EFE8; dark #0B1511): the page. Dark is deep green paper, not an inversion.
+- **Raised Paper** (`surface`, #F5F8F4): navigation bar, seal buttons, opaque fallback for glass.
+- **Recessed Paper** (`sunk`, #D9E3DA): empty budget tracks, pressed states, skeletons, disabled buttons.
+- **Green-Black Ink** (`ink`, #0A1D16): text and figures. **Meta Ink** (`ink-2`, #2C463B) for secondary text. **Quiet Ink** (`ink-3`, #486156) for day totals, captions and the currency mark, 5.75:1 on paper.
+- **Planned Ink** (`ink-future`, #465C52): labels and amounts on planned rows, 6.16:1 on paper.
+- **Hairline** (`rule`, #C5D3C8): row dividers and section rules. **Control Stroke** (`rule-strong`, #74897B): outlined buttons, the direction toggle, switch tracks, planned-row dots; 3.2:1 on paper light, 3.48:1 dark.
+- **Chart In / Chart Out** (#0E6A43 / slate #5E6F8C): money in and money out on Insights charts only, never text, always with a key and the numbers.
+- **Backdrop** (#D3DDD5): outside the device frame in the HTML references. No role in the app.
+
+Every text pairing in the dark scheme measures 6.3:1 or better against dark paper.
 
 ### Named Rules
-**The One Job Rule.** Oxblood is the stamp, today's rule and the cap boundary with everything past it. Green is money in and within-budget. Amber means awaiting your check and nothing else. A colour never does a second job, and no new accent is added to cover a new meaning — find the meaning a shape can carry instead.
 
-**The Sunlight Floor Rule.** Light is the default scheme because the screen fights daylight. Every text or mark against its own background is measured and held above 4.5:1 before it ships. A value is never lowered to make a layout work.
+**The One Job Rule.** Plum means waiting for your check, and the even-pace tick. Gold means checked. Vermilion means below zero, past a cap, or an error. None of them is ever used for decoration or for a second meaning.
 
-**The Colour-Not-Opacity Rule.** A quieter state gets its own token, not a transparency on a louder one. Future rows use Future Ink because the faded version of ink computed to about 3.7:1 on oat and failed. Opacity is for decoration — the magnitude bar, the TODAY rule's hairline — never for text.
+**The Gold Is Not Text Rule.** `gold` and `gold-hi` are graphic: thread, caret, focus ring. Any gold word is set in `gold-text`.
 
-**The Monochrome Rule.** Meaning is never carried by colour alone. Income is green *and* signed; expense is ink *and* carries a minus. Over-budget is oxblood *and* sits past a drawn boundary. Checked is a stamp; hand-entered is a word. Read any screen in greyscale and nothing is lost.
+**The Spending Is Not An Error Rule.** Money out is ink in the ledger and slate in charts. Vermilion is kept for real trouble.
+
+**The Colour Not Opacity Rule.** A quieter state gets its own measured colour (`ink-future`, `ink-3`), never a transparency over ink.
 
 ## Typography
 
-**Display / Body / Label Font:** Archivo (with Helvetica Neue, system-ui, sans-serif)
-**Stamp Font:** Stardos Stencil (with Archivo fallback)
+**Figure Font:** Bodoni Moda (with Didot, Georgia), variable, pinned at `opsz` 11
+**Interface Font, Android:** Hanken Grotesk (with system-ui)
+**Interface Font, iPhone:** SF Pro through the system text styles (`-apple-system`)
 
-**Character:** One grotesque does everything — figures, labels, body — so the register comes from scale and tracking rather than from a second voice. Archivo's tabular figures are on globally (`font-variant-numeric: tabular-nums`), so columns of money align down the page and a changing balance does not shimmer. Stardos Stencil is the stencil voice of the grading shed and is confined to one object. Both faces ship as bundled app assets in each native build; the CDN links in the HTML files exist only because those are HTML references.
+**Character:** a banknote's denomination against a plain working grotesque. Bodoni gives the big numbers their engraved, printed weight; the grotesque carries every word so nothing decorative slows reading.
 
 ### Hierarchy
-- **Amount Hero** (600, 54px, 0.96, −0.035em): the balance on Ledger, the month's spend on Budgets, the lowest projected balance on Outlook, and the running figure in the entry sheet. One per screen.
-- **Amount Large** (600, 34px, −0.035em): sheet totals.
-- **Amount** (600, 16px, −0.02em, right-aligned): ledger row amounts.
-- **Title** (600, 19px, −0.012em): the screen name in the top bar.
-- **Body** (400, 15px, 1.42): explanatory prose; held to roughly 30–34ch at phone width.
-- **Body Small** (400, 13.5px, 1.35): review-strip copy, helper text under controls, category chips.
-- **Label** (600, 13.5px, sentence case, no tracking): the line under the balance, field and section labels, chips, segments, buttons. These were once 12px uppercase tracked +0.07em; in use, a screen of small tracked capitals read as equally loud and slow to scan, so labels are ordinary words now. Capitals belong to the stamps alone.
-- **Micro** (500, 12px, sentence case): the quietest register — the TODAY rule, budget foot lines, menu group titles, an account's type, and the by-hand mark. 11px stays the floor, not a style choice.
-- **Stamp** (11px, +0.08em, Stardos Stencil) and **Stamp Large** (14px): only inside a stamp or an empty stamp field.
 
-Row-level text sits slightly off the named ramp by design: the row label is 14.5px/500, the counterparty sub-line 11.5px and the date gutter 11px, tuned so three pieces of information fit a one-handed row on a 5-inch screen.
+- **Amount Entry** (Bodoni 800, 4.75rem/76px, 0.95, -0.025em): the figure being typed on New entry (72px on iPhone).
+- **Amount Hero** (Bodoni 800, 3.75rem/60px, 0.95, -0.02em): the balance on the Ledger field, what's left on Budgets.
+- **Amount Large** (Bodoni 800, 3.375rem/54px, 1): Outlook's lowest point. The note being checked sets 58px (46px on iPhone).
+- **Amount Medium** (Bodoni 800, 1.625rem/26px): a budget's left-over or overspend.
+- **Keypad** (Bodoni 700, 26px): the digits on the Android keypad. On iPhone the system decimal pad stands in.
+- **Amount** (Hanken 700, 1.03125rem/16.5px, tabular): ledger row amounts, right-aligned. Row figures stay in the interface face.
+- **Currency** (Hanken 700, 18px, +0.04em, `ink-3`): the GH₵ beside a figure. Its smaller kin `of` ("left of 2,050") is Hanken 600 17px.
+- **Title** (Hanken 700, 1.1875rem/19px): the screen name in the top bar. iPhone uses the 34px large title.
+- **Row Label** (Hanken 600, 0.96875rem/15.5px, 1.25): who the money went to or came from. Button labels sit at 15px 700.
+- **Body** (Hanken 400, 0.90625rem/14.5px, 1.4): explanatory text, held to about 34ch.
+- **Body Small** (Hanken 600, 0.8125rem/13px): row subs, day totals, captions, the budget foot.
+- **Proof** (Hanken 700, 0.75rem/12px, +0.02em, `gold-text`): the "Checked" word. "By hand" is 600, `ink-3`, untracked.
+- **Floor** (0.6875rem/11px): the count badge. Nothing that carries state goes below it.
+
+Sizes are in rem so text follows the reader's size setting; the apps use `sp` on Android and Dynamic Type on iPhone.
 
 ### Named Rules
-**The Stencil-In-The-Stamp Rule.** Stardos Stencil appears nowhere except inside a stamp or a stamp field. Not in headings, not in the balance, not in the logo. Its rarity is the whole reason the stamp reads as a mark rather than as styling.
 
-**The 11px Floor Rule.** Nothing that carries state is set below 11px — including the stamp, which is why the stamp face is its own token rather than whatever size happens to fit the row. Type follows the system size setting on both platforms; a mark that shrinks out of legibility is a mark that stopped working.
+**The Low-Contrast Cut Rule.** Bodoni Moda is set only at `opsz` 11. The high-contrast optical sizes lost their hairlines in sunlight: the minus sign and the 4 disappeared.
 
-**The Scale-Contrast Rule.** Hierarchy comes from the gap between a monumental figure and a small plain label. No decorative weight jumps, no coloured headings, no boxes drawn around text to promote it.
+**The Grotesque Minus Rule.** A leading minus on a Bodoni figure is set in the interface face (`.sign`, Hanken on Android, SF Pro on iPhone), because Bodoni's minus is a hairline. Use the true minus sign (−), never a hyphen.
 
-**The Tabular Rule.** Every figure, everywhere, is tabular. Amounts are right-aligned so decimal points stack.
+**The Figures Only Rule.** Bodoni is for figures. Its one other use in the app is the single initial inside a category seal. Words, labels and headings are always the interface face.
 
 ## Layout
 
-Phone-first at 390×844, built as a fixed column: a status-bar strip, a compact top bar, the screen's fixed head (balance, review strip), one scrolling region, and the bottom navigation. Only the middle region scrolls, and it is the only region that can be long.
+A 390px-wide phone frame (393px for iPhone references) on a 4px cell (`c1`–`c10`), with a 20px gutter. The ledger is the organising grid: the thread column is centred 26px from the left edge (`thread-x`) and row text starts at 52px (`text-x`), so the thread always has its own lane and dividers start where text starts. Day group heads align to the same 52px line.
 
-Spacing runs on a 4dp cell — `{spacing.c1}` through `{spacing.c10}` — and nothing sits off it. The horizontal gutter is a constant 20px (`{spacing.gutter}`) on every screen; the scrolling ledger carries 96px of bottom padding so the last row clears both the navigation and the floating action control.
+The Ledger's first viewport: status bar over the engraved field carrying the title and an account chip, the balance at 60px, a three-column serial line of per-account holdings separated by thin Engraved Mist rules, and a 22px guilloche wave band closing the field. Below it, one scroll region: the waiting group first, then day groups newest first, then the Today double rule and planned rows. The bottom 104px is reserved for the navigation bar and FAB.
 
-Touch is a second grid, and it is a floor rather than a rhythm: 44px on iOS (`{spacing.target-ios}`), 48px on Android (`{spacing.target-android}`), built to 48px (`{spacing.target}`) so both are satisfied, with at least 8px (`{spacing.target-gap}`) between adjacent targets. Segmented buttons, category chips and the back control are sized to the target and padded inward; the filter chip meets the iOS floor with its own padding. Adjacent-control gaps use the target-gap token, not an arbitrary cell step.
+Budgets lead with what's left (a hero figure on the field), then each budget worst first. Outlook puts the low point and a plain sentence first, the engraved walk second, the what-ifs third.
 
-The ledger row is a three-column grid: a 46px date gutter, a flexible label/counterparty stack, and a right-aligned amount, aligned on the baseline with a 12px gap. A 2px magnitude bar spans the label and amount columns underneath, so the list is its own chart and no separate category graph is needed. Future rows carry the same geometry in Future Ink. A ruled oxblood TODAY line separates past from forecast; history and outlook are one list.
-
-Budgets use the same grid logic: a name/value head, a row of equal tier cells, a drawn cap boundary, fixed-width overspend cells past it, and a micro foot line that adds information rather than restating the numbers above it.
-
-Primary actions sit low and right — the add control floats 62px above the navigation at the gutter — because the confirmed scene is one-handed and thumb-reachable.
-
-### Named Rules
-**The 4dp Cell Rule.** Every margin, padding and gap resolves to a step on the cell scale. If a value needs to be 13px, the layout is wrong, not the scale.
-
-**The Target Floor Rule.** No interactive control is smaller than 48×48, and no two adjacent ones sit closer than 8px. Visual compactness never buys itself out of a hit area; shrink the padding's appearance, not the target.
-
-**The One Scroll Rule.** A screen has exactly one scrolling region. Chrome, balance and the review strip are fixed; nested scrollers and horizontal carousels do not exist here.
+Touch targets are 48×48 on Android and 44×44 on iPhone, at least 8px apart; references build to 48. Primary actions sit in a bottom dock or the FAB, within thumb reach.
 
 ## Elevation & Depth
 
-Depth is almost entirely tonal: three oat steps (sunk, ground, raised surface) plus hairlines do the work, and surfaces are flat at rest. Shadow is reserved for things that genuinely float above the page, and when it appears it is offset plus blur — an object casting onto jute — never a coloured halo or glow.
+Mostly flat paper with tonal layers: `surface` raises, `sunk` recesses, and hairline rules divide. Shadows are rare and always offset plus blur, never a glow.
 
 ### Shadow Vocabulary
-- **Lift 1** (`box-shadow: 0 1px 2px rgba(23,21,15,.07), 0 2px 8px rgba(23,21,15,.05)`): the gentlest separation, used for framed previews. Rarely needed in-app.
-- **Lift 2** (`box-shadow: 0 2px 4px rgba(23,21,15,.10), 0 6px 18px rgba(23,21,15,.10)`): the floating primary action control, the only element in the app that is truly off the page.
-- **Ground ring** (`box-shadow: 0 0 0 6px var(--mt-ground), var(--mt-lift-2)`): the floating control's full treatment. The 6px ring in the page's own colour cuts the control free of whatever row sits under it, so it reads as floating rather than as a hole punched through an amount.
 
-Both lifts re-grade in dark to pure-black alphas at roughly four times the opacity, because the roasted ground cannot carry an ink-tinted shadow.
+- **Lift 1** (`box-shadow: 0 1px 2px rgba(10,29,22,.08), 0 2px 8px rgba(10,29,22,.06)`): a small raised element.
+- **Lift 2** (`box-shadow: 0 2px 4px rgba(10,29,22,.10), 0 8px 22px rgba(10,29,22,.12)`): the FAB.
+- Dark: the same geometry in black at .3–.45 alpha.
+
+On Android, elevation is Material's tonal surface levels. On iPhone, depth is Liquid Glass, and only on the functional layer: tab bar, bottom accessory, toolbar buttons and sheets. The engraved field, rows, stubs, notes and charts are content and scroll under the glass.
 
 ### Named Rules
-**The No-Halo Rule.** A shadow has an offset. A symmetrical blur with no offset, a coloured glow, or a spread-only ring is not depth in this world. The one spread in the system is the ground ring, and it is a cut-out, not a glow: it is the page colour, never a tint.
 
-**The Flat-At-Rest Rule.** Rows, cards, sheets and the navigation bar carry no shadow. Separation is a hairline or a tonal step. Only the floating action control lifts.
+**The Glass Is Furniture Rule.** Liquid Glass never sits on content. Rows, waiting stubs, the note field and charts stay paper and ink.
+
+**The No Halo Rule.** Depth is offset plus blur. No coloured glows, no zero-offset blur rings.
 
 ## Shapes
 
-Stencilled, never pill. The radius scale stops at 4px: 2px (`{rounded.sm}`) on stamps, stamp fields and painted chips; 3px (`{rounded.md}`) on the review strip, buttons and framed blocks; 4px (`{rounded.lg}`) only on the largest frames.
+Soft painted blocks and native controls. Painted surfaces use the world's radii: 10px small blocks, 14px for the waiting stub, error box and seal-scale elements, 22px for the note being checked and the FAB, pills for buttons, chips and the direction toggle. Native controls keep their platform's corners: Material 3 shape tokens on Android, HIG concentric corners and capsules on iPhone.
 
-An important limit the token file states itself: **these radii are for surfaces the world paints** — the review strip, the stamp, sheets. Native *controls* take the platform's own shape, Material 3 corner tokens on Android and HIG continuous corners on iOS. The world lends type, palette, density and the stamp. It does not lend control shape.
-
-Borders carry most of the structure: a 1px hairline for dividers and controls, a 1.5px dashed edge for anything awaiting a check, and a 1px solid oxblood edge once it has been checked. Dashed means unresolved; solid means settled. That contrast is the only border vocabulary the system has, and it maps directly onto the product's core state.
-
-Nothing is a capsule, and nothing is a circle except the 7px status dot in the account chip and the single marker point on the outlook line — small indicator geometry, not a form language. Icons are stroked line SVGs on a 24px grid at 1.7–2.1px, round caps and joins, drawn to match the hairline rules. In the apps they are Material Symbols on Android and SF Symbols on iOS, never one set on both.
-
-### Named Rules
-**The Dashed-Means-Unverified Rule.** A dashed border is reserved for a thing the user has not yet checked. Never use dashes as decoration, as an empty-state flourish, or as a dividing line.
-
-**The Painted-Surfaces-Only Rule.** The 2–4px radii apply to what the world paints. A control's corner belongs to the platform.
+The recurring silhouettes are engraved, not filled. Guilloche rosettes, the wave band, seal rings and cap pins are all one hypotrochoid (`design/tokens/guilloche.js`), stroked at 0.6–0.8 in Engraved Mist on the field or in ink on paper. Budget spend is engraved hatching at 115°; overspend adds a 65° vermilion cross-hatch. The Today line is a 5px double rule in ink with a small seal at its left end.
 
 ## Components
 
-Read `design/ADAPTIVE.md` first. It is authoritative for the per-OS mapping — what each job becomes under Material 3 and under HIG, and exactly what the world contributes to each. This section describes the painted appearance; ADAPTIVE.md decides the container, and it is not duplicated here.
-
-The classes below are **painted stand-ins**, not a component library. `.mt-nav`, `.mt-fab`, `.mt-chip`, `.mt-seg` and `.mt-btn` exist so the HTML references read as real screens. Do not build a custom bottom navigation, a custom sheet, a custom back button, a custom segmented control or a custom FAB. Use the platform's — Compose Material 3 on Android, SwiftUI on iOS — and paint it with these tokens.
-
 ### Buttons
-- **Shape (painted):** barely-softened rectangle (3px). On device, the platform's own corner.
-- **Primary:** stencil ink fill, oat text, full width, 15px vertical padding, 13.5px sentence case at 600. Hover deepens to Ink Hover.
-- **Grade:** same geometry in oxblood, used for the act of stamping and nothing lighter. Hover deepens to Grade Hover.
-- **Ghost:** transparent with a 1px strong-rule border and ink text, for the secondary half of a pair ("Not mine", "Send a redacted sample").
-- **Disabled:** hairline fill with gutter ink.
-- **Focus:** 2px oxblood outline, 3px offset — or ink outline where the control is already oxblood. Universal across every interactive element in the system.
+
+Pill-shaped and decisive.
+- **Shape:** full pill (999px), 48px tall, 0 18px padding, Hanken 15px 700.
+- **Primary (Note):** `note` fill, `on-note` text. In dark it fills with `income-dark` and near-black text. One per view.
+- **Line:** transparent, 1px `rule-strong` stroke, ink text. Inside a waiting stub the stroke becomes `plum-edge`.
+- **Hover / Focus:** Note brightens; Line fills `sunk`. Focus everywhere is a 2.5px gold outline, 2px offset.
+- **Disabled:** `sunk` fill, `ink-3` text, with a label that says why ("Type an amount").
 
 ### Chips
-- **Filter chip:** transparent with a 1px strong-rule stroke, 2px corners, 13.5px sentence-case label in counterparty ink, 6×12px padding on a 44px minimum height. Used for the account filter and the month/currency filter. A 7px status dot in leaf green may lead.
-- **Category chip:** 48px minimum height, 8×14px padding, body-small at 500 in ink; selected fills oxblood with oat text; disabled drops to 40% for recurring entries that cannot be re-categorised here. Laid out with an 8px target gap.
 
-### Segments
-- **Style:** a row of equal-width buttons at the 48px target with strong-rule strokes and sentence-case label type, separated by the target gap. The pressed one inverts to full ink with oat text. Out / In / Transfer.
+- **Style:** 40px pill, 1px stroke at 45% of the current colour, 14px 600 text with an 18px chevron. Used for the account filter, month and date range on the field.
+- **State:** hover fills 10% of the current colour.
 
-### Cards / Containers
-There is deliberately no card. Content sits directly on the oat ground, separated by hairlines. The only enclosed blocks are the review strip and the unstamped review cards — both defined by a 1.5px dashed amber edge over the amber wash, with 3px corners and `{spacing.c3}`–`{spacing.c4}` padding — and the reference frames in the states screen, which use a solid hairline.
+### Seal buttons
 
-### Inputs / Fields
-There is no text input in the shipped references. Amount entry is the figure itself: a 54px tabular number on the ground with a 3px oxblood caret blinking beside it. Nothing is boxed. Selection highlight is amber edge on oat.
+Category choice. 80px tall, 16px corners, `surface` fill, 1px `rule` stroke, four to a row. Each carries a 34px engraved ring with a Bodoni initial and a 13px label. Selected: `note` stroke, a 1.5px inset `note` ring and a 10% note tint; the ring strokes in note green.
+
+### Inputs
+
+- **Direction toggle:** three 44px pills (Money out, Money in, Move), `rule-strong` stroke; the pressed one fills ink with paper text. Native segmented controls in the apps.
+- **Keypad:** a 3×4 grid of 52px keys with hairline dividers and Bodoni digits; the pressed key fills `sunk`. A 3px gold caret blinks beside the entry figure.
+- **Switches:** 52×32 track in `rule-strong`, note green when on (income green in dark). Native switches in the apps.
 
 ### Navigation
-Four destinations — Ledger, Outlook, Budgets, You — on a raised oat bar with a hairline top edge, each a stroked 22px icon over a 12px micro label. Inactive is gutter ink; current is full stencil ink. The floating add control is positioned against this bar in the references. On device this is the platform's navigation bar and the platform's primary action; what this system owns is the colour, the icon weight and the label register.
 
-### The Verification Pair (signature)
-The thesis made visible, and the reason this app is not a list of amounts. **Every settled row says how it got there.**
+A four-destination bar (Ledger, Outlook, Budgets, You) on `surface` with a top hairline. Labels 12px 600 `ink-3`; the current one is ink 800 with a 60×32 indicator tinted 16% note green. The waiting count is a plum badge at the 11px floor. On Android the FAB (64px, 22px corners, Lift 2) carries a short gold-hi thread stripe on its left. On iPhone it is a floating glass tab bar with a bottom accessory; see ADAPTIVE.md.
 
-- **The stamp** — a parsed transaction that a person has checked. A small oxblood-bordered block of stencil type reading CHECKED, 11px, 1px border, rotated −6° off square at 80% opacity, sitting inline after the counterparty. It carries no date: the date gutter is two columns to the left and already says it.
-- **The by-hand mark** — a hand-entered transaction. A 12px micro word, "By hand", in gutter ink, no border, no rotation. A hand-entered row is already a human act and needs no stamp, but it still has to declare its state or the ledger cannot answer "what has been checked?" at a glance.
-- **The empty stamp field** — a 66×46px dashed amber rectangle reading AWAIT / STAMP in 11px stencil, for a parsed transaction nobody has looked at yet.
+### Rows and states
 
-Stamp means parser-sourced and checked. By-hand means entered by a person. Dashed means nobody has looked yet. Those three states cover every row, and a row without one of them is a bug.
+- **Ledger row:** 66px minimum, label over sub, amount right. Money in is `income` with a `+`.
+- **Waiting stub:** a row on `plum-wash`, 14px corners, inset 12px, with a 2px dashed `plum-edge` stub (3 on, 4 off) at 14px. Its confirm line holds the guess ("As Fuel"), Edit, and Add to ledger.
+- **Planned row:** 2px dotted line in `rule-strong` (2 on, 4 off); label and amount in `ink-future`.
+- **Error:** 1.5px vermilion border, 14px corners, a vermilion headline and a retry. Empty states centre a 56px seal and a sentence about what will appear. Skeletons are 12px `sunk` bars.
 
-### The Stamp Press (signature motion)
-The only authored motion in the app. At the moment of stamping — on the Review screen — the large variant presses in: 14px stencil, 2px oxblood border, rotated −7°, carrying both the verdict and the date because at that moment the date is the thing being asserted. The animation runs 320ms on `cubic-bezier(.16,1.1,.3,1)`: the mark arrives at −14° and 1.9× scale, blurred 1.5px and transparent, lands past its resting angle at 0.97×, then settles. It is wrapped in `prefers-reduced-motion: no-preference` and simply appears when motion is reduced. The press is transform, opacity and one short blur — cheap on purpose, because the confirmed device floor is a low-end Android. Once the row settles into the ledger it wears the small undated form.
+### The note being checked
 
-### Graded Budget Tiers
-Budget state reuses the grading grammar rather than inventing a second one, and the build is careful about the one thing a progress bar gets wrong. Equal 14px tier cells fill in ink up to the cap; **the cap itself is a drawn 2px oxblood boundary**, and overspend appears as fixed-width oxblood cells past that boundary (with a half-width cell for a part step). 123% of cap therefore cannot render identically to exactly 100% — the row visibly runs off the end. The foot line carries what the numbers above do not: days remaining, pace, how long it has been over. No progress pill, no ring, no donut.
+The alert printed as a note: the engraved field in a 22px-cornered card with its own rosette, the counterparty, the figure, a facts list (From, When, Ref) and a proof line in `gold-hi`. Before confirming, its edge is a dashed mist stub; after, a gold thread scaled to the card (6px wide, 10 on and 6 off, 2px highlight).
 
-### Loading and Error
-Loading is 12px hairline-fill bars pulsing between 75% and 35% opacity over 1.5s — no shimmer sweep, no spinner. Errors are a block with a 1px oxblood border on the plain ground and an oxblood bolded lead line; no coloured fill, no icon.
+### The Security Thread (signature)
+
+Drawn down the thread column of every row:
+- **Checked:** gold windows 5px wide, 9 on and 6 off, with a 1.5px `gold-hi` highlight on the leading edge, and the "Checked" proof word in the sub.
+- **By hand:** a 2px `ink-2` line and the "By hand" proof.
+- **Waiting:** the plum dashed stub on plum wash.
+- **Planned:** dots.
+- **Unchecked:** nothing. The break is the message.
+
+It is drawn, not imaged: a dash pattern or repeating gradient (Compose `drawBehind`, SwiftUI `Canvas`).
+
+**The weave** is the one authored motion. Confirming a waiting row runs the thread in over 560ms in 7 steps (`steps(7)`, windows appearing one by one), lifts the plum wash over 700ms on `cubic-bezier(.16,1,.3,1)`, then prints the "Checked" proof word over 400ms (blur and tracking settling to rest). Under reduced motion the row goes straight to its settled, threaded state. Everything else moves with the platform's own transitions; the reference's state changes use 120ms and 250ms.
+
+### Budgets
+
+A 12px track on `sunk` capped at 80% of the row width, so overspend up to 125% still fits. Ink hatching fills to what's spent; an engraved seal pin marks the cap; past it, vermilion cross-hatch. A 2px plum tick marks even pace for today. The left-over leads in Bodoni; when over, the figure, pin and foot turn vermilion and the foot gives the percentage. A key line explains the pin and the tick.
+
+### Outlook
+
+The engraved walk: one scale above and below zero, with zero always leaving at least a 16%-of-max band below it so going under is visible. Above zero the area is note-green hatching under an ink line; below, vermilion cross-hatch under a vermilion line. Zero is a double rule, labelled. The lowest point gets a small seal and its date. What-ifs are switches, not a free slider; each recomputes the projection and the sentence above it.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** give every past row a verification mark: a stamp if a parser produced it and a person checked it, "By hand" if a person typed it.
-- **Do** set every figure in tabular numerals and right-align amounts so decimals stack.
-- **Do** build hierarchy from scale contrast — a 54px figure against a 13.5px sentence-case label — rather than from weight, colour or enclosure.
-- **Do** keep each mark to its single job: oxblood for the stamp, today's rule and the cap boundary; green for money in and within-budget; amber for awaiting your check.
-- **Do** give a quieter state its own colour token, the way future rows use Future Ink.
-- **Do** reserve the dashed 1.5px edge for anything unverified, and switch it to a solid stamp the moment it is checked.
-- **Do** resolve every spacing value to the 4dp cell scale, with a 20px gutter on every screen, and size every control to the 48px target with an 8px gap to its neighbour.
-- **Do** keep anything that carries state at 11px or above, including the stamp.
-- **Do** measure each new text-on-background pair and keep it above 4.5:1 in both schemes before shipping it.
-- **Do** draw magnitude into the row itself (the 2px bar) rather than adding a separate chart.
-- **Do** read `design/ADAPTIVE.md` before building any screen, and use the platform's own navigation, sheets, dialogs, controls, shapes, back behaviour and transition motion, painted with these tokens.
+
+- **Do** run the gold thread only down rows a person has checked: 5px, 9 on, 6 off, 1.5px highlight.
+- **Do** set every big figure in Bodoni Moda at `opsz` 11, with the minus in the interface face.
+- **Do** keep row amounts, labels and all words in Hanken Grotesk on Android and SF Pro on iPhone.
+- **Do** pair every money-in figure with a `+` so income reads in monochrome.
+- **Do** give quieter states their own measured colour (`ink-future` 6.16:1, `ink-3` 5.75:1).
+- **Do** use `rule-strong` (3.2:1) for any stroke that defines a control.
+- **Do** spend note green on one primary action per view.
+- **Do** generate guilloche, seals and pins from the hypotrochoid; port the function, never ship SVG.
+- **Do** keep the weave behind the reduced-motion setting and show the settled thread instead.
+- **Do** design the dark scheme as deep green paper and test it on its own.
+- **Do** keep 48px targets on Android and 44pt on iPhone, 8px apart, and nothing stateful under 11px.
 
 ### Don't:
-- **Don't** use Stardos Stencil outside a stamp or a stamp field.
-- **Don't** reimplement `.mt-nav`, `.mt-fab`, `.mt-chip`, `.mt-seg` or `.mt-btn` as custom composables or custom SwiftUI views — they are painted stand-ins for native controls in these HTML references.
-- **Don't** apply the 2–4px radii to a native control; a control's corner belongs to the platform.
-- **Don't** fade text to signal a quieter state. An opacity on type is how the old future row failed AA.
-- **Don't** put a date on the small row stamp; the date gutter already carries it. The dated form is the large mark, at the moment of stamping.
-- **Don't** add a progress bar, ring, donut or percentage-as-fill anywhere — budget state is graded tiers against a drawn cap, and category magnitude is the in-row bar.
-- **Don't** let a budget at 123% of cap render the same as one at exactly 100%.
-- **Don't** repeat in a foot line what the figures directly above it already say.
-- **Don't** introduce a gradient, a hero wash, an account carousel or a tile dashboard; the ledger is one continuous list through today.
-- **Don't** give a colour a second meaning or add a fourth accent. If a new state needs expressing, find a shape or a word for it.
-- **Don't** use a shadow without an offset, or a coloured spread; depth is tonal steps and hairlines, and the only spread in the system is the ground-coloured ring that cuts the floating control free.
-- **Don't** carry meaning in colour alone — every state must survive greyscale.
-- **Don't** add a second animated moment. The stamp press is the app's only authored motion; everything else is the platform's.
-- **Don't** write a hex literal into a component. Every colour in `app.css` resolves to a token, hover and backdrop values included, and new work keeps it that way.
+
+- **Don't** use plum, gold or vermilion for anything but their one job.
+- **Don't** set any word in gold or gold-hi; use `gold-text`.
+- **Don't** colour spending vermilion; money out is ink in the ledger and slate in charts.
+- **Don't** fade a row or label with opacity to make it quieter.
+- **Don't** use Bodoni's high-contrast optical sizes or its minus sign.
+- **Don't** put Liquid Glass on rows, stubs, the note field or charts.
+- **Don't** let the world supply navigation, sheets, back behaviour or control shapes; those are native.
+- **Don't** port the `.mt-*` classes as a component library.
+- **Don't** add a second authored animation beside the weave.
+- **Don't** use a gradient hero balance, an account-card carousel or a category donut as the opening view.
+- **Don't** present sample figures, merchants or dates as real users or usage.

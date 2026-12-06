@@ -25,6 +25,8 @@ import uniffi.mt_ffi.ChangedTable
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.TxStatus
+import uniffi.mt_ffi.WhatIfDto
+import java.time.Instant
 
 /**
  * The round trip, from Kotlin: open a real encrypted database, write to it, and read a
@@ -285,6 +287,48 @@ class LedgerTest {
     }
 
     @Test
+    fun `an edit changes the row in place and a delete takes it out`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+
+        val edited = ledger.editTransaction(
+            transactionId = row.id,
+            direction = Direction.OUT,
+            minorUnits = 2_500,
+            currency = "GHS",
+            label = "Taxi",
+            bookedAt = Instant.parse(row.bookedAt),
+            status = TxStatus.CONFIRMED,
+            counterparty = "Kofi",
+            categoryId = null,
+            note = null,
+        )
+
+        assertEquals(row.id, edited.id)
+        assertEquals("Taxi", edited.label)
+        assertEquals("Kofi", edited.counterparty)
+        assertEquals(7_500, ledger.balance(account.id).minorUnits)
+        ledger.deleteTransaction(row.id)
+        assertEquals(10_000, ledger.balance(account.id).minorUnits)
+    }
+
+    @Test
+    fun `editing a balance correction is refused with its reason`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val adjustment = ledger.reconcile(account.id, uniffi.mt_ffi.MoneyDto(9_000, "GHS")).adjustment!!
+
+        val refused = assertFailsWith<StoreException.Invalid> {
+            ledger.editTransaction(
+                adjustment.id, Direction.OUT, 1, "GHS", "x", Instant.parse(adjustment.bookedAt),
+                TxStatus.CONFIRMED, null, null, null,
+            )
+        }
+        assertEquals("a balance correction is undone and counted again, not edited", refused.reason)
+    }
+
+    @Test
     fun `a label filed before is proposed again, from history`() = runTest {
         val ledger = Ledger.open(file, key)
         ledger.seedCategories()
@@ -420,5 +464,58 @@ class LedgerTest {
     private companion object {
         /** How long to wait to be sure a signal is not coming. */
         const val QUIET_MILLIS = 300L
+    }
+
+    @Test
+    fun `a move shifts both balances and comes back as a pair`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val wallet = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 50_000)
+        val bank = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
+
+        val legs = ledger.recordTransfer(wallet.id, bank.id, 20_000, "GHS", "To Bank")
+
+        assertEquals(listOf(Direction.OUT, Direction.IN), legs.map { it.direction })
+        assertEquals(legs[0].transferId, legs[1].transferId)
+        assertEquals(30_000, ledger.balance(wallet.id).minorUnits)
+        assertEquals(20_000, ledger.balance(bank.id).minorUnits)
+
+        ledger.deleteTransfer(legs[0].transferId!!)
+        assertEquals(50_000, ledger.balance(wallet.id).minorUnits)
+        ledger.close()
+    }
+
+    @Test
+    fun `a move to the same account is refused`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val wallet = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 50_000)
+
+        assertFailsWith<StoreException.Invalid> {
+            ledger.recordTransfer(wallet.id, wallet.id, 20_000, "GHS", "Nowhere")
+        }
+        ledger.close()
+    }
+
+    @Test
+    fun `skipping a planned row lifts the outlook without writing`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val wallet = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val now = Instant.parse("2026-11-10T09:00:00Z")
+        val rent = ledger.record(
+            accountId = wallet.id,
+            direction = Direction.OUT,
+            minorUnits = 15_000,
+            currency = "GHS",
+            label = "Rent",
+            bookedAt = Instant.parse("2026-11-20T09:00:00Z"),
+            status = TxStatus.PENDING,
+        )
+
+        val skipped = ledger.outlook(now, 30, listOf(WhatIfDto.Skip(rent.id)))
+        val base = ledger.outlook(now, 30)
+
+        assertEquals(10_000, skipped.single().low.minorUnits)
+        assertEquals(-5_000, base.single().low.minorUnits)
+        assertTrue(ledger.whatIfSuggestions(now, 30).isEmpty())
+        ledger.close()
     }
 }

@@ -1,108 +1,75 @@
 <!doctype html>
 <html lang="en">
 <head>
-<title>moneytrack — Budgets</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneytrack — Budgets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Stardos+Stencil:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500..900&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../tokens/app.css">
-<script src="../tokens/theme.js" defer></script>
+<script src="../tokens/theme.js"></script>
 </head>
 <body>
-<main class="mt-app">
-  <div class="mt-statusbar" aria-hidden="true"><span>09:41</span><span>5G&nbsp;&nbsp;86%</span></div>
-  <div class="mt-topbar"><h1>Budgets</h1><button class="mt-chip" type="button">November &middot; GHS</button></div>
-
-  <section class="mt-balance" aria-label="Spent against caps">
-    <div class="fig"><span class="cur">GHS</span>1,186</div>
-    <div class="mt-label meta">of 2,050 capped &middot; 20 days gone, 10 to go</div>
+<main class="mt-app" aria-label="Budgets">
+<div class="mt-note">
+  <svg class="mt-rosette" data-rosette viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+  <div class="mt-status" aria-hidden="true"><span>09:41</span><svg viewBox="0 0 46 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="24" y="1" width="20" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="26" y="3" width="14" height="6" rx="1.5"/></svg></div>
+  <div class="mt-bar"><h1>Budgets</h1><button class="mt-chip" type="button">November · GH₵<svg class="mt-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+  <section class="mt-month" aria-label="864 cedis left of 2,050">
+    <div class="mt-fig"><span class="cur">GH₵</span>864<span class="of">left of 2,050</span></div>
+    <div class="mt-meta">1,186 spent · 10 days to go · 1 over its cap</div>
   </section>
-
-  <section class="mt-ledger" aria-label="Categories">
-    <div class="mt-grade-row" style="border-top:0">
-      <div class="mt-grade-head"><span class="n">Groceries</span><span class="v">431 / 500</span></div>
-      <div class="mt-tiers" aria-hidden="true">
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-cap"></i>
-      </div>
-      <div class="mt-grade-foot"><span class="mt-micro">69 left, 10 days to go</span><span class="mt-micro">On pace</span></div>
+  <svg class="mt-band" data-band viewBox="0 0 390 22" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div>
+<section class="mt-scroll" aria-label="Budgets, worst first">
+  <div class="mt-key-line" aria-hidden="true"><span><svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>Cap</span><span><i class="k-pace"></i>Even pace for today</span></div>
+  <div class="mt-budget is-over">
+    <div class="mt-budget-head"><span class="n">Transport</span><span class="left">46<small>over</small></span></div>
+    <div class="mt-hatch" role="img" aria-label="Transport, 246 spent of a 200 cap, 23 percent over">
+      <div class="track"><div class="fill" style="width:100%"></div></div><div class="past" style="width:18.4%"></div>
+      <div class="pace" style="left:53.3%"></div>
+      <svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>
     </div>
-
-    <div class="mt-grade-row">
-      <div class="mt-grade-head"><span class="n">Transport</span><span class="v" style="color:var(--mt-grade)">246 / 200</span></div>
-      <div class="mt-tiers" aria-hidden="true">
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-cap"></i><i class="mt-tier over"></i><i class="mt-tier over"></i><i class="mt-tier over--part"></i>
-      </div>
-      <div class="mt-grade-foot"><span class="mt-micro over">Over by 46 since 06 Nov</span><span class="mt-micro over">123% of cap</span></div>
+    <div class="mt-budget-foot"><span>246 of 200 · over since 6 Nov</span><span>123%</span></div>
+  </div>
+  <div class="mt-budget">
+    <div class="mt-budget-head"><span class="n">Groceries</span><span class="left">69<small>left</small></span></div>
+    <div class="mt-hatch" role="img" aria-label="Groceries, 431 of 500, ahead of an even pace">
+      <div class="track"><div class="fill" style="width:86.2%"></div></div>
+      <div class="pace" style="left:53.3%"></div>
+      <svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>
     </div>
-
-    <div class="mt-grade-row">
-      <div class="mt-grade-head"><span class="n">Utilities</span><span class="v">184 / 350</span></div>
-      <div class="mt-tiers" aria-hidden="true">
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-cap"></i>
-      </div>
-      <div class="mt-grade-foot"><span class="mt-micro">166 left, 10 days to go</span><span class="mt-micro">Under pace</span></div>
+    <div class="mt-budget-foot"><span>431 of 500</span><span>Running ahead</span></div>
+  </div>
+  <div class="mt-budget">
+    <div class="mt-budget-head"><span class="n">Eating out</span><span class="left">75<small>left</small></span></div>
+    <div class="mt-hatch" role="img" aria-label="Eating out, 325 of 400, a little ahead of pace">
+      <div class="track"><div class="fill" style="width:81.3%"></div></div>
+      <div class="pace" style="left:53.3%"></div>
+      <svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>
     </div>
-
-    <div class="mt-grade-row">
-      <div class="mt-grade-head"><span class="n">Eating out</span><span class="v">325 / 400</span></div>
-      <div class="mt-tiers" aria-hidden="true">
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier on"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-tier"></i>
-        <i class="mt-cap"></i>
-      </div>
-      <div class="mt-grade-foot"><span class="mt-micro">75 left, 10 days to go</span><span class="mt-micro">Tight</span></div>
+    <div class="mt-budget-foot"><span>325 of 400</span><span>Tight</span></div>
+  </div>
+  <div class="mt-budget">
+    <div class="mt-budget-head"><span class="n">Utilities</span><span class="left">166<small>left</small></span></div>
+    <div class="mt-hatch" role="img" aria-label="Utilities, 184 of 350, under pace">
+      <div class="track"><div class="fill" style="width:52.6%"></div></div>
+      <div class="pace" style="left:53.3%"></div>
+      <svg class="mt-pin" data-pin viewBox="-100 -100 200 200"></svg>
     </div>
-
-    <p style="font-size:12.5px;color:var(--mt-ink-secondary);padding:var(--mt-c4) 0">
-      Caps are per currency. Your USD savings are budgeted separately.
-    </p>
-  </section>
-
-  <nav class="mt-nav" aria-label="Sections">
-    <a href="ledger.html"><svg viewBox="0 0 24 24"><path d="M4 19V5m5 14V9m5 10V7m5 12v-6"/></svg>Ledger</a>
-    <a href="outlook.html"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>Outlook</a>
-    <a href="budgets.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>Budgets</a>
-    <a href="states.html"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</a>
-  </nav>
+    <div class="mt-budget-foot"><span>184 of 350</span><span>Under pace</span></div>
+  </div>
+  <p class="mt-hint">Caps are per currency. Your dollar savings have their own budget.</p>
+</section>
+<nav class="mt-nav" aria-label="Sections">
+  <a href="ledger.html"><span class="ind" data-count="2"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Ledger</a>
+  <a href="outlook.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M3 16c3-1 4-7 7-7s4 5 7 5 3-3 4-4"/><path d="M3 20h18"/></svg></span>Outlook</a>
+  <a href="budgets.html" aria-current="page"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>Budgets</a>
+  <a href="states.html"><span class="ind"><svg class="mt-i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>You</a>
+</nav>
 </main>
+<script src="../tokens/guilloche.js"></script>
+<script src="../tokens/reference.js"></script>
 </body>
 </html>

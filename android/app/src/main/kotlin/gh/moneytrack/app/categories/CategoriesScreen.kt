@@ -44,7 +44,7 @@ import gh.moneytrack.app.plans.Problem
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.fullName
-import gh.moneytrack.app.ui.inkButton
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.ordered
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.CategoryKind
@@ -77,7 +77,7 @@ fun CategoriesScreen(viewModel: CategoriesViewModel, onBack: () -> Unit) {
                 if (isAdding) {
                     AddForm(viewModel, categories, onDone = { isAdding = false })
                 } else {
-                    Button(onClick = { isAdding = true }, colors = inkButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a category") }
+                    Button(onClick = { isAdding = true }, colors = noteButton(), modifier = Modifier.fillMaxWidth()) { Text("Add a category") }
                 }
                 listOf(CategoryKind.EXPENSE, CategoryKind.INCOME).forEach { kind -> Side(viewModel, categories, kind) }
             }
@@ -114,7 +114,7 @@ private fun AddForm(viewModel: CategoriesViewModel, categories: List<CategoryDto
             Button(
                 onClick = viewModel::add,
                 enabled = !form.isSaving,
-                colors = inkButton(),
+                colors = noteButton(),
                 modifier = Modifier.weight(1f),
             ) { Text(if (form.isSaving) "Adding" else "Add") }
         }
@@ -149,7 +149,7 @@ private fun CategoryRow(viewModel: CategoriesViewModel, category: CategoryDto, c
             Text(category.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { viewModel.startRenaming(category) }, modifier = Modifier.semantics { contentDescription = "Rename ${category.name}" }) { Text("Rename") }
             TextButton(onClick = { viewModel.toggleDeleting(category) }, modifier = Modifier.semantics { contentDescription = "Delete ${category.name}" }) {
-                Text("Delete", color = MoneytrackTheme.palette.grade)
+                Text("Delete", color = MoneytrackTheme.palette.vermilion)
             }
         }
         deleting?.takeIf { it.categoryId == category.id }?.let { DeleteForm(viewModel, it, category, categories) }
@@ -169,7 +169,7 @@ private fun RenameForm(viewModel: CategoriesViewModel, rename: Renaming, oldName
         rename.problem?.let { Problem(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
             TextButton(onClick = viewModel::cancelRenaming) { Text("Cancel") }
-            Button(onClick = viewModel::saveRename, enabled = !rename.isSaving, colors = inkButton()) { Text(if (rename.isSaving) "Saving" else "Save") }
+            Button(onClick = viewModel::saveRename, enabled = !rename.isSaving, colors = noteButton()) { Text(if (rename.isSaving) "Saving" else "Save") }
         }
     }
 }
@@ -198,7 +198,7 @@ private fun DeleteForm(viewModel: CategoriesViewModel, deleting: Deleting, categ
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.TARGET_GAP)) {
             TextButton(onClick = { viewModel.toggleDeleting(category) }) { Text("Keep it") }
             OutlinedButton(onClick = viewModel::delete, enabled = !deleting.isSaving) {
-                Text(if (deleting.isSaving) "Deleting" else "Delete ${category.name}", color = MoneytrackTheme.palette.grade)
+                Text(if (deleting.isSaving) "Deleting" else "Delete ${category.name}", color = MoneytrackTheme.palette.vermilion)
             }
         }
     }

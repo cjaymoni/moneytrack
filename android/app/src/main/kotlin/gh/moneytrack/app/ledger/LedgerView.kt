@@ -1,5 +1,6 @@
 package gh.moneytrack.app.ledger
 
+import gh.moneytrack.app.ui.ThreadMark
 import gh.moneytrack.app.ui.balanceText
 import gh.moneytrack.app.ui.dayMonth
 import gh.moneytrack.app.ui.fullName
@@ -45,9 +46,84 @@ enum class RowMark(val text: String) {
     CONFIRMED("Confirmed"),
     ;
 
-    /** Whether the mark is the oxblood stamp rather than the quiet by-hand word. */
+    /**
+     * Whether a person checked the row against something the app read for them, so it earns the
+     * gold thread and the gold proof word rather than the quiet by-hand register.
+     */
     val isStamp: Boolean get() = this == IMPORTED || this == CHECKED
 }
+
+/** What runs down [row]'s thread lane: gold if checked, ink if by hand, dots if planned. */
+fun threadFor(row: LedgerRow): ThreadMark = when {
+    row.isPlanned -> ThreadMark.PLANNED
+    row.mark == null -> ThreadMark.NONE
+    row.mark.isStamp -> ThreadMark.CHECKED
+    else -> ThreadMark.BY_HAND
+}
+
+/** One line of the ledger's list, in the order it scrolls. */
+sealed interface LedgerLine {
+    /** A stable key for the list, unique within one ledger. */
+    val key: String
+
+    data object Opening : LedgerLine {
+        override val key = "opening"
+    }
+
+    /** The head of one day's rows. [section] keeps a day split by the TODAY rule unique. */
+    data class DayHead(val day: String, val spokenDay: String, val section: String) : LedgerLine {
+        override val key = "day:$section:$day"
+    }
+
+    data class Entry(val row: LedgerRow) : LedgerLine {
+        override val key = row.id
+    }
+
+    data object Today : LedgerLine {
+        override val key = "today"
+    }
+
+    data class Beyond(val count: Int) : LedgerLine {
+        override val key = "beyond"
+    }
+}
+
+/**
+ * Lays [view] out as one list: the starting balance, each past day under its head, the TODAY
+ * rule, each planned day under its head, then a count of what lies past the window.
+ */
+fun ledgerLines(view: LedgerView): List<LedgerLine> = buildList {
+    add(LedgerLine.Opening)
+    addDays(view.past, "past")
+    add(LedgerLine.Today)
+    addDays(view.ahead, "ahead")
+    if (view.beyond > 0) add(LedgerLine.Beyond(view.beyond))
+}
+
+private fun MutableList<LedgerLine>.addDays(rows: List<LedgerRow>, section: String) {
+    var day: String? = null
+    for (row in rows) {
+        if (row.gutter != day) {
+            day = row.gutter
+            add(LedgerLine.DayHead(row.gutter, row.spokenDate, section))
+        }
+        add(LedgerLine.Entry(row))
+    }
+}
+
+/**
+ * The rows of [view] that have become checked since [seen] was taken, so the ledger can weave
+ * their thread in. With no [seen] (the first look at an account) nothing weaves: a ledger
+ * opening is not a check being made.
+ */
+fun newlyChecked(seen: Set<String>?, view: LedgerView): Set<String> {
+    if (seen == null) return emptySet()
+    return checkedIds(view) - seen
+}
+
+/** The ids of every row in [view] that wears the gold thread. */
+fun checkedIds(view: LedgerView): Set<String> =
+    (view.past + view.ahead).filter { threadFor(it) == ThreadMark.CHECKED }.mapTo(HashSet()) { it.id }
 
 /** One row as the ledger shows it. Every figure is already text: the screen arranges it. */
 data class LedgerRow(
@@ -74,7 +150,22 @@ data class LedgerRow(
     val isRepeating: Boolean = false,
     /** Planned, and its date has come: it can be marked as paid or received. */
     val isDue: Boolean = false,
-)
+    /**
+     * The move between accounts this row is one side of, or null. A move is settled and
+     * deleted as a pair, and is never filed under a category.
+     */
+    val transferId: String? = null,
+    /** A balance correction from a count: undone, never edited, since the count sets its amount. */
+    val isCorrection: Boolean = false,
+) {
+    /** What the button on a due row says. */
+    val settleLabel: String
+        get() = when {
+            transferId != null -> "Mark as moved"
+            isIncome -> "Mark as received"
+            else -> "Mark as paid"
+        }
+}
 
 /** One account's ledger, read through the reader's today. */
 data class LedgerView(
@@ -179,7 +270,28 @@ private fun TransactionDto.toLedgerRow(
         isPlanned = isPlanned,
         mark = if (isPlanned) null else markFor(source),
         isRepeating = recurringId != null,
+        transferId = transferId,
+        isCorrection = source == TxSource.ADJUSTMENT || counted != null,
     )
+}
+
+/** What tapping a ledger row opens. Each kind of row is changed its own way. */
+sealed interface RowOpening {
+    /** An ordinary row: the entry screen, filled in, to change or delete. */
+    data object Edit : RowOpening
+
+    /** One side of a move between the person's own accounts: settled or deleted as a pair. */
+    data class Move(val transferId: String) : RowOpening
+
+    /** A balance correction: its amount follows from the count, so it is undone, not edited. */
+    data object Correction : RowOpening
+}
+
+/** How a tap on [row] is answered. */
+fun opening(row: LedgerRow): RowOpening = when {
+    row.transferId != null -> RowOpening.Move(row.transferId)
+    row.isCorrection -> RowOpening.Correction
+    else -> RowOpening.Edit
 }
 
 private fun markFor(source: TxSource): RowMark = when (source) {

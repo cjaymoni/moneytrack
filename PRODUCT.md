@@ -84,8 +84,10 @@ and receipt capture. Everything parsed lands in a review inbox before it reaches
 
 ## Brand Commitments
 
-`moneytrack` is a working name, not a confirmed one. No logo, wordmark, palette or typeface
-has been chosen. Nothing visual is binding yet.
+`moneytrack` is a working name, not a confirmed one. No logo or wordmark has been chosen.
+The visual world is chosen: Security Thread (banknote security printing), recorded in
+`DESIGN.md`, chosen on 2026-12-05 over Painted Hull. Its palette and type are binding for
+new work until the user changes them.
 
 ## Evidence on Hand
 
