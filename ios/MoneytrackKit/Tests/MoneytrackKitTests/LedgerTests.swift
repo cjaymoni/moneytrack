@@ -211,20 +211,33 @@ final class LedgerTests: XCTestCase {
         }
     }
 
-    func testAnEditOverARowThatChangedMeanwhileIsRefused() async throws {
+    func testAnEditOverARowThatChangedMeanwhileComesBackWithTheRowAsItNowStands() async throws {
         let ledger = try await Ledger.open(at: path, key: key)
         let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)
         let opened = try await ledger.record(accountId: wallet.id, direction: .out, minorUnits: 1_000, currency: "GHS", label: "Trotro")
         let meanwhile = try await ledger.editTransaction(try request(opened, amount: "10", label: "Taxi"))
 
-        do {
-            try await ledger.editTransaction(try request(opened, amount: "10", label: "Bus"))
-            XCTFail("a stale edit is refused")
-        } catch {
-            XCTAssertEqual(entryRefusal(error, "fallback"), "This entry changed since you opened it.")
-        }
+        let outcome = await ledger.save(try request(opened, amount: "10", label: "Bus"), fallback: "fallback")
+
+        XCTAssertEqual(outcome, .changed(meanwhile), "nothing written, and the row handed back as it now stands")
         let stored = try await ledger.transaction(opened.id)
-        XCTAssertEqual(stored, meanwhile)
+        XCTAssertEqual(stored.label, "Taxi")
+
+        // Saved again over what is there now, it goes through.
+        let again = await ledger.save(try request(meanwhile, amount: "10", label: "Bus"), fallback: "fallback")
+        guard case .saved(let written) = again else { return XCTFail("expected a save, got \(again)") }
+        XCTAssertEqual(written.label, "Bus")
+    }
+
+    func testSavingARowDeletedMeanwhileSaysItIsGone() async throws {
+        let ledger = try await Ledger.open(at: path, key: key)
+        let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)
+        let opened = try await ledger.record(accountId: wallet.id, direction: .out, minorUnits: 1_000, currency: "GHS", label: "Trotro")
+        try await ledger.deleteTransaction(opened.id)
+
+        let outcome = await ledger.save(try request(opened, amount: "10", label: "Bus"), fallback: "fallback")
+
+        XCTAssertEqual(outcome, .refused(entryGone))
     }
 
     func testEditingABalanceCorrectionIsRefusedWithAReason() async throws {

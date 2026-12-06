@@ -3,6 +3,7 @@ package gh.moneytrack.app.entry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import gh.moneytrack.app.ui.fullName
+import gh.moneytrack.app.ui.logNote
 import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
@@ -311,6 +312,21 @@ class EntryViewModel(
                 mutableState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (changed: StoreException.Conflict) {
+                if (editing != null) {
+                    takeChangedRow(editing.id, changed)
+                } else {
+                    mutableState.update {
+                        it.copy(
+                            isSaving = false,
+                            saveFailure = refusalOr(
+                                changed,
+                                "This entry was not saved. What you typed is still here; try again.",
+                                "record an entry from account ${account.id}",
+                            ),
+                        )
+                    }
+                }
             } catch (failure: Exception) {
                 mutableState.update {
                     it.copy(
@@ -330,6 +346,40 @@ class EntryViewModel(
                         },
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * The row [id] changed while it was open ([conflict]). What was typed stays, and the
+     * screen takes the row as it now stands, so saving again is made over what is there,
+     * knowingly. If it cannot be read again, says why instead.
+     */
+    private suspend fun takeChangedRow(id: String, conflict: StoreException.Conflict) {
+        // logNote takes no ids, by its own rule; the reason is the store's, not typed text.
+        logNote("change a row", "it changed while open: ${conflict.reason}")
+        val current = try {
+            readRow(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            mutableState.update {
+                it.copy(
+                    isSaving = false,
+                    saveFailure = reported(
+                        "This entry changed while it was open and could not be read again. Close this and open it again.",
+                        "read row $id again after it changed while open",
+                        failure,
+                    ),
+                )
+            }
+            return
+        }
+        mutableState.update {
+            if (current == null) {
+                it.copy(isSaving = false, saveFailure = ENTRY_GONE)
+            } else {
+                it.copy(isSaving = false, editing = current, saveFailure = ENTRY_CHANGED)
             }
         }
     }

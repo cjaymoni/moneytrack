@@ -286,10 +286,10 @@ fn an_edit_over_a_row_that_changed_since_it_was_opened_is_refused() {
     );
 
     match stale {
-        Err(StoreError::Invalid { reason, .. }) => {
+        Err(StoreError::Conflict { reason, .. }) => {
             assert_eq!(reason, "this entry changed since you opened it");
         }
-        other => panic!("expected a refusal, got {other:?}"),
+        other => panic!("expected a conflict, got {other:?}"),
     }
     assert_eq!(store.transaction(opened.id).unwrap(), filed);
 }

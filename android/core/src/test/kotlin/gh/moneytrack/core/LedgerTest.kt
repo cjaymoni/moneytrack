@@ -325,7 +325,7 @@ class LedgerTest {
         val at = Instant.parse(opened.bookedAt)
         ledger.editTransaction(opened.id, Direction.OUT, 1_000, "GHS", "Taxi", at, TxStatus.CONFIRMED, null, null, null, opened.sync.updatedAt)
 
-        val refused = assertFailsWith<StoreException.Invalid> {
+        val refused = assertFailsWith<StoreException.Conflict> {
             ledger.editTransaction(opened.id, Direction.OUT, 1_000, "GHS", "Bus", at, TxStatus.CONFIRMED, null, null, null, opened.sync.updatedAt)
         }
         assertEquals("this entry changed since you opened it", refused.reason)

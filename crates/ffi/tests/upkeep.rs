@@ -256,7 +256,7 @@ async fn an_edit_over_a_changed_row_is_refused_and_one_row_reads_by_id() {
         .await;
 
     assert!(
-        matches!(&stale, Err(StoreError::Invalid { reason, .. }) if reason == "this entry changed since you opened it")
+        matches!(&stale, Err(StoreError::Conflict { reason, .. }) if reason == "this entry changed since you opened it")
     );
     assert_eq!(
         store.transaction(opened.id.clone()).await.unwrap(),

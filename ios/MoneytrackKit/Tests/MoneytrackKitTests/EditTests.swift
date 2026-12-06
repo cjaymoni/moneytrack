@@ -124,8 +124,10 @@ final class EditTests: XCTestCase {
 
     func testAGoneRowSaysSoAndARefusalSaysItsReason() {
         XCTAssertEqual(entryRefusal(StoreError.NotFound(entity: "transaction", id: "row"), "Try again."), entryGone)
-        XCTAssertEqual(entryRefusal(StoreError.Invalid(entity: "transaction", reason: "this entry changed since you opened it"), "Try again."),
-                       "This entry changed since you opened it.")
+        XCTAssertEqual(entryRefusal(StoreError.Conflict(entity: "transaction", reason: "this entry changed since you opened it"), "Try again."),
+                       entryChanged)
+        XCTAssertEqual(entryRefusal(StoreError.Invalid(entity: "transaction", reason: "the amount is in USD and the account holds GHS"), "Try again."),
+                       "The amount is in USD and the account holds GHS.")
         XCTAssertEqual(entryRefusal(StoreError.Closed, "Try again."), "Try again.")
     }
 }

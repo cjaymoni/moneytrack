@@ -277,8 +277,9 @@ struct EntrySheet: View {
         var direction: Direction { self == .in ? .in : .out }
     }
 
-    /// The row being changed, or nil for a new entry.
-    let editing: TransactionDto?
+    /// The row being changed, or nil for a new entry. State, not a constant: when the row
+    /// changes while the sheet is open, the sheet takes it as it now stands.
+    @State private var editing: TransactionDto?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
@@ -301,7 +302,7 @@ struct EntrySheet: View {
     /// Filled from `editing` here rather than on appear, so the direction's change handler,
     /// which clears the category, does not fire for the row's own direction.
     init(editing: TransactionDto? = nil) {
-        self.editing = editing
+        _editing = State(initialValue: editing)
         guard let editing else { return }
         let draft = entryDraft(from: editing)
         _amount = State(initialValue: draft.amount)
@@ -679,11 +680,16 @@ struct EntrySheet: View {
         isSaving = true
         problem = nil
         Task {
-            do {
-                try await ledger.editTransaction(request)
+            switch await ledger.save(request, fallback: "Your changes were not saved. Try again.") {
+            case .saved:
                 dismiss()
-            } catch {
-                problem = entryRefusal(error, "Your changes were not saved. Try again.")
+            case .changed(let current):
+                // What was typed stays; the next save is made over the row as it now stands.
+                editing = current
+                problem = entryChanged
+                isSaving = false
+            case .refused(let why):
+                problem = why
                 isSaving = false
             }
         }

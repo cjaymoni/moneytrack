@@ -174,6 +174,23 @@ public final class Ledger: @unchecked Sendable {
         )
     }
 
+    /// Saves `request`, and when the row changed while it was open, reads it again so the sheet
+    /// can show that and let the person save over it knowingly. Never throws: every failure
+    /// comes back as words, with `fallback` for one the store gave no reason for.
+    public func save(_ request: EditRequest, fallback: String) async -> EditOutcome {
+        do {
+            return .saved(try await editTransaction(request))
+        } catch StoreError.Conflict {
+            do {
+                return .changed(try await transaction(request.transactionId))
+            } catch {
+                return .refused(entryRefusal(error, fallback))
+            }
+        } catch {
+            return .refused(entryRefusal(error, fallback))
+        }
+    }
+
     /// One live row by id. Throws `StoreError.NotFound` once it has been deleted.
     public func transaction(_ transactionId: String) async throws -> TransactionDto {
         try await store.transaction(transactionId: transactionId)

@@ -87,9 +87,6 @@ import uniffi.mt_ffi.TxStatus
 /** Said when the route names an account the ledger no longer has. */
 const val ACCOUNT_GONE = "This account is no longer in the ledger, so there is nothing to add to it."
 
-/** Said when the row opened for changing is gone. */
-const val ROW_GONE = "This entry is no longer in the ledger, so there is nothing to change."
-
 /** Said when the row opened for changing is a move or a correction, which change elsewhere. */
 const val ROW_ELSEWHERE = "A move or a balance correction is changed from the ledger, not here. Close this and tap it there."
 
@@ -135,7 +132,8 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
         if (account == null || !state.isReady) {
             val why = when {
                 state.isAccountGone -> ACCOUNT_GONE
-                state.isRowGone -> ROW_GONE
+                // The same words as a row that goes while it is open: it is the same situation.
+                state.isRowGone -> ENTRY_GONE
                 state.isRowElsewhere -> ROW_ELSEWHERE
                 else -> state.accountFailure
             }

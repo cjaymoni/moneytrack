@@ -321,10 +321,11 @@ impl Store {
     /// # Errors
     /// [`StoreError::NotFound`] if the row or the category does not exist;
     /// [`StoreError::Invalid`] for one side of a transfer (changed as a pair), a balance
-    /// correction (undone and counted again, since its amount is worked out), a row that
-    /// changed since `expected_updated_at`, an amount in another currency, a category of the
+    /// correction (undone and counted again, since its amount is worked out), an amount in
+    /// another currency, a category of the
     /// other kind, a planned payment moved onto the exact moment another live payment of its
-    /// series has, or a row the model refuses; or [`StoreError::Database`].
+    /// series has, or a row the model refuses; [`StoreError::Conflict`] for a row that changed
+    /// since `expected_updated_at`; or [`StoreError::Database`].
     pub fn edit_transaction(
         &self,
         id: TxId,
@@ -349,7 +350,12 @@ impl Store {
         if let Some(expected) = edit.expected_updated_at {
             // Compared at the precision the store keeps, which is what the caller was given.
             if sql::to_stored_precision(ENTITY, expected)? != row.sync.updated_at {
-                return Err(refuse("this entry changed since you opened it"));
+                // A conflict, not a refusal: nothing about the edit is wrong, and the person
+                // settles it by looking at the row as it now stands.
+                return Err(StoreError::Conflict {
+                    entity: ENTITY,
+                    reason: "this entry changed since you opened it".to_owned(),
+                });
             }
         }
         if edit.amount.currency() != row.amount.currency() {

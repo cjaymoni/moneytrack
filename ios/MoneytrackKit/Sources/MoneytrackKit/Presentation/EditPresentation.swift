@@ -133,11 +133,29 @@ public func editRequest(
     }
 }
 
-/// What to say when changing or deleting a row failed: that it is gone, when it is; the
-/// store's own reason, when it refused; otherwise `fallback`.
+/// What to say when changing or deleting a row failed: that it is gone, or changed while it
+/// was open, when it is; the store's own reason, when it refused; otherwise `fallback`.
 public func entryRefusal(_ error: Error, _ fallback: String) -> String {
-    if case .NotFound = error as? StoreError { return entryGone }
-    return refusalOr(error, fallback)
+    switch error as? StoreError {
+    case .NotFound: return entryGone
+    case .Conflict: return entryChanged
+    default: return refusalOr(error, fallback)
+    }
+}
+
+/// Said when the row changed while it was open, here or by sync. The sheet has just taken the
+/// row as it now stands, so saving again is a choice made knowing, not a blind overwrite.
+public let entryChanged = "This entry changed while it was open. What you typed is still here: save again to keep it, or close to keep the other change."
+
+/// What saving a changed row came to.
+public enum EditOutcome: Equatable, Sendable {
+    /// Written; the row as it now stands.
+    case saved(TransactionDto)
+    /// The row changed while it was open. Here it is as it now stands, for the sheet to hold
+    /// in place of the copy it opened with, so a second save is made over what is there now.
+    case changed(TransactionDto)
+    /// Not written, and why, in words for the sheet.
+    case refused(String)
 }
 
 /// Said when the row being changed was deleted elsewhere, here or on another device.

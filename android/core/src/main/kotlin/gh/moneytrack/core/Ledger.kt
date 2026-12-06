@@ -175,7 +175,6 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     /** One live row by id; throws [StoreException.NotFound] once it has been deleted. */
     suspend fun transaction(transactionId: String): TransactionDto = store.transaction(transactionId)
 
-
     /**
      * Proposes a category for a row being typed: rules first, then the most recent row that
      * went the same way with the same counterparty or label. Only a category of

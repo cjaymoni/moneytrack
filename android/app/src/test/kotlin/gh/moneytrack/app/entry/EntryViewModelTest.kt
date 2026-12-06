@@ -456,7 +456,7 @@ class EntryViewModelTest {
     }
 
     @Test
-    fun `a row changed while it is open is not overwritten`() = runBlocking {
+    fun `a row changed while it is open is not overwritten, and saving again is made over it knowingly`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
         val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
@@ -468,9 +468,16 @@ class EntryViewModelTest {
         viewModel.save()
         val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
 
-        assertEquals("This entry changed since you opened it.", failed.saveFailure)
+        assertEquals(ENTRY_CHANGED, failed.saveFailure)
+        assertEquals("Taxi", failed.fields.label, "what was typed stays")
+        assertEquals("from sync", failed.editing?.note, "the screen now holds the row as it stands")
         assertEquals("Bus", ledger.transaction(row.id).label)
-        assertEquals("from sync", ledger.transaction(row.id).note)
+
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+        val saved = ledger.transaction(row.id)
+        assertEquals("Taxi", saved.label)
+        assertEquals("from sync", saved.note, "a second save keeps what the other change added")
     }
 
     @Test

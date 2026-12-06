@@ -53,10 +53,22 @@ fun deleteDetail(label: String, amount: String, isPlanned: Boolean): String {
 const val ENTRY_GONE = "This entry is no longer in the ledger. Close this to see the ledger as it is now."
 
 /**
- * What to say when changing or deleting a row failed: that it is gone, when it is; the
- * store's own reason, when it refused; otherwise [sentence]. Logged either way with [operation].
+ * Said when the row changed while it was open, here or by sync. The screen has just taken the
+ * row as it now stands, so saving again is a choice made knowing, not a blind overwrite.
+ */
+const val ENTRY_CHANGED =
+    "This entry changed while it was open. What you typed is still here: save again to keep it, or close to keep the other change."
+
+/**
+ * What to say when changing or deleting a row failed: that it is gone, or changed while it
+ * was open, when it is; the store's own reason, when it refused; otherwise [sentence]. Logged
+ * either way with [operation].
  */
 fun entryRefusal(failure: Exception, sentence: String, operation: String): String {
     val said = refusalOr(failure, sentence, operation)
-    return if (failure is StoreException.NotFound) ENTRY_GONE else said
+    return when (failure) {
+        is StoreException.NotFound -> ENTRY_GONE
+        is StoreException.Conflict -> ENTRY_CHANGED
+        else -> said
+    }
 }

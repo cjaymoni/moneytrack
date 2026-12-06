@@ -88,8 +88,12 @@ class EditingTest {
     fun `a gone row says so, a refusal says its reason, and anything else the sentence`() {
         assertEquals(ENTRY_GONE, entryRefusal(StoreException.NotFound("transaction", "row"), "Try again.", "test"))
         assertEquals(
-            "This entry changed since you opened it.",
-            entryRefusal(StoreException.Invalid("transaction", "this entry changed since you opened it"), "Try again.", "test"),
+            ENTRY_CHANGED,
+            entryRefusal(StoreException.Conflict("transaction", "this entry changed since you opened it"), "Try again.", "test"),
+        )
+        assertEquals(
+            "The amount is in USD and the account holds GHS.",
+            entryRefusal(StoreException.Invalid("transaction", "the amount is in USD and the account holds GHS"), "Try again.", "test"),
         )
         assertEquals("Try again.", entryRefusal(StoreException.Closed(), "Try again.", "test"))
     }
