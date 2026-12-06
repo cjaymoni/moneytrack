@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import uniffi.mt_ffi.AccountDto
 import uniffi.mt_ffi.CategoryDto
 import uniffi.mt_ffi.Direction
+import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TxSource
 
@@ -58,8 +59,10 @@ data class EntryState(
     val editingId: String? = null,
     /** The row being changed, once read. */
     val editing: TransactionDto? = null,
-    /** The row asked to be changed is not in the ledger any more, or cannot be changed here. */
+    /** The row asked to be changed is not in the ledger any more, or is not in this account. */
     val isRowGone: Boolean = false,
+    /** The row asked to be changed is a move or a balance correction, which change elsewhere. */
+    val isRowElsewhere: Boolean = false,
 ) {
     /** Changing a row already written, rather than adding one. */
     val isEditing: Boolean get() = editingId != null
@@ -135,11 +138,12 @@ class EntryViewModel(
             val accounts = ledger.accounts()
             val account = accounts.firstOrNull { it.id == accountId }
             // The row is read with the account, so the form never shows blank and then jumps.
-            val row = if (account == null) null else editingId?.let { id -> ledger.transactions(accountId).firstOrNull { it.id == id } }
+            val row = if (account == null) null else editingId?.let { readRow(it) }
             mutableState.update {
                 when {
                     account == null -> it.copy(isAccountGone = true)
-                    editingId != null && (row == null || !isEditable(row)) -> it.copy(isRowGone = true)
+                    editingId != null && row == null -> it.copy(isRowGone = true)
+                    row != null && !isEditable(row) -> it.copy(isRowElsewhere = true)
                     row != null -> it.copy(account = account, editing = row, fields = entryFields(row, clock.zone))
                     else -> it.copy(account = account, moveTargets = moveTargets(account, accounts))
                 }
@@ -157,6 +161,19 @@ class EntryViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * The row to change, or null when it is gone, was never there, or is in another account
+     * than the one this screen was opened on. Any other failure propagates.
+     */
+    private suspend fun readRow(id: String): TransactionDto? = try {
+        ledger.transaction(id).takeIf { it.accountId == accountId }
+    } catch (gone: StoreException.NotFound) {
+        null
+    } catch (malformed: StoreException.Value) {
+        // A route carrying an id that is not one reads as a row that is not there.
+        null
     }
 
     /**
@@ -266,6 +283,7 @@ class EntryViewModel(
                         counterparty = entry.counterparty,
                         categoryId = entry.categoryId,
                         note = editing.note,
+                        expectedUpdatedAt = editing.sync.updatedAt,
                     )
                 } else if (toAccountId != null) {
                     ledger.recordTransfer(
@@ -297,16 +315,19 @@ class EntryViewModel(
                 mutableState.update {
                     it.copy(
                         isSaving = false,
-                        saveFailure = refusalOr(
-                            failure,
-                            if (editing != null) {
-                                "Your changes were not saved. What you typed is still here; try again."
-                            } else {
-                                "This entry was not saved. What you typed is still here; try again."
-                            },
-                            editing?.let { "change row ${it.id} in account ${account.id}" }
-                                ?: "record an entry from account ${account.id}${entry.toAccountId?.let { " to $it" }.orEmpty()}",
-                        ),
+                        saveFailure = if (editing != null) {
+                            entryRefusal(
+                                failure,
+                                "Your changes were not saved. What you typed is still here; try again.",
+                                "change row ${editing.id} in account ${account.id}",
+                            )
+                        } else {
+                            refusalOr(
+                                failure,
+                                "This entry was not saved. What you typed is still here; try again.",
+                                "record an entry from account ${account.id}${entry.toAccountId?.let { " to $it" }.orEmpty()}",
+                            )
+                        },
                     )
                 }
             }
@@ -332,7 +353,7 @@ class EntryViewModel(
                 mutableState.update {
                     it.copy(
                         isSaving = false,
-                        saveFailure = refusalOr(
+                        saveFailure = entryRefusal(
                             failure,
                             "That entry was not deleted. Try again.",
                             "delete row ${editing.id} in account $accountId",

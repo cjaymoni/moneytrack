@@ -154,6 +154,7 @@ fn edit_of(row: &mt_ffi::dto::TransactionDto) -> mt_ffi::store::TransactionEditD
         counterparty: row.counterparty.clone(),
         note: row.note.clone(),
         status: row.status,
+        expected_updated_at: Some(row.sync.updated_at.clone()),
     }
 }
 
@@ -223,4 +224,47 @@ async fn an_edit_with_a_bad_date_or_a_correction_is_refused() {
 
     assert!(matches!(bad_date, Err(StoreError::Value { .. })));
     assert!(matches!(correction, Err(StoreError::Invalid { .. })));
+}
+
+#[tokio::test]
+async fn an_edit_over_a_changed_row_is_refused_and_one_row_reads_by_id() {
+    let (store, _directory) = store().await;
+    let account = store.create_account(account_input(10_000)).await.unwrap();
+    let opened = store
+        .record_transaction(transaction_input(&account.id, 1_000))
+        .await
+        .unwrap();
+    let meanwhile = store
+        .edit_transaction(
+            opened.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                label: "Taxi".to_owned(),
+                ..edit_of(&opened)
+            },
+        )
+        .await
+        .unwrap();
+
+    let stale = store
+        .edit_transaction(
+            opened.id.clone(),
+            mt_ffi::store::TransactionEditDto {
+                label: "Bus".to_owned(),
+                ..edit_of(&opened)
+            },
+        )
+        .await;
+
+    assert!(
+        matches!(&stale, Err(StoreError::Invalid { reason, .. }) if reason == "this entry changed since you opened it")
+    );
+    assert_eq!(
+        store.transaction(opened.id.clone()).await.unwrap(),
+        meanwhile
+    );
+    store.delete_transaction(opened.id.clone()).await.unwrap();
+    assert!(matches!(
+        store.transaction(opened.id).await,
+        Err(StoreError::NotFound { .. })
+    ));
 }

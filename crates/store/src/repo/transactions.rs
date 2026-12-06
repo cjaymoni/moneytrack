@@ -88,6 +88,10 @@ pub struct TransactionEdit {
     pub note: Option<String>,
     /// Pending or confirmed.
     pub status: TxStatus,
+    /// The row's `updated_at` when the person opened it, or `None` to write regardless. With
+    /// it, an edit made over a row that changed meanwhile, here or by sync, is refused rather
+    /// than quietly putting back what the other change took out.
+    pub expected_updated_at: Option<OffsetDateTime>,
 }
 
 /// What correcting an account to a count found, and the row it wrote, if any.
@@ -317,9 +321,10 @@ impl Store {
     /// # Errors
     /// [`StoreError::NotFound`] if the row or the category does not exist;
     /// [`StoreError::Invalid`] for one side of a transfer (changed as a pair), a balance
-    /// correction (undone and counted again, since its amount is worked out), an amount in
-    /// another currency, a category of the other kind, a planned payment moved onto a day
-    /// its series already has, or a row the model refuses; or [`StoreError::Database`].
+    /// correction (undone and counted again, since its amount is worked out), a row that
+    /// changed since `expected_updated_at`, an amount in another currency, a category of the
+    /// other kind, a planned payment moved onto the exact moment another live payment of its
+    /// series has, or a row the model refuses; or [`StoreError::Database`].
     pub fn edit_transaction(
         &self,
         id: TxId,
@@ -341,27 +346,31 @@ impl Store {
                 "a balance correction is undone and counted again, not edited",
             ));
         }
+        if let Some(expected) = edit.expected_updated_at {
+            // Compared at the precision the store keeps, which is what the caller was given.
+            if sql::to_stored_precision(ENTITY, expected)? != row.sync.updated_at {
+                return Err(refuse("this entry changed since you opened it"));
+            }
+        }
         if edit.amount.currency() != row.amount.currency() {
-            return Err(StoreError::Invalid {
-                entity: ENTITY,
-                reason: format!(
-                    "the amount is in {} and the account holds {}",
-                    edit.amount.currency().code(),
-                    row.amount.currency().code()
-                ),
-            });
+            return Err(refuse(&format!(
+                "the amount is in {} and the account holds {}",
+                edit.amount.currency().code(),
+                row.amount.currency().code()
+            )));
         }
         if let Some(category) = edit.category_id {
             categories::require(&connection, category, edit.direction)?;
         }
         let booked_at = sql::to_stored_precision(ENTITY, edit.booked_at)?;
         if let Some(series) = row.recurring_id {
-            // A series has one payment a day; the unique index would refuse the move with a
-            // constraint error, and the person deserves to be told what clashed.
+            // A series has one live payment per moment (`transactions_recurring_instance`);
+            // the index would refuse the move with a constraint error, and the person deserves
+            // to be told what clashed. Deleted rows are left out, as the index leaves them out.
             let clash: i64 = connection
                 .query_row(
                     "SELECT count(*) FROM transactions
-                     WHERE recurring_id = ?1 AND booked_at = ?2 AND id != ?3",
+                     WHERE recurring_id = ?1 AND booked_at = ?2 AND id != ?3 AND deleted_at IS NULL",
                     rusqlite::params![
                         series.to_string(),
                         sql::millis_from_instant(ENTITY, booked_at)?,
@@ -650,6 +659,15 @@ impl Store {
             .map_err(|error| StoreError::database(operation, &error))?;
         drop(connection);
         self.published(&[Table::Transactions])
+    }
+
+    /// One live row by id.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] if no live row has the id, [`StoreError::Database`] if the
+    /// query fails, or [`StoreError::UnreadableRow`] for a row that will not read back.
+    pub fn transaction(&self, id: TxId) -> Result<Transaction, StoreError> {
+        one(&*self.connection()?, id)
     }
 
     /// Every live row in one account, in the order the balance walk wants them.

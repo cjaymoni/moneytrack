@@ -1,6 +1,7 @@
 import MoneytrackKit
 import Observation
 import SwiftUI
+import os
 
 /// The open ledger and everything the screens read from it, re-read whenever a write commits.
 ///
@@ -239,16 +240,24 @@ final class AppModel {
     static let eraseFailed = "Not everything was erased. Try again."
 
     /// Runs a write; the change stream re-reads afterwards. A failure becomes a notice.
-    func write(_ failure: String, _ body: @escaping (Ledger) async throws -> Void) {
+    /// Runs a write and turns a failure into a notice: the store's own reason when it refused,
+    /// otherwise `failure`. Either way the error is logged with `operation`, which names what
+    /// broke and the ids it touched, or with `failure` when there is no more to say.
+    func write(_ failure: String, operation: String? = nil, _ body: @escaping (Ledger) async throws -> Void) {
         guard let ledger else { return }
         Task {
             do {
                 try await body(ledger)
             } catch {
-                notice = failure
+                // The error may quote a name a person typed, so it stays private in the log.
+                Self.log.error("\(operation ?? failure, privacy: .public) failed: \(String(describing: error), privacy: .private)")
+                notice = refusalOr(error, failure)
             }
         }
     }
+
+    /// Where failed writes are recorded for whoever debugs them.
+    private static let log = Logger(subsystem: "gh.moneytrack.app", category: "writes")
 
     func accept(_ line: InboxLineDto, categoryId: String?) {
         write("That line was not added. Try again.") {
@@ -276,12 +285,12 @@ final class AppModel {
 
     /// Deletes one ordinary row. Moves and corrections have their own ways out.
     func deleteRow(_ rowId: String) {
-        write("That entry was not deleted. Try again.") { try await $0.deleteTransaction(rowId) }
+        write("That entry was not deleted. Try again.", operation: "delete row \(rowId)") { try await $0.deleteTransaction(rowId) }
     }
 
     /// Takes back a balance correction; the balance returns to what the ledger said before.
     func undoCorrection(_ rowId: String) {
-        write("That correction was not undone. Try again.") { try await $0.deleteTransaction(rowId) }
+        write("That correction was not undone. Try again.", operation: "undo balance correction \(rowId)") { try await $0.deleteTransaction(rowId) }
     }
 
     /// Removes both sides of a move.

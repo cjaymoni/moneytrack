@@ -1,8 +1,10 @@
 package gh.moneytrack.app.entry
 
+import gh.moneytrack.app.ui.refusalOr
 import gh.moneytrack.core.plainText
 import java.time.Instant
 import java.time.ZoneId
+import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TxStatus
 
@@ -45,4 +47,16 @@ fun deleteDetail(label: String, amount: String, isPlanned: Boolean): String {
         "It comes out of the ledger and the balance changes to match."
     }
     return "$label, $amount. $consequence"
+}
+
+/** Said when the row being changed was deleted elsewhere, on this phone or another device. */
+const val ENTRY_GONE = "This entry is no longer in the ledger. Close this to see the ledger as it is now."
+
+/**
+ * What to say when changing or deleting a row failed: that it is gone, when it is; the
+ * store's own reason, when it refused; otherwise [sentence]. Logged either way with [operation].
+ */
+fun entryRefusal(failure: Exception, sentence: String, operation: String): String {
+    val said = refusalOr(failure, sentence, operation)
+    return if (failure is StoreException.NotFound) ENTRY_GONE else said
 }

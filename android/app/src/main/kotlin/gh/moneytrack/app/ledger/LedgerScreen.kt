@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -273,12 +274,15 @@ private fun Ledger(
     countIt: @Composable () -> Unit,
 ) {
     val (_, account, _, view, weaving) = showing
-    var movingRow: LedgerRow? by remember { mutableStateOf(null) }
-    var correcting: LedgerRow? by remember { mutableStateOf(null) }
-    movingRow?.let { row -> MoveSheet(row, actions, onDismiss = { movingRow = null }) }
-    correcting?.let { row ->
-        UndoCorrectionDialog(row, onDismiss = { correcting = null }) {
-            correcting = null
+    // Ids, not rows, so an open sheet or dialog survives rotation and comes back over the row
+    // as it now reads; a row gone meanwhile simply closes it.
+    var movingId: String? by rememberSaveable { mutableStateOf(null) }
+    var correctingId: String? by rememberSaveable { mutableStateOf(null) }
+    val rowsById = remember(view) { (view.past + view.ahead).associateBy { it.id } }
+    movingId?.let(rowsById::get)?.let { row -> MoveSheet(row, actions, onDismiss = { movingId = null }) }
+    correctingId?.let(rowsById::get)?.let { row ->
+        UndoCorrectionDialog(row, onDismiss = { correctingId = null }) {
+            correctingId = null
             onUndoCorrection(row.id)
         }
     }
@@ -313,8 +317,8 @@ private fun Ledger(
                 is LedgerLine.DayHead -> DayHead(line)
                 is LedgerLine.Entry -> LedgerRowItem(line.row, isWeaving = line.row.id in weaving, onSettle = actions::settle) {
                     when (opening(line.row)) {
-                        is RowOpening.Move -> movingRow = line.row
-                        RowOpening.Correction -> correcting = line.row
+                        is RowOpening.Move -> movingId = line.row.id
+                        RowOpening.Correction -> correctingId = line.row.id
                         RowOpening.Edit -> onEdit(line.row)
                     }
                 }

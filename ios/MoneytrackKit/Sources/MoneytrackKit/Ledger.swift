@@ -153,40 +153,30 @@ public final class Ledger: @unchecked Sendable {
         try await store.categories()
     }
 
-    /// Changes a row already written; its account stays the same. The store refuses one side
-    /// of a move and a balance correction, each with its reason.
+    /// Changes a row already written, as `editRequest` checked it; its account stays the
+    /// same. The store refuses one side of a move, a balance correction, and a row that changed
+    /// since it was opened, each with its reason.
     @discardableResult
-    public func editTransaction(
-        _ transactionId: String,
-        direction: Direction,
-        minorUnits: Int64,
-        currency: String,
-        label: String,
-        bookedAt: Date,
-        status: TxStatus,
-        counterparty: String?,
-        categoryId: String?,
-        note: String?
-    ) async throws -> TransactionDto {
+    public func editTransaction(_ request: EditRequest) async throws -> TransactionDto {
         try await store.editTransaction(
-            transactionId: transactionId,
+            transactionId: request.transactionId,
             edit: TransactionEditDto(
-                direction: direction,
-                amount: MoneyDto(minorUnits: minorUnits, currency: currency),
-                bookedAt: Self.wire.string(from: bookedAt),
-                categoryId: categoryId,
-                label: label,
-                counterparty: counterparty,
-                note: note,
-                status: status
+                direction: request.direction,
+                amount: MoneyDto(minorUnits: request.minorUnits, currency: request.currency),
+                bookedAt: Self.wire.string(from: request.bookedAt),
+                categoryId: request.categoryId,
+                label: request.label,
+                counterparty: request.counterparty,
+                note: request.note,
+                status: request.status,
+                expectedUpdatedAt: request.expectedUpdatedAt
             )
         )
     }
 
-    /// Files a row under `categoryId`, or under none.
-    @discardableResult
-    public func setCategory(transactionId: String, categoryId: String?) async throws -> TransactionDto {
-        try await store.setCategory(transactionId: transactionId, categoryId: categoryId)
+    /// One live row by id. Throws `StoreError.NotFound` once it has been deleted.
+    public func transaction(_ transactionId: String) async throws -> TransactionDto {
+        try await store.transaction(transactionId: transactionId)
     }
 
     /// The category the ladder would pick for an entry being typed, and why.

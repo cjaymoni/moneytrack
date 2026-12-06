@@ -66,4 +66,66 @@ final class EditTests: XCTestCase {
         XCTAssertTrue(deleteConsequence(isPlanned: false).contains("balance"))
         XCTAssertTrue(deleteConsequence(isPlanned: true).contains("outlook"))
     }
+
+    // MARK: Building the edit
+
+    private let now = ISO8601DateFormatter().date(from: "2026-12-06T09:30:00Z")!
+
+    private func check(_ amount: String = "1500.50", label: String = "Pay", day: String? = nil, noted: String? = nil,
+                       expected: Bool = false) -> EditCheck {
+        var stored = row()
+        stored.note = noted
+        var details = entryDraft(from: stored).details
+        details.label = label
+        if let day { details.day = ISO8601DateFormatter().date(from: day) }
+        details.isExpected = expected
+        return editRequest(row: stored, amount: amount, direction: .in, categoryId: "salary", details: details,
+                           fallbackLabel: "Salary", now: now, calendar: calendar)
+    }
+
+    private func ready(_ verdict: EditCheck, file: StaticString = #filePath, line: UInt = #line) -> EditRequest? {
+        guard case .ready(let request) = verdict else { XCTFail("expected a ready edit, got \(verdict)", file: file, line: line); return nil }
+        return request
+    }
+
+    func testAnEditLeftOnItsDayKeepsItsMomentNoteAndVersion() throws {
+        let request = try XCTUnwrap(ready(check(noted: "for November")))
+
+        XCTAssertEqual(request.transactionId, "row")
+        XCTAssertEqual(request.minorUnits, 150_050)
+        XCTAssertEqual(request.currency, "GHS")
+        XCTAssertEqual(request.bookedAt, ISO8601DateFormatter().date(from: "2026-12-04T08:15:00Z"))
+        XCTAssertEqual(request.note, "for November", "a note no screen edits is carried, not erased")
+        XCTAssertEqual(request.expectedUpdatedAt, "2026-12-01T00:00:00Z")
+        XCTAssertEqual(request.counterparty, "Auntie Muni")
+        XCTAssertEqual(request.categoryId, "salary")
+        XCTAssertEqual(request.status, .confirmed)
+    }
+
+    func testAnEditMovedToAnotherDayTakesThatDaysNoon() throws {
+        let request = try XCTUnwrap(ready(check(day: "2026-12-02T08:00:00Z")))
+        XCTAssertEqual(request.bookedAt, ISO8601DateFormatter().date(from: "2026-12-02T12:00:00Z"))
+    }
+
+    func testAnEditMovedToTodayIsBookedNow() throws {
+        let request = try XCTUnwrap(ready(check(day: "2026-12-06T07:00:00Z")))
+        XCTAssertEqual(request.bookedAt, now)
+    }
+
+    func testABlankLabelFallsBackAndAStillToHappenRowIsPending() throws {
+        let request = try XCTUnwrap(ready(check(label: "  ", expected: true)))
+        XCTAssertEqual(request.label, "Salary")
+        XCTAssertEqual(request.status, .pending)
+    }
+
+    func testABadAmountIsRefusedBeforeAnythingIsWritten() {
+        XCTAssertEqual(check("0"), .refused("Enter an amount above zero."))
+    }
+
+    func testAGoneRowSaysSoAndARefusalSaysItsReason() {
+        XCTAssertEqual(entryRefusal(StoreError.NotFound(entity: "transaction", id: "row"), "Try again."), entryGone)
+        XCTAssertEqual(entryRefusal(StoreError.Invalid(entity: "transaction", reason: "this entry changed since you opened it"), "Try again."),
+                       "This entry changed since you opened it.")
+        XCTAssertEqual(entryRefusal(StoreError.Closed, "Try again."), "Try again.")
+    }
 }

@@ -69,3 +69,76 @@ public func deleteConsequence(isPlanned: Bool) -> String {
         ? "It comes out of the outlook. A repeating payment keeps its other dates."
         : "It comes out of the ledger and the balance changes to match."
 }
+
+/// What saving a changed row writes: every field `Ledger.editTransaction` takes.
+public struct EditRequest: Equatable, Sendable {
+    public let transactionId: String
+    public let direction: Direction
+    public let minorUnits: Int64
+    public let currency: String
+    public let label: String
+    public let bookedAt: Date
+    public let status: TxStatus
+    public let counterparty: String?
+    public let categoryId: String?
+    /// Carried over unchanged: no screen edits a note yet, and writing nil would erase one.
+    public let note: String?
+    /// The row's version when it was opened, so a change made meanwhile is not overwritten.
+    public let expectedUpdatedAt: String
+}
+
+/// The verdict on a changed row: ready to write, or the one thing to fix first.
+public enum EditCheck: Equatable, Sendable {
+    case ready(EditRequest)
+    case refused(String)
+}
+
+/// Checks a changed row the way a new entry is checked, then keeps what an edit must keep:
+/// the row's currency, its note, its moment when its day is unchanged, and the version it
+/// was opened at.
+///
+/// - Parameters:
+///   - row: the row as it was when the sheet opened.
+///   - amount, direction, categoryId, details: what the sheet holds now.
+///   - fallbackLabel: what the row is called with no words of its own, usually the category.
+public func editRequest(
+    row: TransactionDto,
+    amount: String,
+    direction: Direction,
+    categoryId: String?,
+    details: EntryDetails,
+    fallbackLabel: String?,
+    now: Date,
+    calendar: Calendar
+) -> EditCheck {
+    let currency = row.amount.currency
+    switch checkEntry(amount: amount, currency: currency, details: details, fallbackLabel: fallbackLabel,
+                      isMove: false, now: now, calendar: calendar) {
+    case .refused(let problem):
+        return .refused(problem)
+    case .ready(let entry):
+        return .ready(EditRequest(
+            transactionId: row.id,
+            direction: direction,
+            minorUnits: entry.minorUnits,
+            currency: currency,
+            label: entry.label,
+            bookedAt: editedMoment(original: instant(row.bookedAt), checked: entry.bookedAt, calendar: calendar),
+            status: entry.status,
+            counterparty: entry.counterparty,
+            categoryId: categoryId,
+            note: row.note,
+            expectedUpdatedAt: row.sync.updatedAt
+        ))
+    }
+}
+
+/// What to say when changing or deleting a row failed: that it is gone, when it is; the
+/// store's own reason, when it refused; otherwise `fallback`.
+public func entryRefusal(_ error: Error, _ fallback: String) -> String {
+    if case .NotFound = error as? StoreError { return entryGone }
+    return refusalOr(error, fallback)
+}
+
+/// Said when the row being changed was deleted elsewhere, here or on another device.
+public let entryGone = "This entry is no longer in the ledger. Close this to see the ledger as it is now."

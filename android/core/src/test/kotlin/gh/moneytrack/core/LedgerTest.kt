@@ -264,8 +264,10 @@ class LedgerTest {
         )
         assertEquals(transport.id, row.categoryId)
 
-        assertEquals(food.id, ledger.setCategory(row.id, food.id).categoryId)
-        assertEquals(null, ledger.setCategory(row.id, null).categoryId)
+        assertEquals(1, ledger.fileMany(listOf(row.id), food.id, remember = null))
+        assertEquals(food.id, ledger.transaction(row.id).categoryId)
+        assertEquals(1, ledger.fileMany(listOf(row.id), null, remember = null))
+        assertEquals(null, ledger.transaction(row.id).categoryId)
     }
 
     @Test
@@ -303,6 +305,7 @@ class LedgerTest {
             counterparty = "Kofi",
             categoryId = null,
             note = null,
+            expectedUpdatedAt = row.sync.updatedAt,
         )
 
         assertEquals(row.id, edited.id)
@@ -311,6 +314,22 @@ class LedgerTest {
         assertEquals(7_500, ledger.balance(account.id).minorUnits)
         ledger.deleteTransaction(row.id)
         assertEquals(10_000, ledger.balance(account.id).minorUnits)
+        assertFailsWith<StoreException.NotFound> { ledger.transaction(row.id) }
+    }
+
+    @Test
+    fun `an edit over a row that changed since it was read is refused`() = runTest {
+        val ledger = Ledger.open(file, key)
+        val account = ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
+        val opened = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val at = Instant.parse(opened.bookedAt)
+        ledger.editTransaction(opened.id, Direction.OUT, 1_000, "GHS", "Taxi", at, TxStatus.CONFIRMED, null, null, null, opened.sync.updatedAt)
+
+        val refused = assertFailsWith<StoreException.Invalid> {
+            ledger.editTransaction(opened.id, Direction.OUT, 1_000, "GHS", "Bus", at, TxStatus.CONFIRMED, null, null, null, opened.sync.updatedAt)
+        }
+        assertEquals("this entry changed since you opened it", refused.reason)
+        assertEquals("Taxi", ledger.transaction(opened.id).label)
     }
 
     @Test
@@ -322,7 +341,7 @@ class LedgerTest {
         val refused = assertFailsWith<StoreException.Invalid> {
             ledger.editTransaction(
                 adjustment.id, Direction.OUT, 1, "GHS", "x", Instant.parse(adjustment.bookedAt),
-                TxStatus.CONFIRMED, null, null, null,
+                TxStatus.CONFIRMED, null, null, null, adjustment.sync.updatedAt,
             )
         }
         assertEquals("a balance correction is undone and counted again, not edited", refused.reason)

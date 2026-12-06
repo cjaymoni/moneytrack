@@ -374,6 +374,10 @@ pub struct TransactionEditDto {
     pub note: Option<String>,
     /// Pending or confirmed.
     pub status: TxStatus,
+    /// The row's `sync.updated_at` as it was read when the person opened it, RFC 3339; or
+    /// absent to write regardless. With it, an edit over a row that changed meanwhile, on
+    /// this device or by sync, is refused instead of putting back what that change took out.
+    pub expected_updated_at: Option<String>,
 }
 
 impl TransactionEditDto {
@@ -388,6 +392,10 @@ impl TransactionEditDto {
             counterparty: self.counterparty.clone(),
             note: self.note.clone(),
             status: self.status.into(),
+            expected_updated_at: scalar::optional_instant(
+                "edit.expected_updated_at",
+                self.expected_updated_at.as_ref(),
+            )?,
         })
     }
 }
@@ -559,8 +567,9 @@ impl Store {
     /// # Errors
     /// [`StoreError::Value`] for a value that will not convert, [`StoreError::NotFound`] if
     /// the row or the category does not exist, [`StoreError::Invalid`] for one side of a
-    /// transfer, a balance correction, a currency that does not match the account, a
-    /// category of the other kind or a row the model refuses, or [`StoreError::Database`].
+    /// transfer, a balance correction, a row that changed since `expected_updated_at`, a
+    /// currency that does not match the account, a category of the other kind or a row the
+    /// model refuses, or [`StoreError::Database`].
     pub async fn edit_transaction(
         &self,
         transaction_id: String,
@@ -684,6 +693,18 @@ impl Store {
             &suggestion.verdict,
             suggestion.skipped_rules,
         ))
+    }
+
+    /// One live row by id.
+    ///
+    /// # Errors
+    /// [`StoreError::Value`] for an id that is not a UUID, [`StoreError::NotFound`] if no live
+    /// row has it, [`StoreError::Database`], or [`StoreError::UnreadableRow`].
+    pub async fn transaction(&self, transaction_id: String) -> Result<TransactionDto, StoreError> {
+        let id: TxId = scalar::id("transaction_id", &transaction_id)?;
+        let store = Arc::clone(&self.inner);
+        let row = blocking("read a transaction", move || store.transaction(id)).await?;
+        transaction_out(&row)
     }
 
     /// Every live row in one account, oldest first.

@@ -37,6 +37,23 @@ fn unchanged(row: &Transaction) -> TransactionEdit {
         counterparty: row.counterparty.clone(),
         note: row.note.clone(),
         status: row.status,
+        expected_updated_at: Some(row.sync.updated_at),
+    }
+}
+
+fn rent_series(account_id: mt_core::ids::AccountId) -> NewRecurring {
+    NewRecurring {
+        account_id,
+        direction: Direction::Out,
+        amount: cedis(150_000),
+        category_id: None,
+        label: "Rent".to_owned(),
+        counterparty: None,
+        freq: RecurrenceFreq::Monthly,
+        interval: 1,
+        starts_on: date!(2026 - 12 - 01),
+        ends_on: None,
+        timezone: "Africa/Accra".to_owned(),
     }
 }
 
@@ -225,11 +242,135 @@ fn a_category_of_the_other_kind_is_refused() {
         },
     );
 
-    assert!(refused.is_err());
+    assert!(matches!(refused, Err(StoreError::Invalid { .. })));
     assert_eq!(
         store.transactions_for_account(account.id).unwrap(),
         vec![row]
     );
+}
+
+#[test]
+fn a_category_that_is_not_there_is_not_found() {
+    let (store, _directory) = store();
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    let row = store.record_transaction(&spend(account.id, 1_000)).unwrap();
+
+    let refused = store.edit_transaction(
+        row.id,
+        &TransactionEdit {
+            category_id: Some(CategoryId::from(Uuid::now_v7())),
+            ..unchanged(&row)
+        },
+    );
+
+    assert!(matches!(refused, Err(StoreError::NotFound { .. })));
+}
+
+#[test]
+fn an_edit_over_a_row_that_changed_since_it_was_opened_is_refused() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    let opened = store.record_transaction(&spend(account.id, 1_000)).unwrap();
+    // Meanwhile, another screen (or sync) files it.
+    let filed = store
+        .set_category(opened.id, Some(named(&store, "Transport")))
+        .unwrap();
+
+    let stale = store.edit_transaction(
+        opened.id,
+        &TransactionEdit {
+            label: "Taxi".to_owned(),
+            ..unchanged(&opened)
+        },
+    );
+
+    match stale {
+        Err(StoreError::Invalid { reason, .. }) => {
+            assert_eq!(reason, "this entry changed since you opened it");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(store.transaction(opened.id).unwrap(), filed);
+}
+
+#[test]
+fn an_edit_with_no_version_writes_regardless() {
+    let (store, _directory) = store();
+    store.seed_categories().unwrap();
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    let opened = store.record_transaction(&spend(account.id, 1_000)).unwrap();
+    store
+        .set_category(opened.id, Some(named(&store, "Transport")))
+        .unwrap();
+
+    let written = store
+        .edit_transaction(
+            opened.id,
+            &TransactionEdit {
+                label: "Taxi".to_owned(),
+                expected_updated_at: None,
+                ..unchanged(&opened)
+            },
+        )
+        .unwrap();
+
+    assert_eq!(written.label, "Taxi");
+}
+
+#[test]
+fn a_planned_row_settles_by_edit_and_a_settled_one_can_be_planned_again() {
+    let (store, _directory) = store();
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    let planned = store
+        .record_transaction(&NewTransaction {
+            status: TxStatus::Pending,
+            booked_at: NOW - Duration::days(1),
+            ..spend(account.id, 1_000)
+        })
+        .unwrap();
+    let confirmed = |store: &Store| {
+        store
+            .account_balance(account.id, BalanceBasis::Confirmed)
+            .unwrap()
+    };
+    assert_eq!(confirmed(&store), cedis(10_000));
+
+    let settled = store
+        .edit_transaction(
+            planned.id,
+            &TransactionEdit {
+                status: TxStatus::Confirmed,
+                ..unchanged(&planned)
+            },
+        )
+        .unwrap();
+    assert_eq!(confirmed(&store), cedis(9_000));
+
+    store
+        .edit_transaction(
+            planned.id,
+            &TransactionEdit {
+                status: TxStatus::Pending,
+                ..unchanged(&settled)
+            },
+        )
+        .unwrap();
+    assert_eq!(confirmed(&store), cedis(10_000));
+}
+
+#[test]
+fn one_row_reads_by_id_and_a_deleted_one_is_not_found() {
+    let (store, _directory) = store();
+    let account = store.create_account(&wallet(10_000)).unwrap();
+    let row = store.record_transaction(&spend(account.id, 1_000)).unwrap();
+
+    assert_eq!(store.transaction(row.id).unwrap(), row);
+    store.delete_transaction(row.id).unwrap();
+    assert!(matches!(
+        store.transaction(row.id),
+        Err(StoreError::NotFound { .. })
+    ));
 }
 
 #[test]
@@ -293,22 +434,7 @@ fn a_planned_payment_moves_but_not_onto_another_of_its_series() {
     let (store, _directory) = store();
     let account = store.create_account(&wallet(500_000)).unwrap();
     store
-        .create_recurring(
-            &NewRecurring {
-                account_id: account.id,
-                direction: Direction::Out,
-                amount: cedis(150_000),
-                category_id: None,
-                label: "Rent".to_owned(),
-                counterparty: None,
-                freq: RecurrenceFreq::Monthly,
-                interval: 1,
-                starts_on: date!(2026 - 12 - 01),
-                ends_on: None,
-                timezone: "Africa/Accra".to_owned(),
-            },
-            date!(2026 - 11 - 15),
-        )
+        .create_recurring(&rent_series(account.id), date!(2026 - 11 - 15))
         .unwrap();
     let planned = store.transactions_for_account(account.id).unwrap();
     let (first, second) = (&planned[0], &planned[1]);
@@ -334,6 +460,68 @@ fn a_planned_payment_moves_but_not_onto_another_of_its_series() {
     assert_eq!(moved.recurring_id, first.recurring_id);
     assert_eq!(moved.amount, cedis(160_000));
     assert!(matches!(clash, Err(StoreError::Invalid { .. })));
+}
+
+#[test]
+fn a_payment_can_take_the_moment_of_one_that_was_deleted() {
+    let (store, _directory) = store();
+    let account = store.create_account(&wallet(500_000)).unwrap();
+    store
+        .create_recurring(&rent_series(account.id), date!(2026 - 11 - 15))
+        .unwrap();
+    let planned = store.transactions_for_account(account.id).unwrap();
+    let (first, second) = (&planned[0], &planned[1]);
+    store.delete_transaction(first.id).unwrap();
+
+    let moved = store
+        .edit_transaction(
+            second.id,
+            &TransactionEdit {
+                booked_at: first.booked_at,
+                ..unchanged(second)
+            },
+        )
+        .unwrap();
+
+    assert_eq!(moved.booked_at, first.booked_at);
+}
+
+#[test]
+fn a_row_moved_from_after_a_count_to_before_it_keeps_the_count_true() {
+    let (store, _directory) = store();
+    let account = store.create_account(&wallet(60_000)).unwrap();
+    store.reconcile(account.id, cedis(50_000), NOW).unwrap();
+    let later = store
+        .record_transaction(&NewTransaction {
+            booked_at: NOW + Duration::hours(1),
+            ..spend(account.id, 12_000)
+        })
+        .unwrap();
+    assert_eq!(
+        store
+            .account_balance(account.id, BalanceBasis::Confirmed)
+            .unwrap(),
+        cedis(38_000)
+    );
+
+    store
+        .edit_transaction(
+            later.id,
+            &TransactionEdit {
+                booked_at: NOW - Duration::days(1),
+                ..unchanged(&later)
+            },
+        )
+        .unwrap();
+
+    // The count said 500.00 at its moment. With the spend now before it, the correction
+    // shrinks from 100.00 out to 20.00 in, and the balance is what was counted.
+    assert_eq!(
+        store
+            .account_balance(account.id, BalanceBasis::Confirmed)
+            .unwrap(),
+        cedis(50_000)
+    );
 }
 
 #[test]

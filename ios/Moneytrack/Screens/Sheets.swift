@@ -420,7 +420,7 @@ struct EntrySheet: View {
                 try await ledger.deleteTransaction(editing.id)
                 dismiss()
             } catch {
-                problem = refusalOr(error, "That entry was not deleted. Try again.")
+                problem = entryRefusal(error, "That entry was not deleted. Try again.")
                 isSaving = false
             }
         }
@@ -619,6 +619,10 @@ struct EntrySheet: View {
     }
 
     private func save() {
+        if let editing {
+            saveChange(to: editing)
+            return
+        }
         guard let account, let ledger = model.ledger else { return }
         let fallback = kind == .move
             ? toAccount.map { "To \($0.name)" }
@@ -636,14 +640,7 @@ struct EntrySheet: View {
         problem = nil
         Task {
             do {
-                if let editing {
-                    let moment = editedMoment(original: instant(editing.bookedAt), checked: entry.bookedAt,
-                                              calendar: model.words.calendar)
-                    try await ledger.editTransaction(editing.id, direction: direction, minorUnits: entry.minorUnits,
-                                                     currency: account.currency, label: entry.label, bookedAt: moment,
-                                                     status: entry.status, counterparty: entry.counterparty,
-                                                     categoryId: categoryId, note: editing.note)
-                } else if kind == .move {
+                if kind == .move {
                     guard let toAccount else { isSaving = false; return }
                     _ = try await ledger.recordTransfer(from: account.id, to: toAccount.id, minorUnits: entry.minorUnits,
                                                     currency: account.currency, label: entry.label,
@@ -655,9 +652,38 @@ struct EntrySheet: View {
                 }
                 dismiss()
             } catch {
-                let fallback = editing != nil ? "Your changes were not saved. Try again."
-                    : kind == .move ? "That move was not saved. Try again." : "That entry was not saved. Try again."
-                problem = refusalOr(error, fallback)
+                problem = refusalOr(error, kind == .move ? "That move was not saved. Try again." : "That entry was not saved. Try again.")
+                isSaving = false
+            }
+        }
+    }
+
+    /// Writes what the sheet holds over `row`, as `editRequest` checks it.
+    private func saveChange(to row: TransactionDto) {
+        guard let ledger = model.ledger else { return }
+        // The row's account went while the sheet was open: say so rather than doing nothing.
+        guard account != nil else {
+            problem = entryGone
+            return
+        }
+        let fallback = model.categoryName(categoryId) ?? (direction == .in ? "Money in" : "Money out")
+        let request: EditRequest
+        switch editRequest(row: row, amount: amount, direction: direction, categoryId: categoryId, details: details,
+                           fallbackLabel: fallback, now: Date(), calendar: model.words.calendar) {
+        case .refused(let why):
+            problem = why
+            return
+        case .ready(let checked):
+            request = checked
+        }
+        isSaving = true
+        problem = nil
+        Task {
+            do {
+                try await ledger.editTransaction(request)
+                dismiss()
+            } catch {
+                problem = entryRefusal(error, "Your changes were not saved. Try again.")
                 isSaving = false
             }
         }

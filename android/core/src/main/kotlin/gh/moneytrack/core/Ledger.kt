@@ -140,8 +140,10 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun categories(): List<CategoryDto> = store.categories()
 
     /**
-     * Changes a row already written; its account stays the same. The store refuses one side
-     * of a move and a balance correction, each with its reason.
+     * Changes a row already written; its account stays the same. [expectedUpdatedAt] is the
+     * row's `sync.updatedAt` as it was read, so a row that changed meanwhile, here or by sync,
+     * is refused rather than overwritten; null writes regardless. The store also refuses one
+     * side of a move and a balance correction, each with its reason.
      */
     suspend fun editTransaction(
         transactionId: String,
@@ -154,6 +156,7 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
         counterparty: String?,
         categoryId: String?,
         note: String?,
+        expectedUpdatedAt: String?,
     ): TransactionDto = store.editTransaction(
         transactionId,
         TransactionEditDto(
@@ -165,12 +168,13 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
             counterparty = counterparty,
             note = note,
             status = status,
+            expectedUpdatedAt = expectedUpdatedAt,
         ),
     )
 
-    /** Files a row under [categoryId], or under none when it is null; returns the row as it stands. */
-    suspend fun setCategory(transactionId: String, categoryId: String?): TransactionDto =
-        store.setCategory(transactionId, categoryId)
+    /** One live row by id; throws [StoreException.NotFound] once it has been deleted. */
+    suspend fun transaction(transactionId: String): TransactionDto = store.transaction(transactionId)
+
 
     /**
      * Proposes a category for a row being typed: rules first, then the most recent row that

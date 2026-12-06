@@ -166,23 +166,65 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(CountResult(agreed), .agreed(counted: MoneyDto(minorUnits: 10_000, currency: "GHS")))
     }
 
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    /// What the sheet would send for `row` with `amount` and `label` typed over it.
+    private func request(_ row: TransactionDto, amount: String, label: String, counterparty: String = "") throws -> EditRequest {
+        var details = entryDraft(from: row).details
+        details.label = label
+        details.counterparty = counterparty
+        guard case .ready(let request) = editRequest(row: row, amount: amount, direction: row.direction, categoryId: row.categoryId,
+                                                     details: details, fallbackLabel: nil, now: Date(), calendar: utc) else {
+            throw EditDidNotCheck()
+        }
+        return request
+    }
+
+    /// Thrown, failing the test, when an edit a test means to write does not pass the checks.
+    private struct EditDidNotCheck: Error {}
+
     func testAnEditChangesTheRowAndADeleteTakesItOut() async throws {
         let ledger = try await Ledger.open(at: path, key: key)
         let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)
         let row = try await ledger.record(accountId: wallet.id, direction: .out, minorUnits: 1_000, currency: "GHS", label: "Trotro")
 
-        let edited = try await ledger.editTransaction(row.id, direction: .out, minorUnits: 2_500, currency: "GHS", label: "Taxi",
-                                                      bookedAt: instant(row.bookedAt), status: .confirmed, counterparty: "Kofi",
-                                                      categoryId: nil, note: nil)
+        let edited = try await ledger.editTransaction(try request(row, amount: "25", label: "Taxi", counterparty: "Kofi"))
         XCTAssertEqual(edited.id, row.id)
         XCTAssertEqual(edited.label, "Taxi")
         XCTAssertEqual(edited.counterparty, "Kofi")
+        XCTAssertEqual(edited.bookedAt, row.bookedAt, "left on its day, the row keeps its moment")
         let afterEdit = try await ledger.balance(of: wallet.id).minorUnits
         XCTAssertEqual(afterEdit, 7_500)
 
         try await ledger.deleteTransaction(row.id)
         let afterDelete = try await ledger.balance(of: wallet.id).minorUnits
         XCTAssertEqual(afterDelete, 10_000)
+        do {
+            _ = try await ledger.transaction(row.id)
+            XCTFail("a deleted row is not found")
+        } catch {
+            XCTAssertEqual(entryRefusal(error, "fallback"), entryGone)
+        }
+    }
+
+    func testAnEditOverARowThatChangedMeanwhileIsRefused() async throws {
+        let ledger = try await Ledger.open(at: path, key: key)
+        let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)
+        let opened = try await ledger.record(accountId: wallet.id, direction: .out, minorUnits: 1_000, currency: "GHS", label: "Trotro")
+        let meanwhile = try await ledger.editTransaction(try request(opened, amount: "10", label: "Taxi"))
+
+        do {
+            try await ledger.editTransaction(try request(opened, amount: "10", label: "Bus"))
+            XCTFail("a stale edit is refused")
+        } catch {
+            XCTAssertEqual(entryRefusal(error, "fallback"), "This entry changed since you opened it.")
+        }
+        let stored = try await ledger.transaction(opened.id)
+        XCTAssertEqual(stored, meanwhile)
     }
 
     func testEditingABalanceCorrectionIsRefusedWithAReason() async throws {
@@ -192,9 +234,7 @@ final class LedgerTests: XCTestCase {
         let adjustment = try XCTUnwrap(found.adjustment)
 
         do {
-            try await ledger.editTransaction(adjustment.id, direction: .out, minorUnits: 1, currency: "GHS", label: "x",
-                                             bookedAt: instant(adjustment.bookedAt), status: .confirmed, counterparty: nil,
-                                             categoryId: nil, note: nil)
+            try await ledger.editTransaction(try request(adjustment, amount: "1", label: "x"))
             XCTFail("a correction is not edited")
         } catch {
             XCTAssertEqual(refusalOr(error, "fallback"), "A balance correction is undone and counted again, not edited.")

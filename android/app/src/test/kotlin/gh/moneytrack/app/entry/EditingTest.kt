@@ -11,6 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import uniffi.mt_ffi.Direction
 import uniffi.mt_ffi.MoneyDto
+import uniffi.mt_ffi.StoreException
 import uniffi.mt_ffi.SyncMetaDto
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TxSource
@@ -81,5 +82,15 @@ class EditingTest {
             deleteDetail("Trotro", "−5.00", isPlanned = false),
         )
         assertTrue("outlook" in deleteDetail("Rent", "−1,500.00", isPlanned = true))
+    }
+
+    @Test
+    fun `a gone row says so, a refusal says its reason, and anything else the sentence`() {
+        assertEquals(ENTRY_GONE, entryRefusal(StoreException.NotFound("transaction", "row"), "Try again.", "test"))
+        assertEquals(
+            "This entry changed since you opened it.",
+            entryRefusal(StoreException.Invalid("transaction", "this entry changed since you opened it"), "Try again.", "test"),
+        )
+        assertEquals("Try again.", entryRefusal(StoreException.Closed(), "Try again.", "test"))
     }
 }

@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -27,6 +26,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -46,8 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.RadioButton
-import gh.moneytrack.app.ui.kindName
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -71,8 +70,9 @@ import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.ui.CategoryChips
 import gh.moneytrack.app.ui.FieldProblem
 import gh.moneytrack.app.ui.Spacing
-import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.kindFor
+import gh.moneytrack.app.ui.kindName
+import gh.moneytrack.app.ui.noteButton
 import gh.moneytrack.app.ui.ordered
 import gh.moneytrack.app.ui.signedText
 import java.time.Instant
@@ -87,8 +87,11 @@ import uniffi.mt_ffi.TxStatus
 /** Said when the route names an account the ledger no longer has. */
 const val ACCOUNT_GONE = "This account is no longer in the ledger, so there is nothing to add to it."
 
-/** Said when the row opened for changing is gone, or is a kind changed elsewhere. */
+/** Said when the row opened for changing is gone. */
 const val ROW_GONE = "This entry is no longer in the ledger, so there is nothing to change."
+
+/** Said when the row opened for changing is a move or a correction, which change elsewhere. */
+const val ROW_ELSEWHERE = "A move or a balance correction is changed from the ledger, not here. Close this and tap it there."
 
 /**
  * A full-screen destination for one entry. The fast path is the amount, what it was, done:
@@ -133,6 +136,7 @@ fun EntryScreen(viewModel: EntryViewModel, onClose: () -> Unit) {
             val why = when {
                 state.isAccountGone -> ACCOUNT_GONE
                 state.isRowGone -> ROW_GONE
+                state.isRowElsewhere -> ROW_ELSEWHERE
                 else -> state.accountFailure
             }
             why?.let { message ->

@@ -398,17 +398,79 @@ class EntryViewModelTest {
     }
 
     @Test
-    fun `a row that is gone, or is a correction, is not opened for changing`() = runBlocking {
+    fun `a row that is gone, elsewhere or not an id is not opened, and a correction says where it changes`() = runBlocking {
         val ledger = testLedger.open()
         val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val other = ledger.openAccount("Bank", AccountKind.BANK, "GHS", 0)
         val adjustment = ledger.reconcile(account.id, uniffi.mt_ffi.MoneyDto(9_000, "GHS")).adjustment!!
+        val inOther = ledger.record(other.id, Direction.IN, 500, "GHS", "Interest")
 
         val correction = viewModels.keep { EntryViewModel(ledger, account.id, editingId = adjustment.id) }
         val missing = viewModels.keep { EntryViewModel(ledger, account.id, editingId = "00000000-0000-0000-0000-000000000000") }
+        val wrongAccount = viewModels.keep { EntryViewModel(ledger, account.id, editingId = inOther.id) }
+        val notAnId = viewModels.keep { EntryViewModel(ledger, account.id, editingId = "") }
 
-        assertTrue(withTimeout(TIMEOUT_MILLIS) { correction.state.first { it.isRowGone } }.isRowGone)
-        assertTrue(withTimeout(TIMEOUT_MILLIS) { missing.state.first { it.isRowGone } }.isRowGone)
+        assertTrue(withTimeout(TIMEOUT_MILLIS) { correction.state.first { it.isRowElsewhere } }.isRowElsewhere)
+        for (viewModel in listOf(missing, wrongAccount, notAnId)) {
+            assertTrue(withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isRowGone } }.isRowGone)
+        }
         assertFalse(correction.state.value.isReady)
+        assertNull(notAnId.state.value.accountFailure)
+    }
+
+    @Test
+    fun `a row moved to another day takes that day's noon`() = runBlocking {
+        val zone = ZoneId.of("Africa/Accra")
+        val clock = Clock.fixed(Instant.parse("2026-12-06T09:30:00Z"), zone)
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro", bookedAt = Instant.parse("2026-12-04T08:15:00Z"))
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, clock, editingId = row.id) }.ready()
+
+        viewModel.setDate(LocalDate.of(2026, 12, 2))
+        viewModel.save()
+        withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.isSaved } }
+
+        assertEquals("2026-12-02T12:00:00Z", ledger.transaction(row.id).bookedAt)
+    }
+
+    @Test
+    fun `a row deleted while it is open says so and keeps what was typed`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+        ledger.deleteTransaction(row.id)
+
+        viewModel.setLabel("Taxi")
+        viewModel.save()
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
+
+        assertEquals(ENTRY_GONE, failed.saveFailure)
+        assertEquals("Taxi", failed.fields.label)
+        assertFalse(failed.isSaving)
+        assertFalse(failed.isSaved)
+
+        viewModel.delete()
+        assertEquals(ENTRY_GONE, withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { !it.isSaving && it.saveFailure != null } }.saveFailure)
+    }
+
+    @Test
+    fun `a row changed while it is open is not overwritten`() = runBlocking {
+        val ledger = testLedger.open()
+        val account = ledger.openAccount("Cash", AccountKind.CASH, "GHS", 10_000)
+        val row = ledger.record(account.id, Direction.OUT, 1_000, "GHS", "Trotro")
+        val viewModel = viewModels.keep { EntryViewModel(ledger, account.id, editingId = row.id) }.ready()
+        // Meanwhile, sync or another screen changes it.
+        ledger.editTransaction(row.id, Direction.OUT, 1_000, "GHS", "Bus", Instant.parse(row.bookedAt), TxStatus.CONFIRMED, null, null, "from sync", null)
+
+        viewModel.setLabel("Taxi")
+        viewModel.save()
+        val failed = withTimeout(TIMEOUT_MILLIS) { viewModel.state.first { it.saveFailure != null } }
+
+        assertEquals("This entry changed since you opened it.", failed.saveFailure)
+        assertEquals("Bus", ledger.transaction(row.id).label)
+        assertEquals("from sync", ledger.transaction(row.id).note)
     }
 
     @Test
