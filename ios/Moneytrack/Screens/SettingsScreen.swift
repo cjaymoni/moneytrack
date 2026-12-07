@@ -59,9 +59,11 @@ struct SettingsScreen: View {
             }
         }
         .sheet(item: $restoring) { picked in
-            RestoreSheet(picked: picked) { summary in
+            RestoreSheet(picked: picked, onRestored: { summary in
                 done = "Restored. \(summary)"
-            }
+            }, onFailed: { said in
+                problem = said
+            })
         }
         .fileImporter(isPresented: $isPickingBackup, allowedContentTypes: [.data, .item]) { result in
             switch result {
@@ -209,6 +211,8 @@ private struct BackupFile: FileDocument {
 private struct RestoreSheet: View {
     let picked: URL
     let onRestored: (String) -> Void
+    /// The restore failed and is over, as on Android; what to say on Settings.
+    let onFailed: (String) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var passphrase = ""
@@ -222,7 +226,7 @@ private struct RestoreSheet: View {
     @State private var isBusy = false
 
     /// Where restore failures are recorded for whoever debugs them.
-    private static let log = Logger(subsystem: "gh.moneytrack.app", category: "backups")
+    nonisolated private static let log = Logger(subsystem: "gh.moneytrack.app", category: "backups")
 
     var body: some View {
         NavigationStack {
@@ -305,25 +309,29 @@ private struct RestoreSheet: View {
         guard !isBusy, let unlockedWith, let summary, let ledger = model.ledger else { return }
         isBusy = true
         problem = nil
+        let picked = picked
         Task {
-            do {
-                if isSharingAgreed {
+            let outcome = await restoreOutcome(
+                isSharingAgreed: isSharingAgreed,
+                log: { Self.log.error("\($0, privacy: .private)") }
+            ) { isAgreed in
+                if isAgreed {
                     _ = try await ledger.restoreSharingUnsent(from: picked, passphrase: unlockedWith)
                 } else {
                     _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
                 }
+            }
+            switch outcome {
+            case .restored:
+                // Reading the ledger again also covers a restore the screens were not told of.
                 await restored(summary)
-            } catch let StoreError.WouldShare(rows) {
+            case .askToShare(let rows):
                 // Nothing changed: ask, keeping the copy and its passphrase for the answer.
                 sharingRows = rows
-            } catch let StoreError.RestoredNotShown(reason) {
-                // The ledger is the backup's; only the screens were not told, and this reads
-                // it again anyway.
-                Self.log.error("tell the screens about a restore failed: \(reason, privacy: .private)")
-                await restored(summary)
-            } catch {
-                Self.log.error("restore a backup failed: \(String(describing: error), privacy: .private)")
-                problem = backupRefusal(error, "That backup could not be restored. Nothing on this phone was changed.")
+            case .failed(let said):
+                self.unlockedWith = nil
+                onFailed(said)
+                dismiss()
             }
             isBusy = false
         }

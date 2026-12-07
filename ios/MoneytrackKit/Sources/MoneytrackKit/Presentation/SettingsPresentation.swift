@@ -61,6 +61,43 @@ public func backupRefusal(_ error: Error, _ fallback: String) -> String {
     return refusalOr(error, fallback)
 }
 
+/// Said when a restore fails; nothing on the phone changed.
+public let restoreFailed = "That backup could not be restored. Nothing on this phone was changed."
+
+/// What one try at restoring a backup came to.
+public enum RestoreOutcome: Equatable, Sendable {
+    /// Restored. The screens should read the ledger again: the store may not have told them.
+    case restored
+    /// Nothing changed: this phone is in a shared ledger, and the restore would send its
+    /// members `rows` rows they may never have had. Ask, then try again agreeing.
+    case askToShare(rows: UInt32)
+    /// Nothing changed, and the restore is over, as on Android; what to tell the person.
+    case failed(String)
+}
+
+/// Restores through `restore`, which is told whether the person agreed to share, and says
+/// what came of it. A restore that went through but whose screens were not told is still a
+/// restore. `log` records why a restore failed or was not shown, for whoever debugs it; the
+/// question about sharing is not a failure and is not logged.
+public func restoreOutcome(
+    isSharingAgreed: Bool,
+    log: @Sendable (String) -> Void,
+    _ restore: @Sendable (Bool) async throws -> Void
+) async -> RestoreOutcome {
+    do {
+        try await restore(isSharingAgreed)
+        return .restored
+    } catch StoreError.WouldShare(let rows) where !isSharingAgreed {
+        return .askToShare(rows: rows)
+    } catch StoreError.RestoredNotShown(let reason) {
+        log("tell the screens about a restore failed: \(reason)")
+        return .restored
+    } catch {
+        log("restore a backup failed: \(String(describing: error))")
+        return .failed(backupRefusal(error, restoreFailed))
+    }
+}
+
 /// Said when a restore would send a shared ledger's members rows they may never have had,
 /// in the same words as on Android.
 public func shareWarning(_ rows: UInt32) -> String {
