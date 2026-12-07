@@ -19,6 +19,8 @@ unicode-normalization.workspace = true
 thiserror.workspace = true
 time.workspace = true
 uuid.workspace = true
+# The shared ledger's key is wiped from memory once read.
+zeroize.workspace = true
 
 [dev-dependencies]
 # The tests reach for SQLite directly in two places only: to age a file into a schema this

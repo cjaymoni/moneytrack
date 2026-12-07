@@ -76,9 +76,13 @@ impl Store {
     ///
     /// `path` must be a copy the app can spare, since it is brought up to date in place.
     ///
+    /// On a device in a shared ledger, a backup holding rows another device had not sent is
+    /// not restored: those rows would go to the ledger's members.
+    ///
     /// # Errors
-    /// As [`inspect_backup`], or a database error from a backup whose rows do not hold
-    /// together.
+    /// As [`inspect_backup`]; [`StoreError::WouldShare`] as above, to ask the person and
+    /// then call [`Store::restore_sharing_unsent`]; or a database error from a backup whose
+    /// rows do not hold together.
     pub async fn restore(
         &self,
         path: String,
@@ -87,6 +91,24 @@ impl Store {
         let store = self.device();
         let summary = blocking("restore a backup", move || {
             store.restore(Path::new(&path), &passphrase)
+        })
+        .await?;
+        summary_out(&summary)
+    }
+
+    /// [`Store::restore`], once the person has agreed that rows another device had not sent
+    /// go to the members of the shared ledger this device is in.
+    ///
+    /// # Errors
+    /// As [`Store::restore`], never [`StoreError::WouldShare`].
+    pub async fn restore_sharing_unsent(
+        &self,
+        path: String,
+        passphrase: String,
+    ) -> Result<BackupSummaryDto, StoreError> {
+        let store = self.device();
+        let summary = blocking("restore a backup", move || {
+            store.restore_sharing_unsent(Path::new(&path), &passphrase)
         })
         .await?;
         summary_out(&summary)

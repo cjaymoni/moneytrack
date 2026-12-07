@@ -1,0 +1,10 @@
+EFF Large Wordlist for Passphrases
+
+The words the app uses to make up a passphrase for a shared-ledger invitation are the
+Electronic Frontier Foundation's large wordlist, used unmodified (only the dice numbers
+before each word are left out).
+
+Source: https://www.eff.org/dice
+Copyright Electronic Frontier Foundation.
+Licensed under the Creative Commons Attribution 3.0 United States licence (CC BY 3.0 US):
+https://creativecommons.org/licenses/by/3.0/us/

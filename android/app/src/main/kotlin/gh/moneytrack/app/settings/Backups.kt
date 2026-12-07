@@ -77,6 +77,25 @@ fun interface PickedBackup {
     suspend fun copyTo(to: File)
 }
 
+/**
+ * Restoring a backup onto the ledger: the one step a test cannot reach through a real
+ * ledger, since only a phone in a shared ledger is ever asked whether to share.
+ */
+fun interface BackupRestorer {
+    /**
+     * Restores [file] under [passphrase]. Unless [isSharingAgreed], throws
+     * [StoreException.WouldShare] rather than send a shared ledger's members rows they never had.
+     */
+    suspend fun restore(file: File, passphrase: String, isSharingAgreed: Boolean)
+
+    companion object {
+        /** Restores onto [ledger]. */
+        fun onto(ledger: Ledger) = BackupRestorer { file, passphrase, isSharingAgreed ->
+            if (isSharingAgreed) ledger.restoreSharingUnsent(file, passphrase) else ledger.restore(file, passphrase)
+        }
+    }
+}
+
 /** Where the backup flow is. Holds nothing secret: the passphrase is kept out of it. */
 sealed interface BackupStep {
     data object Idle : BackupStep
@@ -92,6 +111,19 @@ sealed interface BackupStep {
 
     /** The passphrase opened it; asking whether to replace everything with what it holds. */
     data class Confirming(val summary: BackupSummaryDto) : BackupStep
+
+    /**
+     * This phone is in a shared ledger, and restoring would send its members [rows] rows they
+     * were never sent; asking whether to go ahead anyway. Nothing has changed yet.
+     */
+    data class ConfirmingShare(val summary: BackupSummaryDto, val rows: UInt) : BackupStep
+}
+
+/** Said when a restore would send a shared ledger's members rows they never had. */
+fun shareWarning(rows: UInt): String {
+    val counted = if (rows == 1u) "1 entry" else "$rows entries"
+    return "This backup has $counted that the people you share this ledger with have never seen. " +
+        "Restoring it will send them to everyone in it."
 }
 
 /**
@@ -163,6 +195,7 @@ class BackupViewModel(
     private val zone: ZoneId,
     private val now: () -> Instant = Instant::now,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val restorer: BackupRestorer = BackupRestorer.onto(ledger),
 ) : ViewModel() {
     private val scratchFolder = ScratchFolder(scratch, "backup")
 
@@ -290,8 +323,31 @@ class BackupViewModel(
             mutableProblem.value = "Pick the backup again."
             return
         }
-        work("restore a backup", "That backup could not be restored. Nothing on this phone was changed.") {
-            ledger.restore(file, passphrase)
+        work("restore a backup", RESTORE_FAILED) {
+            try {
+                restorer.restore(file, passphrase, isSharingAgreed = false)
+            } catch (sharing: StoreException.WouldShare) {
+                // Nothing changed: ask, keeping the copy and its passphrase for the answer.
+                mutableStep.value = BackupStep.ConfirmingShare(confirming.summary, sharing.rows)
+                return@work
+            }
+            endFlow()
+            mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
+        }
+    }
+
+    /** Restores the backup being confirmed even though its rows go to the shared ledger. */
+    fun restoreSharing() {
+        val file = pending
+        val passphrase = unlockedWith
+        val confirming = mutableStep.value as? BackupStep.ConfirmingShare
+        if (file == null || passphrase == null || confirming == null) {
+            endFlow()
+            mutableProblem.value = "Pick the backup again."
+            return
+        }
+        work("restore a backup, sharing its unsent rows", RESTORE_FAILED) {
+            restorer.restore(file, passphrase, isSharingAgreed = true)
             endFlow()
             mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
         }
@@ -366,5 +422,6 @@ class BackupViewModel(
         const val WRONG_PASSPHRASE = "That passphrase doesn't open this file. Check it, or pick a different file."
         const val NEWER_BACKUP = "This backup was made by a newer version of Moneytrack. Update the app, then try again."
         const val TOO_LARGE = "That file is far too large to be a Moneytrack backup."
+        const val RESTORE_FAILED = "That backup could not be restored. Nothing on this phone was changed."
     }
 }

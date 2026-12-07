@@ -34,7 +34,7 @@ const TODAY: Date = date!(2026 - 11 - 15);
 struct Device {
     store: Store,
     clock: Arc<FixedClock>,
-    directory: TempDir,
+    _directory: TempDir,
 }
 
 fn device() -> Device {
@@ -44,7 +44,7 @@ fn device() -> Device {
     Device {
         store,
         clock,
-        directory,
+        _directory: directory,
     }
 }
 
@@ -469,9 +469,11 @@ fn a_backup_from_before_revision_3_is_renamed_as_it_is_restored() {
     file.pragma_update(None, "key", PASSPHRASE).unwrap();
     as_revision(&file, 2);
     drop(file);
-    let restored = device();
 
-    restored.store.restore(&backup, PASSPHRASE).unwrap();
+    // Restored onto the ledger it came from, so the rows it had not sent stay its own
+    // writes (onto another device they would become that device's: `tests/backup.rs`).
+    store.restore(&backup, PASSPHRASE).unwrap();
+    drop(store);
 
-    assert_renamed(&stored(&restored.directory), &legacy);
+    assert_renamed(&stored(&directory), &legacy);
 }

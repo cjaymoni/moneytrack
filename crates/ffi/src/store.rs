@@ -143,6 +143,16 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// Restoring the backup would send the members of the shared ledger this device is in
+    /// rows they were never sent: another device's unsent rows, or this device's own from
+    /// before it joined. Nothing was written: tell the person how many, and
+    /// call `restore_sharing_unsent` if they agree.
+    #[error("restoring would share {} new to this shared ledger", rows_text(*.rows))]
+    WouldShare {
+        /// How many rows would go out.
+        rows: u32,
+    },
+
     /// The database lock was left poisoned by a thread that failed holding it.
     #[error("the database lock is poisoned: a thread failed while holding it")]
     LockPoisoned,
@@ -214,6 +224,9 @@ impl From<DeviceError> for StoreError {
             DeviceError::Conflict { entity, reason } => Self::Conflict {
                 entity: entity.to_owned(),
                 reason,
+            },
+            DeviceError::WouldShare { rows } => Self::WouldShare {
+                rows: u32::try_from(rows).unwrap_or(u32::MAX),
             },
             DeviceError::LockPoisoned => Self::LockPoisoned,
             DeviceError::Closed => Self::Closed,
@@ -801,4 +814,13 @@ pub(crate) fn category_out(category: &Category) -> Result<CategoryDto, StoreErro
 /// Renders a transaction row outward.
 pub(crate) fn transaction_out(transaction: &Transaction) -> Result<TransactionDto, StoreError> {
     TransactionDto::from_core(transaction).map_err(Into::into)
+}
+
+/// "1 row" or "3 rows", for [`StoreError::WouldShare`].
+fn rows_text(rows: u32) -> String {
+    if rows == 1 {
+        "1 row".to_owned()
+    } else {
+        format!("{rows} rows")
+    }
 }

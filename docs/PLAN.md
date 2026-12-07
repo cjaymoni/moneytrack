@@ -230,16 +230,57 @@ written before that were renamed to match by schema revision 3. Starter categori
 same way: an id from the starter's key, an early stamp, no device, so every device seeds the
 same rows and none sends an untouched one (`crates/store/tests/starter_ids.rs`). An unsent edit that loses to a newer one is
 reported, not yet shown. Tested with two and three stores trading rows
-(`crates/store/tests/syncing.rs`). Until the rules below exist, a batch that would make a
+(`crates/store/tests/syncing.rs`). The exchange through slots is built too, against a folder
+in memory rather than Drive: each device keeps a numbered log of what it sent in its own slot
+(`mt_sync::log`). A sync first applies every slot's entries past where it last stopped, its
+own included, going round again so a slot waiting on a row another slot brings is applied in
+the same sync; then it pushes the unsent rows as new entries in one write, marking them sent
+only once the slot is written (`mt_sync::transport`, `crates/store/tests/transport.rs`).
+Reading its own slot is how a device restored from a backup gets back what it sent after the
+backup. Each log carries a random epoch: a device that finds its slot emptied, put back to an
+older copy, or taken by another device starts a new log and sends everything it last wrote
+again, and a reader that finds a slot holding fewer entries than it applied stops there until
+that happens. A row a slot's device did not write, or one the schema refuses, stalls that
+slot alone; a slot past 32 MiB is not read. Every slot is sealed under the ledger key
+with XChaCha20-Poly1305, the slot's name bound in so a log copied into another slot does not
+open there (`mt_sync::seal`), and each device's place in the other logs is kept between
+launches with the epoch it belongs to (`sync_positions`, schema revision 5; a restore empties
+it, and the next sync reads every slot from the top). A device's place in its own slot moves
+only when a push lands, and one with no place saved — after a restore or a claim — starts its
+log again, since it cannot tell what its slot is missing. It reads its own slot from the top
+every sync, so an entry of its own it could not apply — waiting on a slot not read yet,
+refused until a conflict is settled elsewhere — is tried again each time, and a new log
+carries such entries over, first, as they were. Rows a backup's device had not sent
+become the restoring device's writes, stamped a millisecond after their own last write — not
+at the restore's time, so an edit made elsewhere after the backup still wins — and go out in
+its log under its id. A device whose own slot is damaged still receives, and the sync says why
+it sent nothing; it claims another slot to send again. Claiming a slot is built as described above. Still to come:
+carrying the key to a new device, keeping the shared ledger's folder, slots and key on each
+device, and Drive behind the `Slots` trait. Until the rules below exist, a batch that would make a
 second row for one bank reference or one planned date, or a second live limit on the same
 spending over overlapping dates, is refused whole as a conflict, naming the rows.
 
-**Transport: a shared Google Drive folder, one change log per device.** One person creates the
-folder and shares it; the other opens it through Google's picker, which should let the app
-reach it under `drive.file` alone — to be confirmed first in this phase, since a broader
-Drive scope would mean Google's app verification. Each device appends only to its own log and reads the
-others', so no file is ever written by two devices and Drive never sees a conflict. Nothing we
-host is involved, and at a ledger's size Drive costs nothing. The transport sits behind a
+**Transport: a shared Google Drive folder of log slots, one per device.** One person's app
+creates a folder holding a fixed number of empty log files — the slots, eight say — and shares
+it with the other. The slots exist because of what `drive.file` allows, which is all Google
+lets a phone app ask for (anything broader means its yearly security assessment). It reaches
+a file only when that person's copy of the app made it or the person picked it in Google's
+picker. Picking a folder reaches the folder and not what is in it, and a file one person's
+app made stays invisible to the other person even once shared (tried against Drive on
+2026-12-06; `spikes/drive/spike.py`). So per-device logs created as devices join would each
+need picking by hand. Instead the person joining picks every slot once, in one go: the app
+opens the picker showing only those files (`file_ids`, with `allow_multiple`), and the grant
+holds for that person's later sign-ins and devices. Each device claims a free slot, is the
+only one ever to write it, and reads all the others, so no file is written by two devices and
+Drive never sees a conflict; both people can read and rewrite every slot. Adding slots later
+means the other person picks the new ones. Drive has no conditional write, so a device
+claims a slot by writing an empty log under its id into an empty one, waiting five seconds
+and reading it back, moving on if another device's claim landed meanwhile; a slot it cannot
+read is never written over, and a push refuses a slot holding another device's log
+(`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the
+project's OAuth clients counts for the others, which Drive appears to do (grants seem to belong to the person
+and the project) but the spike only tried from the desktop client. Nothing we host is
+involved, and at a ledger's size Drive costs nothing. The transport sits behind a
 trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
 refusal it is. *Waiting*: a row points at one in another device's log not yet read (a row
 edited on one device whose parent came from a third), so the transport tries again after
@@ -252,8 +293,27 @@ have.
 
 **End-to-end encryption.** The logs are encrypted under a ledger key only the devices hold;
 Google stores ciphertext. The key reaches a new device by a QR code shown on one and scanned
-by the other, or a passphrase, as phase B's backups carry theirs. Removing someone cannot
-take back what they have seen: it means a new key and a new folder.
+by the other, or sealed under a passphrase (`mt_sync::invite`: the folder, every slot and the
+key; sealed with Argon2id at 64 MiB and three passes). The app makes that passphrase up — six
+words drawn from EFF's large list, about 77 bits (`mt_sync::words`) — rather than let the
+person pick one: a sealed invitation can be copied and guessed at offline, and it opens the
+whole shared ledger. Typing it back, capitals, spacing and a full stop or comma after a word do
+not matter, and a word not on the list is named at once rather than after the stretching. The
+field it is typed into turns off autocorrect, suggestions and smart punctuation, which would
+swap whole words. The QR code holds the key in the clear, so the screen showing it is kept out of
+screenshots, recordings and the app switcher (`FLAG_SECURE` on Android; hidden on capture and
+in the background on iOS) and closes once scanned or after a short while. Each device keeps
+the folder, its slots, the slot it claimed and the key in its encrypted ledger
+(`shared_ledger`, schema revision 6); a backup is written without them, so a leaked backup
+cannot open the shared ledger, and a restored device is invited again — someone who loses
+their only device rejoins through another member. Joining takes the whole ledger along: rows
+another device wrote — kept from a ledger it left, or from a backup — become the joining
+device's writes, so it sends them; the joining screen says the device's ledger will be shared.
+Restoring works the same way, so a device in a shared ledger that restores a backup holding
+rows another device had not sent, or its own unsent rows from before it joined, stops first (`StoreError::WouldShare`, with how many): the
+restore screen tells the person and goes ahead only if they agree
+(`restore_sharing_unsent`). Removing someone cannot take back what they have seen, and
+neither can a leaked invitation: either means a new key and a new folder.
 
 **Merging.** Rows already carry `updated_at`, a device id and a `dirty` flag, and deletes are
 soft so one device does not resurrect what another removed. The default is last write wins
@@ -509,6 +569,11 @@ into one "calendar" object, which is precisely what blocks the multi-currency ca
 
 - For the shared ledger: whether an edit lost to a newer one is shown, and how; and what the
   person who removes someone sees happen to the folder.
+- How many slots a shared ledger starts with.
+- Compacting a log. Every entry stays in its slot for good and the whole slot is rewritten on
+  each push, so the upload grows with the ledger's history: fine for years of one household's
+  rows, not forever. A device could start a new log holding only each row's latest write once
+  its slot passes some size, readers already handling a new epoch.
 - Rule pack signing, if packs are ever fetched rather than bundled: a detached signature, or
   something closer to a transparency log?
 - The working name.

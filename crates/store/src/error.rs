@@ -132,6 +132,17 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// Restoring this backup would send the members of the shared ledger this device is in
+    /// rows they were never sent: rows another device had not sent, which become this
+    /// device's writes, or this device's own unsent rows from before it joined. They may never
+    /// have been meant for these people, so the restore stops until the person agrees;
+    /// nothing was written.
+    #[error("restoring would share {} new to this shared ledger", rows_text(*.rows))]
+    WouldShare {
+        /// How many rows would go out.
+        rows: usize,
+    },
+
     /// The connection lock was left poisoned by a thread that panicked holding it.
     ///
     /// Not recoverable here: the database may be mid-statement, and the honest thing is to
@@ -177,5 +188,14 @@ impl StoreError {
             column,
             reason: reason.to_string(),
         }
+    }
+}
+
+/// "1 row" or "3 rows", for [`StoreError::WouldShare`].
+fn rows_text(rows: usize) -> String {
+    if rows == 1 {
+        "1 row".to_owned()
+    } else {
+        format!("{rows} rows")
     }
 }

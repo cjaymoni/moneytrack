@@ -38,6 +38,16 @@ sha2 = "0.11.1"
 # split lines by hand.
 csv = "1.4.0"
 tempfile = "3.27.0"
+# Shared-ledger logs are sealed under the ledger key before they reach Drive: XChaCha20-Poly1305,
+# whose 24-byte nonces are safe to draw at random for every write. RustCrypto, pure Rust, so it
+# builds the same for Android, iOS and the Mac.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+# Keys and nonces come from the OS, with a failure returned rather than panicked on.
+getrandom = "0.4.3"
+zeroize = "1.8.1"
+# Invitations to a shared ledger may be sealed under a passphrase and copied anywhere, so the
+# passphrase is stretched with Argon2id. RustCrypto, pure Rust, as the cipher is.
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 
 [workspace.lints.rust]
 # The unsafe policy, stated here once. §3 of docs/ARCHITECTURE.md and the module doc in
@@ -74,6 +84,14 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Argon2 unoptimised takes seconds over 64 MiB; the tests stretch one passphrase at the cost
+# the app writes, and should not.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

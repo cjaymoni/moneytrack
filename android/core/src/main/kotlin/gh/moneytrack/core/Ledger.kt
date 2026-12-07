@@ -498,6 +498,13 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
     suspend fun restore(from: File, passphrase: String): BackupSummaryDto = store.restore(from.absolutePath, passphrase)
 
     /**
+     * [restore], once the person has agreed that the rows [restore] refused over with
+     * [uniffi.mt_ffi.StoreException.WouldShare] go to the members of this phone's shared ledger.
+     */
+    suspend fun restoreSharingUnsent(from: File, passphrase: String): BackupSummaryDto =
+        store.restoreSharingUnsent(from.absolutePath, passphrase)
+
+    /**
      * Closes the ledger's file once the call running now has finished, then this handle.
      * Use it before deleting the file: [close] lets go of the handle only, and a call still
      * running would keep the file open and later tidy away its log by name. Later calls

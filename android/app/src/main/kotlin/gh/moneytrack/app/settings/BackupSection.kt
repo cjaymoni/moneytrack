@@ -129,6 +129,22 @@ fun BackupSection(viewModel: BackupViewModel) {
             },
             dismissButton = { TextButton(onClick = viewModel::cancel, enabled = !isBusy) { Text("Cancel") } },
         )
+        is BackupStep.ConfirmingShare -> AlertDialog(
+            onDismissRequest = viewModel::cancel,
+            title = { Text("Share this backup's entries?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+                    Text(shareWarning(shown.rows))
+                    Text(RESTORE_WARNING)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::restoreSharing, enabled = !isBusy) {
+                    Text("Restore and share", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = viewModel::cancel, enabled = !isBusy) { Text("Cancel") } },
+        )
         BackupStep.Idle, is BackupStep.ReadyToSave -> Unit
     }
 }

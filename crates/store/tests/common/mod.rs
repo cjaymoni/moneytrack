@@ -74,20 +74,33 @@ pub fn raw_connection(directory: &TempDir) -> rusqlite::Connection {
     connection
 }
 
-/// Takes a file this build wrote back to `revision` (2 or 3), as a build of that revision
-/// left it, for the tests of the steps that bring a file forward. Revision 4 added the count
-/// column and its index; revision 3 changed no table.
+/// Takes a file this build wrote back to `revision` (2 to 5), as a build of that revision
+/// left it, for the tests of the steps that bring a file forward. Revision 6 added the shared
+/// ledger table, revision 5 the sync positions table, revision 4 the count column and its
+/// index; revision 3 changed no table.
 pub fn as_revision(connection: &rusqlite::Connection, revision: i64) {
     assert!(
-        matches!(revision, 2 | 3),
-        "only revisions 2 and 3 can be made this way"
+        matches!(revision, 2..=5),
+        "only revisions 2 to 5 can be made this way"
     );
     connection
-        .execute_batch(&format!(
-            "DROP INDEX transactions_counts;
-             ALTER TABLE transactions DROP COLUMN counted_minor;
-             PRAGMA user_version = {revision};"
-        ))
+        .execute_batch("DROP TABLE shared_ledger;")
+        .unwrap();
+    if revision < 5 {
+        connection
+            .execute_batch("DROP TABLE sync_positions;")
+            .unwrap();
+    }
+    if revision < 4 {
+        connection
+            .execute_batch(
+                "DROP INDEX transactions_counts;
+                 ALTER TABLE transactions DROP COLUMN counted_minor;",
+            )
+            .unwrap();
+    }
+    connection
+        .execute_batch(&format!("PRAGMA user_version = {revision};"))
         .unwrap();
 }
 
