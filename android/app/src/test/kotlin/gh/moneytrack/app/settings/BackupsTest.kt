@@ -288,6 +288,34 @@ class BackupsTest {
     }
 
     @Test
+    fun `a restore the screens were not told of is still a restore`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val unshown = BackupRestorer { file, passphrase, isSharingAgreed ->
+            BackupRestorer.onto(other).restore(file, passphrase, isSharingAgreed)
+            throw StoreException.RestoredNotShown("the database lock is poisoned")
+        }
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-unshown"), MapStore(), utc, now = { now }, restorer = unshown)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        val confirming = restoring.settled() as BackupStep.Confirming
+
+        restoring.restore()
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertNull(restoring.problem.value)
+        assertEquals(
+            "Restored. " + backupSummaryText(confirming.summary, utc) + " " + BackupViewModel.RESTORED_NOT_SHOWN,
+            restoring.done.value,
+        )
+        assertEquals(1, other.accounts().size)
+        assertTrue(directory.resolve("scratch-unshown").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
     fun `the share warning counts items`() {
         assertTrue(shareWarning(1u).startsWith("Restoring this backup will send 1 item to"))
         assertTrue(shareWarning(3u).startsWith("Restoring this backup will send 3 items to"))

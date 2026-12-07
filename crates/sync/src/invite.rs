@@ -429,7 +429,7 @@ fn passphrase_problem(problem: WordsProblem) -> String {
         WordsProblem::Unknown { position } => {
             format!("word {position} of the passphrase is not one the app uses")
         }
-        WordsProblem::TooLong => "that is far longer than any passphrase".to_owned(),
+        WordsProblem::TooLong => "the passphrase is far longer than any the app makes".to_owned(),
     }
 }
 
@@ -661,6 +661,24 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "word 3 of the passphrase is not one the app uses"
+        );
+    }
+
+    #[test]
+    fn what_is_wrong_with_typed_words_is_said_plainly() {
+        let said = |problem| InviteError::Passphrase(problem).to_string();
+
+        assert_eq!(
+            said(WordsProblem::Count { words: 4 }),
+            "the passphrase is 6 words, not 4"
+        );
+        assert_eq!(
+            said(WordsProblem::Unknown { position: 2 }),
+            "word 2 of the passphrase is not one the app uses"
+        );
+        assert_eq!(
+            said(WordsProblem::TooLong),
+            "the passphrase is far longer than any the app makes"
         );
     }
 

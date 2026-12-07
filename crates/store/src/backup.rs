@@ -149,7 +149,8 @@ impl Store {
     /// # Errors
     /// As [`inspect_backup`]; [`StoreError::WouldShare`] as above; or
     /// [`StoreError::Database`] if the copy fails. In each case the ledger is as it was. Once
-    /// the copy has committed this returns `Ok`.
+    /// the copy has committed the only error is [`StoreError::RestoredNotShown`]: the ledger
+    /// is the backup's, but the screens were not told.
     pub fn restore(&self, from: &Path, passphrase: &str) -> Result<BackupSummary, StoreError> {
         self.restore_with(from, passphrase, Sharing::Refuse)
     }
@@ -191,9 +192,18 @@ impl Store {
         let _still_attached = detach(&connection);
         drop(connection);
         copied?;
-        self.published(&Table::ALL)?;
+        once_restored(self.published(&Table::ALL))?;
         Ok(summary)
     }
+}
+
+/// What telling the screens about a restore that has committed came to. A failure there is
+/// not the restore's: the ledger is already the backup's, and saying the restore failed
+/// would have the app tell the person nothing changed.
+fn once_restored(told: Result<(), StoreError>) -> Result<(), StoreError> {
+    told.map_err(|error| StoreError::RestoredNotShown {
+        reason: error.to_string(),
+    })
 }
 
 /// Reads what a backup holds without changing it or the ledger.
@@ -549,39 +559,46 @@ fn replace_tables(
             )
             .map_err(|error| StoreError::database(format!("restore {table}"), &error))?;
     }
-    let shared = new_to_ledger(&transaction, device)?;
-    if shared > 0 && sharing == Sharing::Refuse {
-        // Dropped uncommitted: the ledger is as it was.
-        return Err(StoreError::WouldShare { rows: shared });
+    // Counted before adopting, which makes the other devices' unsent rows this one's own.
+    let own_new = own_rows_new_to_ledger(&transaction, device)?;
+    let adopted = syncing::adopt_unsent(&transaction, device)?;
+    if let Some(own_new) = own_new {
+        let shared = own_new.saturating_add(adopted);
+        if shared > 0 && sharing == Sharing::Refuse {
+            // Dropped uncommitted: the ledger is as it was.
+            return Err(StoreError::WouldShare { rows: shared });
+        }
     }
     transaction
         .commit()
         .map_err(|error| StoreError::database("commit a restore", &error))
 }
 
-/// Adopts the restored rows another device had not sent, and counts the restored rows that
-/// would go to this device's shared ledger without its members having had them: 0 for a
-/// device in none.
+/// How many of the restored rows this device wrote would go to its shared ledger without
+/// its members having had them, or `None` for a device in no shared ledger. Only counts.
 ///
-/// Adopted rows are always new to it. This device's own rows are new to it unless the
-/// backup was taken in this same ledger, its folder recorded in `backup_info`: a restore
-/// forgets how far this device's slot was written, so the next sync sends every row this
-/// device wrote, sent or not, and rows sent to another ledger, or kept from before joining,
-/// were never this one's. Own rows are counted before adopting, which makes the others'
-/// rows this device's own too.
-fn new_to_ledger(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
-    let Some(folder) = shared_folder(connection, "main.shared_ledger", "folder")? else {
-        syncing::adopt_unsent(connection, device)?;
-        return Ok(0);
+/// None, when the backup was taken in this same ledger, its folder recorded in
+/// `backup_info`. Otherwise every one: a restore forgets how far this device's slot was
+/// written, so the next sync sends every row this device wrote, sent or not, and rows sent
+/// to another ledger, or kept from before joining, were never this one's. The rows another
+/// device had not sent are counted apart, as they are adopted.
+fn own_rows_new_to_ledger(
+    connection: &Connection,
+    device: DeviceId,
+) -> Result<Option<usize>, StoreError> {
+    let Some(folder) = shared_folder(
+        connection,
+        "main.shared_ledger",
+        "folder",
+        "look for a shared ledger",
+    )?
+    else {
+        return Ok(None);
     };
-    let taken_here = backup_ledger(connection)?.is_some_and(|taken_in| taken_in == folder);
-    let own = if taken_here {
-        0
-    } else {
-        syncing::own_rows(connection, device)?
-    };
-    let adopted = syncing::adopt_unsent(connection, device)?;
-    Ok(own.saturating_add(adopted))
+    if backup_ledger(connection)?.is_some_and(|taken_in| taken_in == folder) {
+        return Ok(Some(0));
+    }
+    syncing::own_rows(connection, device).map(Some)
 }
 
 /// The shared ledger the attached backup was taken in, or `None` for one taken in none, or
@@ -604,14 +621,17 @@ fn backup_ledger(connection: &Connection) -> Result<Option<String>, StoreError> 
         connection,
         &format!("{ATTACHED}.backup_info"),
         "shared_folder",
+        "read which shared ledger the backup was taken in",
     )
 }
 
 /// The one folder in `column` of `table`, both this crate's own names, or `None`.
+/// `operation` names the step in an error.
 fn shared_folder(
     connection: &Connection,
     table: &str,
     column: &str,
+    operation: &str,
 ) -> Result<Option<String>, StoreError> {
     use rusqlite::OptionalExtension as _;
     connection
@@ -620,7 +640,7 @@ fn shared_folder(
         })
         .optional()
         .map(Option::flatten)
-        .map_err(|error| StoreError::database("look for a shared ledger", &error))
+        .map_err(|error| StoreError::database(operation, &error))
 }
 
 /// [tables] in an order that empties each one before any table it points at, read from the
@@ -718,6 +738,17 @@ fn quoted(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screens_not_told_of_a_restore_is_not_a_failed_restore() {
+        assert_eq!(once_restored(Ok(())), Ok(()));
+        assert_eq!(
+            once_restored(Err(StoreError::LockPoisoned)),
+            Err(StoreError::RestoredNotShown {
+                reason: StoreError::LockPoisoned.to_string()
+            })
+        );
+    }
 
     /// A distinctive ledger key, to look for byte by byte.
     const SHARED_KEY: [u8; mt_sync::seal::KEY_LEN] = [0xA7; mt_sync::seal::KEY_LEN];

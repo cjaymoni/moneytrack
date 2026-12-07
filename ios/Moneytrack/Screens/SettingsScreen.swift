@@ -268,6 +268,13 @@ private struct RestoreSheet: View {
         }
     }
 
+    private func restored(_ summary: BackupSummaryDto) async {
+        unlockedWith = nil
+        await model.reload()
+        onRestored(backupSummaryText(summary, words: model.words))
+        dismiss()
+    }
+
     private func restore() {
         guard !isBusy, let unlockedWith, let summary, let ledger = model.ledger else { return }
         isBusy = true
@@ -275,10 +282,11 @@ private struct RestoreSheet: View {
         Task {
             do {
                 _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
-                self.unlockedWith = nil
-                await model.reload()
-                onRestored(backupSummaryText(summary, words: model.words))
-                dismiss()
+                await restored(summary)
+            } catch StoreError.RestoredNotShown {
+                // The ledger is the backup's; only the screens were not told, and this reads
+                // it again anyway.
+                await restored(summary)
             } catch {
                 problem = backupRefusal(error, "That backup could not be restored. Nothing on this phone was changed.")
             }

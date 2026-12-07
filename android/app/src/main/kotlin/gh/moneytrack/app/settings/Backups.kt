@@ -84,7 +84,7 @@ fun interface PickedBackup {
 fun interface BackupRestorer {
     /**
      * Restores [file] under [passphrase]. Unless [isSharingAgreed], throws
-     * [StoreException.WouldShare] rather than send a shared ledger's members rows they never had.
+     * [StoreException.WouldShare] rather than send a shared ledger's members rows they may never have had.
      */
     suspend fun restore(file: File, passphrase: String, isSharingAgreed: Boolean)
 
@@ -114,12 +114,12 @@ sealed interface BackupStep {
 
     /**
      * This phone is in a shared ledger, and restoring would send its members [rows] rows they
-     * were never sent; asking whether to go ahead anyway. Nothing has changed yet.
+     * may never have had; asking whether to go ahead anyway. Nothing has changed yet.
      */
     data class ConfirmingShare(val summary: BackupSummaryDto, val rows: UInt) : BackupStep
 }
 
-/** Said when a restore would send a shared ledger's members rows they never had. */
+/** Said when a restore would send a shared ledger's members rows they may never have had. */
 fun shareWarning(rows: UInt): String {
     val counted = if (rows == 1u) "1 item" else "$rows items"
     return "Restoring this backup will send $counted to everyone you share this ledger with, " +
@@ -325,14 +325,11 @@ class BackupViewModel(
         }
         work("restore a backup", RESTORE_FAILED) {
             try {
-                restorer.restore(file, passphrase, isSharingAgreed = false)
+                restoreAndSay(file, passphrase, isSharingAgreed = false, confirming.summary)
             } catch (sharing: StoreException.WouldShare) {
                 // Nothing changed: ask, keeping the copy and its passphrase for the answer.
                 mutableStep.value = BackupStep.ConfirmingShare(confirming.summary, sharing.rows)
-                return@work
             }
-            endFlow()
-            mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
         }
     }
 
@@ -347,10 +344,24 @@ class BackupViewModel(
             return
         }
         work("restore a backup, sharing its unsent rows", RESTORE_FAILED) {
-            restorer.restore(file, passphrase, isSharingAgreed = true)
-            endFlow()
-            mutableDone.value = "Restored. " + backupSummaryText(confirming.summary, zone)
+            restoreAndSay(file, passphrase, isSharingAgreed = true, confirming.summary)
         }
+    }
+
+    /**
+     * Restores, ends the flow and says so. A restore that went through but whose screens were
+     * not told is still a restore: saying it failed would claim nothing changed.
+     */
+    private suspend fun restoreAndSay(file: File, passphrase: String, isSharingAgreed: Boolean, summary: BackupSummaryDto) {
+        var said = "Restored. " + backupSummaryText(summary, zone)
+        try {
+            restorer.restore(file, passphrase, isSharingAgreed)
+        } catch (unshown: StoreException.RestoredNotShown) {
+            logFailure("tell the screens about a restore", unshown)
+            said += " " + RESTORED_NOT_SHOWN
+        }
+        endFlow()
+        mutableDone.value = said
     }
 
     /** A system file dialog could not be opened: the flow ends, saying why. */
@@ -423,5 +434,6 @@ class BackupViewModel(
         const val NEWER_BACKUP = "This backup was made by a newer version of Moneytrack. Update the app, then try again."
         const val TOO_LARGE = "That file is far too large to be a Moneytrack backup."
         const val RESTORE_FAILED = "That backup could not be restored. Nothing on this phone was changed."
+        const val RESTORED_NOT_SHOWN = "If anything looks out of date, close Moneytrack and open it again."
     }
 }

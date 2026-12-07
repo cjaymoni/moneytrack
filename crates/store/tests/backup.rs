@@ -305,6 +305,37 @@ fn a_backup_from_another_shared_ledger_asks_before_its_sent_rows_go_to_this_one(
 }
 
 #[test]
+fn another_members_backup_from_this_ledger_asks_only_about_what_they_had_not_sent() {
+    let (member, directory) = store();
+    join_in(&member, "folder");
+    let account = member.create_account(&wallet(1_000)).unwrap();
+    send_everything(&member);
+    member.record_transaction(&spend(account.id, 300)).unwrap();
+    let path = backup_path(&directory);
+    member.back_up(&path, PASSPHRASE).unwrap();
+    let (phone, _phone_directory) = other_phone();
+    phone.create_account(&wallet(5)).unwrap();
+    join_in(&phone, "folder");
+    send_everything(&phone);
+
+    let refused = phone.restore(&path, PASSPHRASE).unwrap_err();
+
+    // Only the member's unsent transaction: their sent account stays theirs, and the backup
+    // was taken in this ledger, so nothing of this phone's counts.
+    assert_eq!(refused, StoreError::WouldShare { rows: 1 });
+    phone.restore_sharing_unsent(&path, PASSPHRASE).unwrap();
+    let unsent = phone.unsent(usize::MAX).unwrap();
+    assert_eq!(unsent.len(), 1);
+    assert_eq!(unsent[0].sync().device_id, phone.device_id());
+    let restored = phone.accounts().unwrap();
+    assert_eq!(
+        restored,
+        vec![account],
+        "the member's sent account stays their write"
+    );
+}
+
+#[test]
 fn a_backup_from_before_backups_named_their_ledger_counts_as_another() {
     let (phone, directory) = filled();
     join(&phone);

@@ -150,3 +150,17 @@ fn a_count_too_large_for_the_boundary_saturates() {
 
     assert_eq!(crossed, StoreError::WouldShare { rows: u32::MAX });
 }
+
+#[test]
+fn a_restore_the_screens_were_not_told_of_crosses_as_restored() {
+    let crossed = StoreError::from(mt_store::StoreError::RestoredNotShown {
+        reason: "the database lock is poisoned".to_owned(),
+    });
+
+    assert_eq!(
+        crossed,
+        StoreError::RestoredNotShown {
+            reason: "the database lock is poisoned".to_owned()
+        }
+    );
+}

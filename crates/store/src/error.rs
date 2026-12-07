@@ -143,6 +143,14 @@ pub enum StoreError {
         rows: usize,
     },
 
+    /// A restore went through, but telling the screens failed: the ledger is the backup's,
+    /// and screens already open may still show the old one until they read it again.
+    #[error("the backup was restored, but the screens were not told: {reason}")]
+    RestoredNotShown {
+        /// Why telling them failed.
+        reason: String,
+    },
+
     /// The connection lock was left poisoned by a thread that panicked holding it.
     ///
     /// Not recoverable here: the database may be mid-statement, and the honest thing is to
