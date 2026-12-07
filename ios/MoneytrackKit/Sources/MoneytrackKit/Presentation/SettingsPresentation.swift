@@ -61,6 +61,13 @@ public func backupRefusal(_ error: Error, _ fallback: String) -> String {
     return refusalOr(error, fallback)
 }
 
+/// Said when a restore would send a shared ledger's members rows they may never have had,
+/// in the same words as on Android.
+public func shareWarning(_ rows: UInt32) -> String {
+    "Restoring this backup will send \(counted(rows, "item")) to everyone you share this ledger with, "
+        + "and they may not have seen them before."
+}
+
 private func counted(_ count: UInt32, _ noun: String) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
 
 /// Light or dark: following the phone, or fixed. The raw value is how it is stored, never renamed.

@@ -42,6 +42,14 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(backupRefusal(StoreError.Closed, "fallback"), "fallback")
     }
 
+    func testTheShareWarningCountsItemsAsAndroidDoes() {
+        XCTAssertEqual(
+            shareWarning(1),
+            "Restoring this backup will send 1 item to everyone you share this ledger with, and they may not have seen them before."
+        )
+        XCTAssertTrue(shareWarning(3).hasPrefix("Restoring this backup will send 3 items to"))
+    }
+
     func testAnAppearanceTheBuildDoesNotKnowIsAuto() {
         XCTAssertEqual(Appearance(stored: "dark"), .dark)
         XCTAssertEqual(Appearance(stored: nil), .auto)

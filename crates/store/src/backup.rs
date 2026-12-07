@@ -577,8 +577,8 @@ fn replace_tables(
 /// How many of the restored rows this device wrote would go to its shared ledger without
 /// its members having had them, or `None` for a device in no shared ledger. Only counts.
 ///
-/// None, when the backup was taken in this same ledger, its folder recorded in
-/// `backup_info`. Otherwise every one: a restore forgets how far this device's slot was
+/// No rows (`Some(0)`) when the backup was taken in this same ledger, its folder recorded
+/// in `backup_info`. Otherwise every one: a restore forgets how far this device's slot was
 /// written, so the next sync sends every row this device wrote, sent or not, and rows sent
 /// to another ledger, or kept from before joining, were never this one's. The rows another
 /// device had not sent are counted apart, as they are adopted.

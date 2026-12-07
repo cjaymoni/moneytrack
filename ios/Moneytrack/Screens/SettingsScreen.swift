@@ -1,4 +1,5 @@
 import MoneytrackKit
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -214,8 +215,14 @@ private struct RestoreSheet: View {
     /// The passphrase that opened the file, between reading it and restoring it.
     @State private var unlockedWith: String?
     @State private var summary: BackupSummaryDto?
+    /// Rows the restore would send this phone's shared ledger, once it has said so: asking
+    /// whether to go ahead. Nothing has changed yet.
+    @State private var sharingRows: UInt32?
     @State private var problem: String?
     @State private var isBusy = false
+
+    /// Where restore failures are recorded for whoever debugs them.
+    private static let log = Logger(subsystem: "gh.moneytrack.app", category: "backups")
 
     var body: some View {
         NavigationStack {
@@ -227,6 +234,12 @@ private struct RestoreSheet: View {
                         Text("Restoring replaces everything on this phone with what the backup holds. What's here now that isn't in the backup will be gone.")
                     }
                     .listRowBackground(Palette.surface)
+                    if let sharingRows {
+                        Section("Share what's in this backup?") {
+                            Text(shareWarning(sharingRows)).foregroundStyle(Palette.ink)
+                        }
+                        .listRowBackground(Palette.surface)
+                    }
                 } else {
                     Section {
                         SecureField("The backup's passphrase", text: $passphrase).textContentType(.password).onSubmit(unlock)
@@ -238,11 +251,20 @@ private struct RestoreSheet: View {
             .paperForm()
             .navigationTitle("Restore")
             .navigationBarTitleDisplayMode(.inline)
-            .formToolbar(save: summary == nil ? "Open" : "Replace everything", isSaving: isBusy,
-                         onCancel: { dismiss() }, onSave: summary == nil ? unlock : restore)
+            .formToolbar(save: saveLabel, isSaving: isBusy, onCancel: { dismiss() }, onSave: saveAction)
             .interactiveDismissDisabled(isBusy)
             .onDisappear { try? FileManager.default.removeItem(at: picked) }
         }
+    }
+
+    private var saveLabel: String {
+        if summary == nil { return "Open" }
+        return sharingRows == nil ? "Replace everything" : "Restore and share"
+    }
+
+    private var saveAction: () -> Void {
+        if summary == nil { return unlock }
+        return sharingRows == nil ? restore : restoreSharing
     }
 
     private func unlock() {
@@ -275,19 +297,32 @@ private struct RestoreSheet: View {
         dismiss()
     }
 
-    private func restore() {
+    private func restore() { restoring(isSharingAgreed: false) }
+
+    private func restoreSharing() { restoring(isSharingAgreed: true) }
+
+    private func restoring(isSharingAgreed: Bool) {
         guard !isBusy, let unlockedWith, let summary, let ledger = model.ledger else { return }
         isBusy = true
         problem = nil
         Task {
             do {
-                _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
+                if isSharingAgreed {
+                    _ = try await ledger.restoreSharingUnsent(from: picked, passphrase: unlockedWith)
+                } else {
+                    _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
+                }
                 await restored(summary)
-            } catch StoreError.RestoredNotShown {
+            } catch let StoreError.WouldShare(rows) {
+                // Nothing changed: ask, keeping the copy and its passphrase for the answer.
+                sharingRows = rows
+            } catch let StoreError.RestoredNotShown(reason) {
                 // The ledger is the backup's; only the screens were not told, and this reads
                 // it again anyway.
+                Self.log.error("tell the screens about a restore failed: \(reason, privacy: .private)")
                 await restored(summary)
             } catch {
+                Self.log.error("restore a backup failed: \(String(describing: error), privacy: .private)")
                 problem = backupRefusal(error, "That backup could not be restored. Nothing on this phone was changed.")
             }
             isBusy = false

@@ -490,9 +490,17 @@ public final class Ledger: @unchecked Sendable {
     /// date in place.
     ///
     /// Throws `StoreError.Unreadable` for the wrong passphrase, `.Invalid` for a file that is
-    /// not a backup, `.SchemaTooNew` for one from a newer build.
+    /// not a backup, `.SchemaTooNew` for one from a newer build, and `.WouldShare` when this
+    /// phone is in a shared ledger and the restore would send its members rows they may never
+    /// have had: ask, then `restoreSharingUnsent`. `.RestoredNotShown` means it went through.
     public func restore(from url: URL, passphrase: String) async throws -> BackupSummaryDto {
         try await store.restore(path: url.path, passphrase: passphrase)
+    }
+
+    /// `restore`, once the person has agreed that the rows it refused over with
+    /// `StoreError.WouldShare` go to the members of this phone's shared ledger.
+    public func restoreSharingUnsent(from url: URL, passphrase: String) async throws -> BackupSummaryDto {
+        try await store.restoreSharingUnsent(path: url.path, passphrase: passphrase)
     }
 
     /// Closes the ledger's file once the call running now has finished. Use it before
