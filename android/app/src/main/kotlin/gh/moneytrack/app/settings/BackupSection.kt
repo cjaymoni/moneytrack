@@ -131,7 +131,7 @@ fun BackupSection(viewModel: BackupViewModel) {
         )
         is BackupStep.ConfirmingShare -> AlertDialog(
             onDismissRequest = viewModel::cancel,
-            title = { Text("Share this backup's entries?") },
+            title = { Text("Share what's in this backup?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
                     Text(shareWarning(shown.rows))

@@ -76,8 +76,9 @@ impl Store {
     ///
     /// `path` must be a copy the app can spare, since it is brought up to date in place.
     ///
-    /// On a device in a shared ledger, a backup holding rows another device had not sent is
-    /// not restored: those rows would go to the ledger's members.
+    /// On a device in a shared ledger, a backup is not restored when it would send the
+    /// ledger's members rows they may never have had: rows another device had not sent, or,
+    /// from a backup taken outside this ledger, every row this device wrote.
     ///
     /// # Errors
     /// As [`inspect_backup`]; [`StoreError::WouldShare`] as above, to ask the person and

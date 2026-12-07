@@ -144,10 +144,10 @@ pub enum StoreError {
     },
 
     /// Restoring the backup would send the members of the shared ledger this device is in
-    /// rows they were never sent: another device's unsent rows, or this device's own from
-    /// before it joined. Nothing was written: tell the person how many, and
+    /// rows they may never have had: another device's unsent rows, or, from a backup taken
+    /// outside this ledger, every row this device wrote. Nothing was written: tell the person how many, and
     /// call `restore_sharing_unsent` if they agree.
-    #[error("restoring would share {} new to this shared ledger", rows_text(*.rows))]
+    #[error("restoring would send this shared ledger {} its members may never have had", rows_text(*.rows))]
     WouldShare {
         /// How many rows would go out.
         rows: u32,

@@ -121,9 +121,9 @@ sealed interface BackupStep {
 
 /** Said when a restore would send a shared ledger's members rows they never had. */
 fun shareWarning(rows: UInt): String {
-    val counted = if (rows == 1u) "1 entry" else "$rows entries"
-    return "This backup has $counted that the people you share this ledger with have never seen. " +
-        "Restoring it will send them to everyone in it."
+    val counted = if (rows == 1u) "1 item" else "$rows items"
+    return "Restoring this backup will send $counted to everyone you share this ledger with, " +
+        "and they may not have seen them before."
 }
 
 /**

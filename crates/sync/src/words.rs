@@ -4,8 +4,9 @@
 //! shared ledger, so the person never picks its passphrase: the app draws six words at random
 //! from EFF's large word list (7,776 words, about 77.5 bits in all), shows them, and the person
 //! types them on the other device. The list is EFF's, published under CC BY 3.0 US
-//! (<https://www.eff.org/dice>); every word is lowercase ASCII letters or a hyphen, and no word
-//! begins another.
+//! (<https://www.eff.org/dice>), kept here with the dice numbers removed and the words
+//! unchanged; both apps ship the notice. Every word is lowercase ASCII letters or a hyphen,
+//! and no word begins another.
 //!
 //! Typing is forgiving where it cannot cost strength: capitals, the spaces between words, and a
 //! full stop or comma after a word do not matter, so a keyboard's autocapitalisation, or its
@@ -65,6 +66,8 @@ pub enum WordsProblem {
         /// Where it is.
         position: usize,
     },
+    /// Longer than any passphrase, and not read.
+    TooLong,
 }
 
 /// A passphrase the app made: [`WORDS`] words from the list, lowercase, single spaces between.
@@ -103,13 +106,12 @@ pub(crate) fn generate() -> Result<Passphrase, getrandom::Error> {
 /// `typed` as the passphrase the app made: each word lowercased, single spaces between.
 ///
 /// # Errors
-/// [`WordsProblem::Unknown`] for the first word not on the list, and [`WordsProblem::Count`]
-/// when there are not [`WORDS`] words.
+/// [`WordsProblem::TooLong`] for text longer than any passphrase, [`WordsProblem::Unknown`]
+/// for the first word not on the list, and [`WordsProblem::Count`] when there are not
+/// [`WORDS`] words.
 pub(crate) fn canonical(typed: &str) -> Result<Zeroizing<String>, WordsProblem> {
     if typed.len() > MAX_TYPED_BYTES {
-        return Err(WordsProblem::Count {
-            words: typed.split_whitespace().count(),
-        });
+        return Err(WordsProblem::TooLong);
     }
     let mut passphrase = Zeroizing::new(String::with_capacity(WORDS * (LONGEST_WORD + 1)));
     let mut words = 0;
@@ -301,9 +303,14 @@ mod tests {
     fn text_longer_than_any_passphrase_is_refused_before_it_is_read() {
         let long = "abacus ".repeat(200);
 
+        assert_eq!(canonical(&long).unwrap_err(), WordsProblem::TooLong);
+        // Just inside the cap, it is read, and counted.
+        let inside = "abacus ".repeat(MAX_TYPED_BYTES / 7);
         assert_eq!(
-            canonical(&long).unwrap_err(),
-            WordsProblem::Count { words: 200 }
+            canonical(&inside).unwrap_err(),
+            WordsProblem::Count {
+                words: MAX_TYPED_BYTES / 7
+            }
         );
     }
 

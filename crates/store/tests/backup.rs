@@ -193,15 +193,33 @@ fn rows_the_backed_up_phone_had_not_sent_go_out_as_the_restored_phones_writes() 
     );
 }
 
-/// Puts `store` in a shared ledger.
-fn join(store: &Store) {
+/// Puts `store` in the shared ledger in `folder`.
+fn join_in(store: &Store, folder: &str) {
     let invitation = Invitation::new(
-        FolderId::new("folder"),
+        FolderId::new(folder),
         vec![SlotId::new("slot-1"), SlotId::new("slot-2")],
         LedgerKey::from_bytes(&[7; KEY_LEN]).unwrap(),
     )
     .unwrap();
     store.join_shared_ledger(&invitation).unwrap();
+}
+
+/// Puts `store` in a shared ledger.
+fn join(store: &Store) {
+    join_in(store, "folder");
+}
+
+/// A phone whose clock the test moves, so rows and joining are stamped apart as in life.
+fn phone_with_clock() -> (Store, Arc<FixedClock>, TempDir) {
+    let clock = FixedClock::at(NOW);
+    let directory = TempDir::new().unwrap();
+    let phone = Store::open_with(
+        &directory.path().join("ledger.db"),
+        &common::key(),
+        clock.clone(),
+    )
+    .unwrap();
+    (phone, clock, directory)
 }
 
 #[test]
@@ -236,14 +254,7 @@ fn a_device_in_a_shared_ledger_asks_before_sharing_another_devices_unsent_rows()
 
 #[test]
 fn a_device_asks_before_sharing_its_own_unsent_rows_from_before_it_joined() {
-    let clock = FixedClock::at(NOW);
-    let directory = TempDir::new().unwrap();
-    let phone = Store::open_with(
-        &directory.path().join("ledger.db"),
-        &common::key(),
-        clock.clone(),
-    )
-    .unwrap();
+    let (phone, clock, directory) = phone_with_clock();
     let account = phone.create_account(&wallet(1_000)).unwrap();
     let kept_private = phone.record_transaction(&spend(account.id, 300)).unwrap();
     let path = backup_path(&directory);
@@ -265,6 +276,69 @@ fn a_device_asks_before_sharing_its_own_unsent_rows_from_before_it_joined() {
 }
 
 #[test]
+fn a_backup_from_another_shared_ledger_asks_before_its_sent_rows_go_to_this_one() {
+    let (phone, clock, directory) = phone_with_clock();
+    join_in(&phone, "old-folder");
+    let account = phone.create_account(&wallet(1_000)).unwrap();
+    phone.record_transaction(&spend(account.id, 300)).unwrap();
+    send_everything(&phone);
+    let path = backup_path(&directory);
+    phone.back_up(&path, PASSPHRASE).unwrap();
+    phone.leave_shared_ledger().unwrap();
+    clock.advance(time::Duration::hours(1));
+    join_in(&phone, "new-folder");
+    send_everything(&phone);
+    let epoch = Epoch::random().unwrap();
+    let positions = BTreeMap::from([(SlotId::new("slot-2"), Position { epoch, through: 4 })]);
+    phone.save_sync_positions(&positions).unwrap();
+
+    let refused = phone.restore(&path, PASSPHRASE).unwrap_err();
+
+    // Sent in the old ledger, but a restore resends every row the device wrote.
+    assert_eq!(refused, StoreError::WouldShare { rows: 2 });
+    assert_eq!(
+        phone.sync_positions().unwrap(),
+        positions,
+        "a refused restore forgets nothing"
+    );
+    phone.restore_sharing_unsent(&path, PASSPHRASE).unwrap();
+}
+
+#[test]
+fn a_backup_from_before_backups_named_their_ledger_counts_as_another() {
+    let (phone, directory) = filled();
+    join(&phone);
+    let path = backup_path(&directory);
+    phone.back_up(&path, PASSPHRASE).unwrap();
+    raw_backup(&path)
+        .execute_batch("ALTER TABLE backup_info DROP COLUMN shared_folder;")
+        .unwrap();
+
+    let refused = phone.restore(&path, PASSPHRASE).unwrap_err();
+
+    assert!(
+        matches!(refused, StoreError::WouldShare { rows } if rows > 0),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_backup_names_its_shared_ledger_and_never_its_key() {
+    let (phone, directory) = filled();
+    join_in(&phone, "the-folder");
+    let path = backup_path(&directory);
+    phone.back_up(&path, PASSPHRASE).unwrap();
+
+    let folder: Option<String> = raw_backup(&path)
+        .query_row("SELECT shared_folder FROM backup_info", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+
+    assert_eq!(folder.as_deref(), Some("the-folder"));
+}
+
+#[test]
 fn a_restore_shares_nothing_new_without_asking() {
     // Every row already sent: nothing goes out that its own device had not sent.
     let (phone, directory) = filled();
@@ -275,8 +349,12 @@ fn a_restore_shares_nothing_new_without_asking() {
     other.restore(&path, PASSPHRASE).unwrap();
     assert!(other.unsent(usize::MAX).unwrap().is_empty());
 
-    // A device's own unsent rows were always going to its ledger.
-    let (phone, directory) = unsent_filled();
+    // A device's own rows, written before it joined and backed up after, went along when it
+    // joined: a backup taken in this ledger shares nothing new.
+    let (phone, clock, directory) = phone_with_clock();
+    let account = phone.create_account(&wallet(1_000)).unwrap();
+    phone.record_transaction(&spend(account.id, 300)).unwrap();
+    clock.advance(time::Duration::seconds(5));
     join(&phone);
     let unsent_before = phone.unsent(usize::MAX).unwrap();
     let path = directory.path().join("own.backup");

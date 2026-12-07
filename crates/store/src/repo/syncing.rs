@@ -474,16 +474,19 @@ impl mt_sync::transport::Ledger for Store {
 /// [`StoreError::Database`]; the caller's transaction then rolls the restore back.
 pub(crate) fn adopt_unsent(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
     let device = device.to_string();
+    // Rows no device wrote are never unsent; kept out all the same, as `adopt_all` keeps
+    // them, so they can never be counted as shared.
+    let nobody = mt_core::ids::NO_DEVICE.to_string();
     let mut adopted = 0;
     for synced in Synced::IN_ORDER {
         adopted += connection
             .execute(
                 &format!(
                     "UPDATE {} SET updated_at = updated_at + 1, device_id = ?1
-                     WHERE dirty = 1 AND device_id IS NOT ?1",
+                     WHERE dirty = 1 AND device_id IS NOT ?1 AND device_id IS NOT ?2",
                     synced.name()
                 ),
-                [&device],
+                [&device, &nobody],
             )
             .map_err(|error| {
                 StoreError::database(format!("adopt unsent {} rows", synced.name()), &error)
@@ -492,28 +495,23 @@ pub(crate) fn adopt_unsent(connection: &Connection, device: DeviceId) -> Result<
     Ok(adopted)
 }
 
-/// How many unsent rows this device wrote before `before` (Unix milliseconds, as rows are
-/// stamped). A restore counts these against the time this device joined its shared ledger:
-/// written before joining, they were never meant for its members, and restoring them would
-/// send them.
+/// How many rows this device wrote, sent or not, deleted or not: every one
+/// [`Store::resend_own`] would send again. A restore resends them all, since it forgets how
+/// far this device's own slot was written.
 ///
 /// # Errors
 /// [`StoreError::Database`].
-pub(crate) fn own_unsent_before(
-    connection: &Connection,
-    device: DeviceId,
-    before: i64,
-) -> Result<usize, StoreError> {
+pub(crate) fn own_rows(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
     let device = device.to_string();
     let mut found = 0;
     for synced in Synced::IN_ORDER {
         let count: i64 = connection
             .query_row(
                 &format!(
-                    "SELECT count(*) FROM {} WHERE dirty = 1 AND device_id = ?1 AND updated_at < ?2",
+                    "SELECT count(*) FROM {} WHERE device_id = ?1",
                     synced.name()
                 ),
-                rusqlite::params![device, before],
+                [&device],
                 |row| row.get(0),
             )
             .map_err(|error| {

@@ -136,11 +136,13 @@ impl Store {
     /// Unsent rows another device wrote are stamped as this device's writes, and how far
     /// this device had read each shared-ledger slot is forgotten. The shared ledger this
     /// device is in stays as it is, so those rows would go to its members at the next sync,
-    /// even if the backup came from a ledger they never shared. So would this device's own
-    /// unsent rows from before it joined, from a backup taken then. So when this device is in
-    /// a shared ledger and the backup holds either, the restore stops: the app tells the
-    /// person how many rows would be shared and, if they agree, calls
-    /// [`Store::restore_sharing_unsent`].
+    /// even if the backup came from a ledger they never shared. A restore also forgets how
+    /// far this device's own slot was written, so the next sync sends every row this device
+    /// wrote: from a backup taken outside this ledger — before joining it, or in another —
+    /// those are new to its members too. So when this device is in a shared ledger and the
+    /// restore would send its members either, it stops: the app tells the person how many
+    /// rows and, if they agree, calls [`Store::restore_sharing_unsent`]. A backup records
+    /// which shared ledger it was taken in, by folder, never its key.
     /// Rebuild any `mt_sync::transport::Syncer` from [`Store::sync_positions`] afterwards; one
     /// kept from before would save the old positions back.
     ///
@@ -314,16 +316,18 @@ fn export(
             "PRAGMA {ATTACHED}.user_version = {version};
              PRAGMA {ATTACHED}.application_id = {APPLICATION_ID};
              CREATE TABLE {ATTACHED}.backup_info (
-                 id          INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-                 written_at  INTEGER NOT NULL,
-                 device_id   TEXT NOT NULL
+                 id             INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+                 written_at     INTEGER NOT NULL,
+                 device_id      TEXT NOT NULL,
+                 shared_folder  TEXT
              ) STRICT;"
         ))
         .map_err(|error| StoreError::database("describe the backup", &error))?;
     connection
         .execute(
             &format!(
-                "INSERT INTO {ATTACHED}.backup_info (id, written_at, device_id) VALUES (1, ?1, ?2)"
+                "INSERT INTO {ATTACHED}.backup_info (id, written_at, device_id, shared_folder)
+                 VALUES (1, ?1, ?2, (SELECT folder FROM main.shared_ledger))"
             ),
             rusqlite::params![sql::millis_from_instant(ENTITY, written_at)?, device_id],
         )
@@ -545,15 +549,8 @@ fn replace_tables(
             )
             .map_err(|error| StoreError::database(format!("restore {table}"), &error))?;
     }
-    // Counted before adopting, which makes the other devices' rows this one's own.
-    let joined_at = joined_at(&transaction)?;
-    let own_from_before = match joined_at {
-        Some(joined) => syncing::own_unsent_before(&transaction, device, joined)?,
-        None => 0,
-    };
-    let adopted = syncing::adopt_unsent(&transaction, device)?;
-    let shared = own_from_before.saturating_add(adopted);
-    if joined_at.is_some() && shared > 0 && sharing == Sharing::Refuse {
+    let shared = new_to_ledger(&transaction, device)?;
+    if shared > 0 && sharing == Sharing::Refuse {
         // Dropped uncommitted: the ledger is as it was.
         return Err(StoreError::WouldShare { rows: shared });
     }
@@ -562,16 +559,67 @@ fn replace_tables(
         .map_err(|error| StoreError::database("commit a restore", &error))
 }
 
-/// When this device joined its shared ledger, in Unix milliseconds, or `None` when it is in
-/// none. Kept through a restore, so read in its transaction it is the ledger the restored
-/// rows would go to.
-fn joined_at(connection: &Connection) -> Result<Option<i64>, StoreError> {
+/// Adopts the restored rows another device had not sent, and counts the restored rows that
+/// would go to this device's shared ledger without its members having had them: 0 for a
+/// device in none.
+///
+/// Adopted rows are always new to it. This device's own rows are new to it unless the
+/// backup was taken in this same ledger, its folder recorded in `backup_info`: a restore
+/// forgets how far this device's slot was written, so the next sync sends every row this
+/// device wrote, sent or not, and rows sent to another ledger, or kept from before joining,
+/// were never this one's. Own rows are counted before adopting, which makes the others'
+/// rows this device's own too.
+fn new_to_ledger(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
+    let Some(folder) = shared_folder(connection, "main.shared_ledger", "folder")? else {
+        syncing::adopt_unsent(connection, device)?;
+        return Ok(0);
+    };
+    let taken_here = backup_ledger(connection)?.is_some_and(|taken_in| taken_in == folder);
+    let own = if taken_here {
+        0
+    } else {
+        syncing::own_rows(connection, device)?
+    };
+    let adopted = syncing::adopt_unsent(connection, device)?;
+    Ok(own.saturating_add(adopted))
+}
+
+/// The shared ledger the attached backup was taken in, or `None` for one taken in none, or
+/// by a build that did not record it — which a restore treats as another ledger.
+fn backup_ledger(connection: &Connection) -> Result<Option<String>, StoreError> {
+    let is_recorded: bool = connection
+        .query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM pragma_table_info('backup_info', '{ATTACHED}')
+                                 WHERE name = 'shared_folder')"
+            ),
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| StoreError::database("read the backup's description", &error))?;
+    if !is_recorded {
+        return Ok(None);
+    }
+    shared_folder(
+        connection,
+        &format!("{ATTACHED}.backup_info"),
+        "shared_folder",
+    )
+}
+
+/// The one folder in `column` of `table`, both this crate's own names, or `None`.
+fn shared_folder(
+    connection: &Connection,
+    table: &str,
+    column: &str,
+) -> Result<Option<String>, StoreError> {
     use rusqlite::OptionalExtension as _;
     connection
-        .query_row("SELECT joined_at FROM main.shared_ledger", [], |row| {
-            row.get(0)
+        .query_row(&format!("SELECT {column} FROM {table}"), [], |row| {
+            row.get::<_, Option<String>>(0)
         })
         .optional()
+        .map(Option::flatten)
         .map_err(|error| StoreError::database("look for a shared ledger", &error))
 }
 

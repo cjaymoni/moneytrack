@@ -135,11 +135,11 @@ fn a_restore_that_would_share_rows_crosses_with_how_many() {
     assert_eq!(crossed, StoreError::WouldShare { rows: 3 });
     assert_eq!(
         crossed.to_string(),
-        "restoring would share 3 rows new to this shared ledger"
+        "restoring would send this shared ledger 3 rows its members may never have had"
     );
     assert_eq!(
         StoreError::from(mt_store::StoreError::WouldShare { rows: 1 }).to_string(),
-        "restoring would share 1 row new to this shared ledger"
+        "restoring would send this shared ledger 1 row its members may never have had"
     );
 }
 

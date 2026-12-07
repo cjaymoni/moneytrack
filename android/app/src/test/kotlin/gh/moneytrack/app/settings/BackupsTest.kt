@@ -261,9 +261,36 @@ class BackupsTest {
     }
 
     @Test
-    fun `the share warning counts entries`() {
-        assertTrue(shareWarning(1u).startsWith("This backup has 1 entry that"))
-        assertTrue(shareWarning(3u).startsWith("This backup has 3 entries that"))
+    fun `an agreed restore that fails says nothing changed and keeps nothing`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val failing = BackupRestorer { _, _, isSharingAgreed ->
+            if (!isSharingAgreed) throw StoreException.WouldShare(2u)
+            throw StoreException.Database("commit a restore", "disk I/O error")
+        }
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-share"), MapStore(), utc, now = { now }, restorer = failing)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        restoring.settled()
+        restoring.restore()
+        assertTrue(restoring.settled() is BackupStep.ConfirmingShare)
+
+        restoring.restoreSharing()
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertEquals(BackupViewModel.RESTORE_FAILED, restoring.problem.value)
+        assertNull(restoring.done.value)
+        assertTrue(other.accounts().isEmpty())
+        assertTrue(directory.resolve("scratch-share").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `the share warning counts items`() {
+        assertTrue(shareWarning(1u).startsWith("Restoring this backup will send 1 item to"))
+        assertTrue(shareWarning(3u).startsWith("Restoring this backup will send 3 items to"))
     }
 
     // ---------------------------------------------------------------- stopping part way ----

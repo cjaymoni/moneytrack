@@ -310,7 +310,9 @@ their only device rejoins through another member. Joining takes the whole ledger
 another device wrote — kept from a ledger it left, or from a backup — become the joining
 device's writes, so it sends them; the joining screen says the device's ledger will be shared.
 Restoring works the same way, so a device in a shared ledger that restores a backup holding
-rows another device had not sent, or its own unsent rows from before it joined, stops first (`StoreError::WouldShare`, with how many): the
+rows another device had not sent, or that was taken outside this ledger (before joining it, or
+in another), stops first — a restore sends every row the device wrote again, and a backup
+records which ledger it was taken in, by folder, never by key (`StoreError::WouldShare`, with how many): the
 restore screen tells the person and goes ahead only if they agree
 (`restore_sharing_unsent`). Removing someone cannot take back what they have seen, and
 neither can a leaked invitation: either means a new key and a new folder.

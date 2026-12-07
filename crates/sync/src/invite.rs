@@ -429,6 +429,7 @@ fn passphrase_problem(problem: WordsProblem) -> String {
         WordsProblem::Unknown { position } => {
             format!("word {position} of the passphrase is not one the app uses")
         }
+        WordsProblem::TooLong => "that is far longer than any passphrase".to_owned(),
     }
 }
 
@@ -818,7 +819,7 @@ mod tests {
         let endless = "a".repeat(1 << 20);
         assert_eq!(
             Invitation::open(&sealed, &endless).unwrap_err(),
-            InviteError::Passphrase(WordsProblem::Count { words: 1 })
+            InviteError::Passphrase(WordsProblem::TooLong)
         );
     }
 
