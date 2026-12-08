@@ -153,11 +153,14 @@ public struct SharingMemory {
     /// Remembers when a sync of `folder` went through and what it did, the report's reasons
     /// left out: they can quote rows, and rows belong in the encrypted ledger, not in settings.
     /// Nothing is kept once `folder` is no longer picked: a sync still running when the phone
-    /// is erased ends after this was cleared, and must not write it back.
-    public func recordSync(at date: Date, report: SyncReportDto, folder: String) {
-        guard hasPicked(folder: folder) else { return }
+    /// is erased ends after this was cleared, and must not write it back. Returns whether it
+    /// was kept.
+    @discardableResult
+    public func recordSync(at date: Date, report: SyncReportDto, folder: String) -> Bool {
+        guard hasPicked(folder: folder) else { return false }
         defaults.set(date.timeIntervalSince1970, forKey: Self.lastSyncKey)
         defaults.set(syncReportLines(report.withoutReasons), forKey: Self.lastSyncLinesKey)
+        return true
     }
 
     /// Forgets the last sync, after leaving.

@@ -390,6 +390,9 @@ impl Drive {
         let mut from = 0;
         let mut setbacks = 0;
         let mut needs_asking = false;
+        // The most Drive has said it holds. Only going past it counts as headway, so a Drive
+        // that answers less than before cannot keep the count at nought and the loop going.
+        let mut furthest = 0;
         loop {
             let was_asking = needs_asking;
             let progress = match bytes.get(from..) {
@@ -409,9 +412,15 @@ impl Drive {
                 Progress::Received(received) if received > total => {
                     return Err(invalid("Drive says it has more of the slot than was sent"));
                 }
+                Progress::Received(received) if received > furthest => {
+                    from = received;
+                    furthest = received;
+                    setbacks = 0;
+                    continue;
+                }
+                // Ahead of the last piece sent, though no further than Drive said before.
                 Progress::Received(received) if received > from => {
                     from = received;
-                    setbacks = 0;
                     continue;
                 }
                 // The answer to asking, after a setback already counted.

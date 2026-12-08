@@ -46,6 +46,14 @@ struct State {
     oversized: Option<usize>,
     /// Open resumable uploads by session: the file and what has arrived.
     uploads: BTreeMap<String, (String, Vec<u8>)>,
+    /// Uploads whose last piece landed: asked about, Drive says they are done.
+    finished: Vec<String>,
+    /// How many questions about an upload to answer 503 to.
+    questions_to_fail: usize,
+    /// While set, every second question loses everything that had arrived, so Drive says it
+    /// holds less than it said before, then the truth again once more is sent.
+    forgets_every_other_question: bool,
+    questions_asked: usize,
     /// How many pieces of an upload to answer 503 to before taking them, keeping nothing.
     pieces_to_fail: usize,
     /// While set, keeps only this much of each piece and asks for the rest.
@@ -277,9 +285,23 @@ fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u
     if is_dropped {
         state.pieces_to_drop -= 1;
     }
+    if is_asking && state.questions_to_fail > 0 {
+        state.questions_to_fail -= 1;
+        return Reply::new(503, b"{}".to_vec());
+    }
+    if is_asking && state.finished.iter().any(|done| done == session) {
+        return Reply::new(200, br#"{"id":"done"}"#.to_vec());
+    }
+    if is_asking {
+        state.questions_asked += 1;
+    }
+    let forgets = is_asking && state.forgets_every_other_question && state.questions_asked % 2 == 0;
     let Some((id, arrived)) = state.uploads.get_mut(session) else {
         return Reply::new(404, b"{}".to_vec());
     };
+    if forgets {
+        arrived.clear();
+    }
     if !is_asking {
         let from: usize = range.split_once('-').unwrap().0.parse().unwrap();
         assert_eq!(from, arrived.len(), "a piece starts where the last ended");
@@ -296,6 +318,7 @@ fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u
     } else {
         let (id, contents) = (id.clone(), std::mem::take(arrived));
         state.files.get_mut(&id).unwrap().1 = contents;
+        state.finished.push(session.to_owned());
         Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
     };
     reply.is_dropped = is_dropped;
@@ -645,6 +668,14 @@ fn times_asked(fake: &FakeDrive) -> usize {
         .count()
 }
 
+/// How many pieces and questions the stand-in was sent.
+fn puts(fake: &FakeDrive) -> usize {
+    fake.sent()
+        .iter()
+        .filter(|sent| sent.method == "PUT")
+        .count()
+}
+
 #[test]
 fn a_connection_lost_after_a_piece_arrived_goes_on_from_where_drive_got_to() {
     let fake = FakeDrive::start();
@@ -680,6 +711,11 @@ fn a_connection_lost_after_the_last_piece_landed_needs_nothing_sent_again() {
 
     assert_eq!(drive.read(&slot).unwrap(), Some(log));
     assert_eq!(times_asked(&fake), 2);
+    assert_eq!(
+        puts(&fake),
+        4,
+        "two pieces, each followed by a question; the second answered done"
+    );
 }
 
 #[test]
@@ -711,13 +747,96 @@ fn setbacks_recovered_from_do_not_add_up_to_giving_up() {
     let fake = FakeDrive::start();
     let drive = fake.drive();
     let slot = drive.make_folder(1).unwrap().slots.remove(0);
-    let log = patterned(3 * UPLOAD_PIECE_BYTES);
+    let pieces = MOST_SETBACKS + 1;
+    let log = patterned(pieces * UPLOAD_PIECE_BYTES);
     // Every piece is cut off once after it lands: more setbacks than the limit in all, but
     // each followed by headway.
-    fake.state.lock().unwrap().pieces_to_drop = 3;
+    fake.state.lock().unwrap().pieces_to_drop = pieces;
+
     drive.write(&slot, &log).unwrap();
 
     assert_eq!(drive.read(&slot).unwrap(), Some(log));
+    assert_eq!(
+        puts(&fake),
+        2 * pieces,
+        "each piece once, each followed by a question"
+    );
+}
+
+#[test]
+fn cut_off_pieces_that_drive_kept_nothing_of_end_the_write() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    {
+        let mut state = fake.state.lock().unwrap();
+        state.pieces_to_drop = usize::MAX;
+        state.piece_kept = Some(0);
+    }
+
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+    assert!(matches!(failed, Err(DriveError::Network { .. })));
+    // Each cut-off piece is a setback; the answer to asking after it is not a second one.
+    assert_eq!(puts(&fake), 2 * MOST_SETBACKS + 1);
+}
+
+#[test]
+fn a_question_that_fails_is_asked_again_and_counts_as_a_setback() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(UPLOAD_PIECE_BYTES + 1);
+    {
+        let mut state = fake.state.lock().unwrap();
+        state.pieces_to_drop = 1;
+        state.questions_to_fail = 1;
+    }
+
+    drive.write(&slot, &log).unwrap();
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+
+    let failing = FakeDrive::start();
+    let drive = failing.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    {
+        let mut state = failing.state.lock().unwrap();
+        state.pieces_to_drop = 1;
+        state.questions_to_fail = usize::MAX;
+    }
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+    assert_eq!(failed.unwrap_err(), DriveError::Busy);
+    assert_eq!(
+        puts(&failing),
+        1 + MOST_SETBACKS,
+        "one piece, then questions"
+    );
+}
+
+#[test]
+fn a_drive_that_says_it_holds_less_than_before_cannot_keep_the_write_going() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    {
+        let mut state = fake.state.lock().unwrap();
+        state.pieces_to_drop = usize::MAX;
+        state.forgets_every_other_question = true;
+    }
+
+    // Every piece is cut off. Asked after the first, Drive has it; asked after the second, it
+    // has nothing. Counting the first piece as headway each time round would never end.
+    let failed = drive.write(&slot, &patterned(2 * UPLOAD_PIECE_BYTES + 7));
+
+    assert!(
+        matches!(failed, Err(DriveError::Network { .. })),
+        "{failed:?}"
+    );
+    assert!(
+        puts(&fake) < 4 * (MOST_SETBACKS + 2),
+        "{} calls",
+        puts(&fake)
+    );
 }
 
 #[test]

@@ -36,12 +36,15 @@ class SharingRecords(private val store: SettingStore) {
      * Keeps [last] as the last sync of [folder], unless that folder's files are no longer
      * picked: a sync still running when the phone is erased, or when Drive refused the files,
      * ends after its records were cleared and must not write them back.
+     *
+     * @return whether [last] was kept.
      */
-    fun recordSync(folder: String, last: LastSync) {
+    fun recordSync(folder: String, last: LastSync): Boolean {
         synchronized(WRITING) {
-            if (!isPicked(folder)) return
+            if (!isPicked(folder)) return false
             store.write(LAST_SYNC_AT_KEY, last.at.toEpochMilli().toString())
             store.write(LAST_SYNC_SAID_KEY, last.said.joinToString(LINE_BREAK))
+            return true
         }
     }
 
@@ -58,7 +61,9 @@ class SharingRecords(private val store: SettingStore) {
 
         /**
          * Held for every write, across every instance: erase makes its own, and a sync
-         * checking its pick must not record between the check and an erase's forget.
+         * checking its pick must not record between the check and an erase's forget. One
+         * lock for the whole process, so instances over other stores wait on it too; the
+         * writes are few and quick.
          */
         private val WRITING = Any()
 

@@ -66,7 +66,8 @@ class SharingRecordsTest {
     fun `a sync that ends after its records were cleared writes nothing back`() {
         records.markPicked("folder-1")
         records.forget()
-        records.recordSync("folder-1", LastSync(Instant.EPOCH, listOf("Received 3 changes.")))
+        val isKept = records.recordSync("folder-1", LastSync(Instant.EPOCH, listOf("Received 3 changes.")))
+        assertFalse(isKept)
         assertNull(records.lastSync())
         assertEquals(emptyMap(), store.values)
     }

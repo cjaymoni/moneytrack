@@ -105,8 +105,9 @@ final class SharingTests: XCTestCase {
         memory.rememberPicked(folder: "folder-1")
         memory.clear()
 
-        memory.recordSync(at: Date(), report: SyncReportDto(pushed: 0, received: 3, overwritten: 0, restarted: false, blocked: nil, stalls: []), folder: "folder-1")
+        let isKept = memory.recordSync(at: Date(), report: SyncReportDto(pushed: 0, received: 3, overwritten: 0, restarted: false, blocked: nil, stalls: []), folder: "folder-1")
 
+        XCTAssertFalse(isKept)
         XCTAssertNil(memory.lastSyncAt)
         XCTAssertEqual(memory.lastSyncLines, [])
     }

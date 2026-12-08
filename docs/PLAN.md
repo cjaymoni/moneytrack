@@ -287,8 +287,8 @@ one, so a ledger of eight runs out after enough of those and can only be started
 to build: adding slots, or taking back one every member has read past and nobody has written
 for a long while. A slot goes up in 2 MiB pieces, picked up again where a lost connection left
 it, but is still read whole in one call of at most three minutes, so a slot of tens of MiB on a
-slow connection can keep failing to read; reading in ranges is the fix when it matters. Drive has no conditional write, so a device
-claims a slot by writing an empty log under its id into an empty one, waiting five seconds
+slow connection can keep failing to read; reading in ranges is the fix when it matters.
+Drive has no conditional write, so a device claims a slot by writing an empty log under its id into an empty one, waiting five seconds
 and reading it back, moving on if another device's claim landed meanwhile; a slot it cannot
 read is never written over, and a push refuses a slot holding another device's log
 (`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the

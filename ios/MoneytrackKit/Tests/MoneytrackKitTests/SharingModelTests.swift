@@ -296,6 +296,18 @@ final class SharingModelTests: XCTestCase {
         XCTAssertEqual(google.asked, [true])
     }
 
+    func testNothingSyncsBeforeTheFilesArePickedWhateverAsks() async {
+        let model = await sharedModel(isPicked: false)
+        XCTAssertTrue(model.isPickNeeded)
+
+        await model.syncNow()
+        await model.signInAgain()
+
+        XCTAssertFalse(store.calls.contains { $0.hasPrefix("sync") })
+        XCTAssertNil(model.lastSyncAt)
+        XCTAssertNil(memory.lastSyncAt)
+    }
+
     func testABlockedOrStalledSyncLogsItsReasons() async {
         store.reports = [SyncReportDto(
             pushed: 0, received: 0, overwritten: 0, restarted: false,

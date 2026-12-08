@@ -293,9 +293,11 @@ public final class SharingModel {
             let token = try await token(interactive: isInteractive)
             let report = try await store.syncSharedLedger(accessToken: token)
             let at = now()
-            memory.recordSync(at: at, report: report, folder: shared.folder)
-            lastSyncAt = at
-            lastSyncLines = syncReportLines(report)
+            // A sync whose files were forgotten while it ran is not shown as the last one.
+            if memory.recordSync(at: at, report: report, folder: shared.folder) {
+                lastSyncAt = at
+                lastSyncLines = syncReportLines(report)
+            }
             syncProblem = nil
             needsSignIn = false
             logStops(report)
