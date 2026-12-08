@@ -12,7 +12,7 @@ use crate::error::StoreError;
 use crate::rekey;
 
 /// The schema this build runs.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// The revision that renames planned rows and starters to the ids every device gives them,
 /// in Rust after its script (`crate::rekey`).
@@ -30,6 +30,11 @@ const REVISIONS: &[(i64, &str)] = &[
     (2, include_str!("../../../db/sqlite/0002_import.sql")),
     (3, include_str!("../../../db/sqlite/0003_shared_ids.sql")),
     (4, include_str!("../../../db/sqlite/0004_counts.sql")),
+    (
+        5,
+        include_str!("../../../db/sqlite/0005_sync_positions.sql"),
+    ),
+    (6, include_str!("../../../db/sqlite/0006_shared_ledger.sql")),
 ];
 
 /// Brings an open connection up to [`SCHEMA_VERSION`].

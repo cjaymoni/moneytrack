@@ -143,6 +143,24 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// Restoring the backup would send the members of the shared ledger this device is in
+    /// rows they may never have had: another device's unsent rows, or, from a backup taken
+    /// outside this ledger, every row this device wrote. Nothing was written: tell the person how many, and
+    /// call `restore_sharing_unsent` if they agree.
+    #[error("restoring would send this shared ledger {} its members may never have had", rows_text(*.rows))]
+    WouldShare {
+        /// How many rows would go out.
+        rows: u32,
+    },
+
+    /// A restore went through, but telling the screens failed: the ledger is the backup's,
+    /// and screens already open may still show the old one until they read it again.
+    #[error("the backup was restored, but the screens were not told: {reason}")]
+    RestoredNotShown {
+        /// Why telling them failed.
+        reason: String,
+    },
+
     /// The database lock was left poisoned by a thread that failed holding it.
     #[error("the database lock is poisoned: a thread failed while holding it")]
     LockPoisoned,
@@ -215,6 +233,10 @@ impl From<DeviceError> for StoreError {
                 entity: entity.to_owned(),
                 reason,
             },
+            DeviceError::WouldShare { rows } => Self::WouldShare {
+                rows: u32::try_from(rows).unwrap_or(u32::MAX),
+            },
+            DeviceError::RestoredNotShown { reason } => Self::RestoredNotShown { reason },
             DeviceError::LockPoisoned => Self::LockPoisoned,
             DeviceError::Closed => Self::Closed,
         }
@@ -801,4 +823,13 @@ pub(crate) fn category_out(category: &Category) -> Result<CategoryDto, StoreErro
 /// Renders a transaction row outward.
 pub(crate) fn transaction_out(transaction: &Transaction) -> Result<TransactionDto, StoreError> {
     TransactionDto::from_core(transaction).map_err(Into::into)
+}
+
+/// "1 row" or "3 rows", for [`StoreError::WouldShare`].
+fn rows_text(rows: u32) -> String {
+    if rows == 1 {
+        "1 row".to_owned()
+    } else {
+        format!("{rows} rows")
+    }
 }

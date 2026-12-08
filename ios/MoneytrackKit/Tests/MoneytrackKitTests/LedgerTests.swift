@@ -152,6 +152,25 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(afterRestore, 9_500, "restoring puts back what the backup held, and only that")
     }
 
+    func testARestoreThePersonAgreedToRestoresOntoAnotherPhone() async throws {
+        let ledger = try await Ledger.open(at: path, key: key)
+        let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)
+        let backup = directory.appendingPathComponent("b.mtbackup")
+        let passphrase = "kenkey and fish stew"
+        let written = try await ledger.backUp(to: backup, passphrase: passphrase)
+        let other = try await Ledger.open(
+            at: directory.appendingPathComponent("other.db"),
+            key: Data(repeating: 8, count: LedgerKey.byteCount)
+        )
+
+        let restored = try await other.restoreSharingUnsent(from: backup, passphrase: passphrase)
+
+        XCTAssertEqual(restored, written)
+        let accounts = try await other.accounts()
+        XCTAssertEqual(accounts.map(\.id), [wallet.id])
+        XCTAssertEqual(accounts.first?.sync.deviceId, other.deviceId, "never sent, so it goes out as this phone's")
+    }
+
     func testACountAddsOneAdjustmentThatDeletingTakesBack() async throws {
         let ledger = try await Ledger.open(at: path, key: key)
         let wallet = try await ledger.openAccount(name: "Wallet", kind: .momo, currency: "GHS", openingMinorUnits: 10_000)

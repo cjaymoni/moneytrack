@@ -132,6 +132,25 @@ pub enum StoreError {
         reason: String,
     },
 
+    /// Restoring this backup would send the members of the shared ledger this device is in
+    /// rows they may never have had: rows another device had not sent, which become this
+    /// device's writes, or, from a backup taken outside this ledger, every row this device
+    /// wrote, which a restore sends again. They may never have been meant for these people,
+    /// so the restore stops until the person agrees; nothing was written.
+    #[error("restoring would send this shared ledger {} its members may never have had", rows_text(*.rows))]
+    WouldShare {
+        /// How many rows would go out.
+        rows: usize,
+    },
+
+    /// A restore went through, but telling the screens failed: the ledger is the backup's,
+    /// and screens already open may still show the old one until they read it again.
+    #[error("the backup was restored, but the screens were not told: {reason}")]
+    RestoredNotShown {
+        /// Why telling them failed.
+        reason: String,
+    },
+
     /// The connection lock was left poisoned by a thread that panicked holding it.
     ///
     /// Not recoverable here: the database may be mid-statement, and the honest thing is to
@@ -177,5 +196,31 @@ impl StoreError {
             column,
             reason: reason.to_string(),
         }
+    }
+}
+
+/// "1 row" or "3 rows", for [`StoreError::WouldShare`].
+fn rows_text(rows: usize) -> String {
+    if rows == 1 {
+        "1 row".to_owned()
+    } else {
+        format!("{rows} rows")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StoreError;
+
+    #[test]
+    fn a_restore_that_would_share_counts_rows_in_words() {
+        assert_eq!(
+            StoreError::WouldShare { rows: 1 }.to_string(),
+            "restoring would send this shared ledger 1 row its members may never have had"
+        );
+        assert_eq!(
+            StoreError::WouldShare { rows: 2 }.to_string(),
+            "restoring would send this shared ledger 2 rows its members may never have had"
+        );
     }
 }

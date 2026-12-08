@@ -56,10 +56,18 @@ async fn a_ledger_backs_up_and_restores_onto_another_phone() {
     assert!(written.written_at.ends_with('Z'), "{}", written.written_at);
     assert_eq!(inspected, written);
     assert_eq!(restored, written);
-    assert_eq!(
+    let (restored_accounts, original_accounts) = (
         other.accounts().await.unwrap(),
-        phone.accounts().await.unwrap()
+        phone.accounts().await.unwrap(),
     );
+    assert_eq!(restored_accounts.len(), original_accounts.len());
+    for (restored_account, original) in restored_accounts.iter().zip(&original_accounts) {
+        assert_eq!(restored_account.id, original.id);
+        assert_eq!(restored_account.name, original.name);
+        assert_eq!(restored_account.opening_balance, original.opening_balance);
+        // Never sent from the first phone, so it goes out as this phone's write.
+        assert_eq!(restored_account.sync.device_id, other.device_id());
+    }
     assert_ne!(other.device_id(), phone.device_id());
 }
 
@@ -95,4 +103,64 @@ async fn refusals_cross_as_errors_an_app_can_tell_apart() {
 #[test]
 fn the_form_and_the_store_agree_on_the_shortest_passphrase() {
     assert_eq!(min_passphrase_chars(), 10);
+}
+
+#[tokio::test]
+async fn a_restore_the_person_agreed_to_restores_as_any_other() {
+    let (phone, directory) = store_with(1).await;
+    let account = phone.create_account(account_input(0)).await.unwrap();
+    let backup = path_in(&directory, "moneytrack.backup");
+    let written = phone
+        .back_up(backup.clone(), PASSPHRASE.to_owned())
+        .await
+        .unwrap();
+    let (other, _d) = store_with(2).await;
+
+    let restored = other
+        .restore_sharing_unsent(backup, PASSPHRASE.to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(restored, written);
+    let accounts = other.accounts().await.unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].id, account.id);
+    assert_eq!(accounts[0].sync.device_id, other.device_id());
+}
+
+#[test]
+fn a_restore_that_would_share_rows_crosses_with_how_many() {
+    let crossed = StoreError::from(mt_store::StoreError::WouldShare { rows: 3 });
+
+    assert_eq!(crossed, StoreError::WouldShare { rows: 3 });
+    assert_eq!(
+        crossed.to_string(),
+        "restoring would send this shared ledger 3 rows its members may never have had"
+    );
+    assert_eq!(
+        StoreError::from(mt_store::StoreError::WouldShare { rows: 1 }).to_string(),
+        "restoring would send this shared ledger 1 row its members may never have had"
+    );
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn a_count_too_large_for_the_boundary_saturates() {
+    let crossed = StoreError::from(mt_store::StoreError::WouldShare { rows: usize::MAX });
+
+    assert_eq!(crossed, StoreError::WouldShare { rows: u32::MAX });
+}
+
+#[test]
+fn a_restore_the_screens_were_not_told_of_crosses_as_restored() {
+    let crossed = StoreError::from(mt_store::StoreError::RestoredNotShown {
+        reason: "the database lock is poisoned".to_owned(),
+    });
+
+    assert_eq!(
+        crossed,
+        StoreError::RestoredNotShown {
+            reason: "the database lock is poisoned".to_owned()
+        }
+    );
 }

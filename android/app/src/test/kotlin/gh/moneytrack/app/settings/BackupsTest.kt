@@ -187,10 +187,138 @@ class BackupsTest {
         // Written by the ledger's own clock, so the day is the backup's, not a fixed one.
         assertEquals("Restored. " + backupSummaryText(confirming.summary, utc), restoring.done.value)
         assertTrue(restoring.done.value!!.endsWith(": 1 account and 1 transaction."))
-        assertEquals(ledger.accounts(), other.accounts())
+        assertEquals(ledger.accounts().map { it.id to it.name }, other.accounts().map { it.id to it.name })
+        // Never sent from the first phone, so it goes out as this phone's write.
+        assertTrue(other.accounts().all { it.sync.deviceId == other.deviceId })
         assertNotEquals(ledger.deviceId, other.deviceId)
         assertTrue(directory.resolve("scratch-${ledger.deviceId}").listFiles().orEmpty().isEmpty())
         assertTrue(directory.resolve("scratch-${other.deviceId}").listFiles().orEmpty().isEmpty())
+    }
+
+    /** Restores as a phone in a shared ledger would: refusing until sharing is agreed. */
+    private class InASharedLedger(private val ledger: Ledger, private val rows: UInt) : BackupRestorer {
+        var restored = false
+
+        override suspend fun restore(file: File, passphrase: String, isSharingAgreed: Boolean) {
+            if (!isSharingAgreed) throw StoreException.WouldShare(rows)
+            BackupRestorer.onto(ledger).restore(file, passphrase, isSharingAgreed = true)
+            restored = true
+        }
+    }
+
+    private suspend fun savedBackup(): File {
+        val saved = directory.resolve("shared.mtbackup")
+        phone.open().apply { withOneSpend() }.backUp(saved, passphrase)
+        return saved
+    }
+
+    @Test
+    fun `a phone in a shared ledger asks before sharing a backup's entries, and restores if told to`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val restorer = InASharedLedger(other, 2u)
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-share"), MapStore(), utc, now = { now }, restorer = restorer)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        val confirming = restoring.settled() as BackupStep.Confirming
+
+        restoring.restore()
+
+        assertEquals(BackupStep.ConfirmingShare(confirming.summary, 2u), restoring.settled())
+        assertNull(restoring.problem.value)
+        assertTrue(other.accounts().isEmpty(), "nothing changes before sharing is agreed")
+        restoring.restoreSharing()
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertTrue(restorer.restored)
+        assertEquals("Restored. " + backupSummaryText(confirming.summary, utc), restoring.done.value)
+        assertEquals(1, other.accounts().size)
+        assertTrue(directory.resolve("scratch-share").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `declining to share a backup's entries leaves the phone as it was`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val restorer = InASharedLedger(other, 1u)
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-share"), MapStore(), utc, now = { now }, restorer = restorer)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        restoring.settled()
+        restoring.restore()
+        assertTrue(restoring.settled() is BackupStep.ConfirmingShare)
+
+        restoring.cancel()
+
+        assertEquals(BackupStep.Idle, restoring.step.value)
+        assertTrue(other.accounts().isEmpty())
+        assertTrue(directory.resolve("scratch-share").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `an agreed restore that fails says nothing changed and keeps nothing`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val failing = BackupRestorer { _, _, isSharingAgreed ->
+            if (!isSharingAgreed) throw StoreException.WouldShare(2u)
+            throw StoreException.Database("commit a restore", "disk I/O error")
+        }
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-share"), MapStore(), utc, now = { now }, restorer = failing)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        restoring.settled()
+        restoring.restore()
+        assertTrue(restoring.settled() is BackupStep.ConfirmingShare)
+
+        restoring.restoreSharing()
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertEquals(BackupViewModel.RESTORE_FAILED, restoring.problem.value)
+        assertNull(restoring.done.value)
+        assertTrue(other.accounts().isEmpty())
+        assertTrue(directory.resolve("scratch-share").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a restore the screens were not told of is still a restore`() = runBlocking {
+        val saved = savedBackup()
+        val other = otherPhone.open()
+        val unshown = BackupRestorer { file, passphrase, isSharingAgreed ->
+            BackupRestorer.onto(other).restore(file, passphrase, isSharingAgreed)
+            throw StoreException.RestoredNotShown("the database lock is poisoned")
+        }
+        val restoring = viewModels.keep {
+            BackupViewModel(other, directory.resolve("scratch-unshown"), MapStore(), utc, now = { now }, restorer = unshown)
+        }
+        restoring.picked(pickedFrom(saved))
+        restoring.settled()
+        restoring.unlock(passphrase)
+        val confirming = restoring.settled() as BackupStep.Confirming
+
+        restoring.restore()
+
+        assertEquals(BackupStep.Idle, restoring.settled())
+        assertNull(restoring.problem.value)
+        assertEquals(
+            "Restored. " + backupSummaryText(confirming.summary, utc) + " " + BackupViewModel.RESTORED_NOT_SHOWN,
+            restoring.done.value,
+        )
+        assertEquals(1, other.accounts().size)
+        assertTrue(directory.resolve("scratch-unshown").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `the share warning counts items`() {
+        assertTrue(shareWarning(1u).startsWith("Restoring this backup will send 1 item to"))
+        assertTrue(shareWarning(3u).startsWith("Restoring this backup will send 3 items to"))
     }
 
     // ---------------------------------------------------------------- stopping part way ----

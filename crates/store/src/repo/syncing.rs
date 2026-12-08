@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use mt_core::ids::DeviceId;
 use mt_core::model::{Account, Budget, Category, CategoryRule, RecurringRule, Transaction};
 use mt_sync::row::Row;
+use mt_sync::transport::Refusal;
 use mt_sync::version::{Decision, Local, Version, decide};
 use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
@@ -23,6 +24,9 @@ use crate::sql::{self, Reader};
 
 /// For error messages about the sync columns themselves.
 const ENTITY: &str = "synced row";
+
+/// The kind of schema rule a foreign key is, as [`refused_by_schema`] names it.
+const REFERENCE: &str = "reference";
 
 /// What applying a batch of rows from another device did, counted in copies: a batch that
 /// carries two copies of one row counts each, so the four counts add up to the batch's
@@ -250,6 +254,44 @@ impl Store {
         Ok(marked)
     }
 
+    /// Marks unsent again every row whose last write was this device's, deleted ones
+    /// included, and returns how many were marked. Nothing else about a row changes: it goes
+    /// out as the same write it was, so a device that already has it sees the same copy.
+    ///
+    /// The sync calls this when this device's slot in a shared ledger was emptied or put
+    /// back to an older copy, so that everything this device wrote is in the folder again.
+    ///
+    /// # Errors
+    /// [`StoreError::Database`]; nothing is marked when it fails.
+    pub fn resend_own(&self) -> Result<usize, StoreError> {
+        let device = self.device_id().to_string();
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| StoreError::database("begin marking own rows to resend", &error))?;
+        let mut marked = 0;
+        for synced in Synced::IN_ORDER {
+            marked += transaction
+                .execute(
+                    &format!(
+                        "UPDATE {} SET dirty = 1 WHERE dirty = 0 AND device_id = ?1",
+                        synced.name()
+                    ),
+                    [&device],
+                )
+                .map_err(|error| {
+                    StoreError::database(
+                        format!("mark own {} rows to resend", synced.name()),
+                        &error,
+                    )
+                })?;
+        }
+        transaction
+            .commit()
+            .map_err(|error| StoreError::database("commit marking own rows to resend", &error))?;
+        Ok(marked)
+    }
+
     /// Applies rows sent by another device, all or none.
     ///
     /// Each row is settled against this device's copy by [`decide`]: written if it is new
@@ -267,7 +309,7 @@ impl Store {
     ///
     /// # Errors
     /// Nothing is written on any of these:
-    /// - [`StoreError::Invalid`] for a row the model refuses;
+    /// - [`StoreError::Invalid`] for a row the model refuses, or one the schema refuses;
     /// - [`StoreError::Waiting`] for a row pointing at one this device does not have and
     ///   the batch does not bring, which another device's changes may still bring;
     /// - [`StoreError::Conflict`] for rows two devices made that cannot both stand: a
@@ -346,7 +388,24 @@ impl Store {
         refuse_overlapping_budgets(&transaction, &budgets_written)?;
         transaction
             .commit()
-            .map_err(|error| StoreError::database("commit rows from another device", &error))?;
+            .map_err(|error| match refused_by_schema(&error) {
+                // References between synced tables were checked above, so one that fails
+                // here is from a table kept only on this device — the inbox, a mapping —
+                // pointing at a row the batch changes. The sender did nothing wrong. No path
+                // reaches it today — a synced row keeps its id and is never removed, only
+                // marked deleted — so this guards a later schema, not a known case.
+                Some(REFERENCE) => StoreError::Conflict {
+                    entity: "row from another device",
+                    reason: format!(
+                        "a row kept only on this device points at one the batch changes ({error})"
+                    ),
+                },
+                Some(constraint) => StoreError::Invalid {
+                    entity: "row from another device",
+                    reason: format!("the batch breaks a {constraint} rule of the schema ({error})"),
+                },
+                None => StoreError::database("commit rows from another device", &error),
+            })?;
         drop(connection);
         let tables: Vec<Table> = Synced::IN_ORDER
             .into_iter()
@@ -358,6 +417,141 @@ impl Store {
         }
         Ok(applied)
     }
+}
+
+/// The store as the sync's transport sees it (`mt_sync::transport`): the three calls above,
+/// with a refusal sorted by whether another device's log may still settle it.
+impl mt_sync::transport::Ledger for Store {
+    type Applied = Applied;
+    type Error = StoreError;
+
+    fn device_id(&self) -> DeviceId {
+        Self::device_id(self)
+    }
+
+    fn unsent(&self, most: usize) -> Result<Vec<Row>, StoreError> {
+        Self::unsent(self, most)
+    }
+
+    fn mark_sent(&self, rows: &[Row]) -> Result<usize, StoreError> {
+        Self::mark_sent(self, rows)
+    }
+
+    fn resend_own(&self) -> Result<usize, StoreError> {
+        Self::resend_own(self)
+    }
+
+    fn changed(applied: &Applied) -> bool {
+        applied.inserted > 0 || applied.replaced > 0 || !applied.overwritten.is_empty()
+    }
+
+    fn apply_incoming(&self, rows: &[Row]) -> Result<Applied, Refusal<StoreError>> {
+        Self::apply_incoming(self, rows).map_err(|error| match error {
+            StoreError::Waiting { .. } => Refusal::Waiting(error),
+            StoreError::Conflict { .. } => Refusal::Conflict(error),
+            StoreError::Invalid { .. } => Refusal::Rejected(error),
+            _ => Refusal::Failed(error),
+        })
+    }
+}
+
+/// Makes every unsent row another device wrote this device's own write, stamped a
+/// millisecond after its last write. Returns how many.
+///
+/// A restore calls this inside its transaction. A backup taken on one phone holds the rows
+/// that phone had not sent yet, still under its device id; restored onto another phone they
+/// would go out in that phone's log, and every reader refuses a row its log's device did not
+/// write, stopping that slot for good. Sending them is now this device's write, so it takes
+/// the stamp: the old phone's unsent edits still reach the shared ledger, even if that phone
+/// is gone.
+///
+/// One step past its own write, never the time of the restore: that is enough to win over the
+/// old phone's copy of the same write, and any edit really made after it — on another device,
+/// while the backup sat in a drawer — still wins. Stamped with the restore's time, a stale
+/// backup would undo every later edit to its unsent rows everywhere.
+///
+/// # Errors
+/// [`StoreError::Database`]; the caller's transaction then rolls the restore back.
+pub(crate) fn adopt_unsent(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
+    let device = device.to_string();
+    // Rows no device wrote are never unsent; kept out all the same, as `adopt_all` keeps
+    // them, so they can never be counted as shared.
+    let nobody = mt_core::ids::NO_DEVICE.to_string();
+    let mut adopted = 0;
+    for synced in Synced::IN_ORDER {
+        adopted += connection
+            .execute(
+                &format!(
+                    "UPDATE {} SET updated_at = updated_at + 1, device_id = ?1
+                     WHERE dirty = 1 AND device_id IS NOT ?1 AND device_id IS NOT ?2",
+                    synced.name()
+                ),
+                [&device, &nobody],
+            )
+            .map_err(|error| {
+                StoreError::database(format!("adopt unsent {} rows", synced.name()), &error)
+            })?;
+    }
+    Ok(adopted)
+}
+
+/// How many rows this device wrote, sent or not, deleted or not: every one
+/// [`Store::resend_own`] would send again. A restore resends them all, since it forgets how
+/// far this device's own slot was written.
+///
+/// # Errors
+/// [`StoreError::Database`].
+pub(crate) fn own_rows(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
+    let device = device.to_string();
+    let mut found = 0;
+    for synced in Synced::IN_ORDER {
+        let count: i64 = connection
+            .query_row(
+                &format!(
+                    "SELECT count(*) FROM {} WHERE device_id = ?1",
+                    synced.name()
+                ),
+                [&device],
+                |row| row.get(0),
+            )
+            .map_err(|error| {
+                StoreError::database(format!("count unsent {} rows", synced.name()), &error)
+            })?;
+        found += usize::try_from(count).unwrap_or(usize::MAX);
+    }
+    Ok(found)
+}
+
+/// Makes every row another device wrote, sent or not, this device's own write: stamped a
+/// millisecond after its last write and marked unsent. Rows no device wrote — starters,
+/// untouched planned rows — are left alone, as every device makes them the same way.
+/// Returns how many.
+///
+/// Joining a shared ledger calls this. A ledger can hold rows from another shared ledger it
+/// left, or from a backup of another device; in the new ledger only this device can send
+/// them, and its own rows that point at them would otherwise wait for them for good.
+///
+/// # Errors
+/// [`StoreError::Database`]; the caller's transaction then rolls the join back.
+pub(crate) fn adopt_all(connection: &Connection, device: DeviceId) -> Result<usize, StoreError> {
+    let device = device.to_string();
+    let nobody = mt_core::ids::NO_DEVICE.to_string();
+    let mut adopted = 0;
+    for synced in Synced::IN_ORDER {
+        adopted += connection
+            .execute(
+                &format!(
+                    "UPDATE {} SET updated_at = updated_at + 1, device_id = ?1, dirty = 1
+                     WHERE device_id IS NOT ?1 AND device_id IS NOT ?2",
+                    synced.name()
+                ),
+                [&device, &nobody],
+            )
+            .map_err(|error| {
+                StoreError::database(format!("adopt {} rows", synced.name()), &error)
+            })?;
+    }
+    Ok(adopted)
 }
 
 /// Up to `room` unsent rows of one table, in sending order.
@@ -598,15 +792,41 @@ fn write(connection: &Connection, row: &Row) -> Result<(), StoreError> {
                 row.id()
             ),
         },
-        Failure::Sql(error) => StoreError::database(
-            format!(
-                "write the {} {} from another device",
-                synced.entity(),
-                row.id()
+        Failure::Sql(error) => match refused_by_schema(&error) {
+            Some(constraint) => StoreError::Invalid {
+                entity: synced.entity(),
+                reason: format!(
+                    "{} from another device breaks a {constraint} rule of the schema ({error})",
+                    row.id()
+                ),
+            },
+            None => StoreError::database(
+                format!(
+                    "write the {} {} from another device",
+                    synced.entity(),
+                    row.id()
+                ),
+                &error,
             ),
-            &error,
-        ),
+        },
     })
+}
+
+/// Which kind of schema rule SQLite refused a write for, if it was one a row from another
+/// device can break: a value out of range, a missing column, a reference to nothing, or a
+/// trigger's veto. Each means the row is wrong, not the store, so the slot it came from is
+/// stalled and the others go on.
+fn refused_by_schema(error: &rusqlite::Error) -> Option<&'static str> {
+    let rusqlite::Error::SqliteFailure(failure, _) = error else {
+        return None;
+    };
+    match failure.extended_code {
+        rusqlite::ffi::SQLITE_CONSTRAINT_CHECK => Some("check"),
+        rusqlite::ffi::SQLITE_CONSTRAINT_NOTNULL => Some("not-null"),
+        rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY => Some(REFERENCE),
+        rusqlite::ffi::SQLITE_CONSTRAINT_TRIGGER => Some("trigger"),
+        _ => None,
+    }
 }
 
 /// Whether SQLite refused a write for a unique index: one bank reference, one planned date,

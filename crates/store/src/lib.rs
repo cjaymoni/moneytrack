@@ -71,6 +71,7 @@ pub use repo::inbox::{
 pub use repo::recurring::{
     AHEAD_DAYS, EARLIEST_START_DAYS, MOST_INTERVAL, NewRecurring, TOP_UP_BELOW_DAYS, TopUp,
 };
+pub use repo::shared::SharedLedger;
 pub use repo::snapshot::Snapshot;
 pub use repo::sorting::{LEARNED_PRIORITY, Lesson, MOST_FILED};
 pub use repo::suggest::Suggestion;

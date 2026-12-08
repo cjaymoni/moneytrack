@@ -5,13 +5,14 @@ Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Written 2026-11-10, revision 1;
 ([decisions/0004-no-server.md](decisions/0004-no-server.md)), and again the same day for
 revision 2, statement import on the device; revision 3 (2026-12-05) renames planned rows
 and starter categories to the ids every device gives them; revision 4 (2026-12-05) has an
-adjustment keep the count it settles. Describes the two places the
+adjustment keep the count it settles; revision 5 (2026-12-06) keeps how far each shared-ledger
+slot was read, and revision 6 (2026-12-06) the shared ledger a device belongs to. Describes the two places the
 shape of the data is written down and how they are kept in agreement:
 
 | Where | File | Holds |
 |---|---|---|
 | Rust | `crates/core/src/model.rs`, `enums.rs`, `money.rs`, `ids.rs` | the types every rule reads |
-| Device | `db/sqlite/0001_init.sql`, `0002_import.sql`, `0003_shared_ids.sql`, `0004_counts.sql` | SQLite on the phone or the Mac, one encrypted database per person per device |
+| Device | `db/sqlite/0001_init.sql`, `0002_import.sql`, `0003_shared_ids.sql`, `0004_counts.sql`, `0005_sync_positions.sql`, `0006_shared_ledger.sql` | SQLite on the phone or the Mac, one encrypted database per person per device |
 
 Drawn out in [SCHEMA-DIAGRAM.md](SCHEMA-DIAGRAM.md).
 
@@ -89,6 +90,14 @@ Also on the device:
   arrive before the first pack lands — the ones this tally exists to catch.
 - `sync_state` — the device id every row is stamped with, plus watermarks a later sync would
   resume from. Only the device id is used today.
+- `sync_positions` — for a shared ledger, which start (epoch) of each slot's log this device
+  read and the last entry it applied, its own slot included, so a sync starts after it and
+  notices a slot put back to an older copy. A restore empties it, and the next sync reads
+  every slot from the top. Revision 5.
+- `shared_ledger` — one row or none: the shared ledger this device joined from an
+  invitation, its folder, every slot in it, the slot this device claimed, and the key the
+  slots are sealed under. A backup is written without its row, so the key never leaves the
+  device in one, and a restore leaves the device's own row as it was. Revision 6.
 - `settings` — local preferences that are not ledger data. Nothing uses it yet. Light or
   dark is not kept here, whatever the comment in `0001_init.sql` says: it has to apply before
   the ledger opens, the "would not open" screen included, so Android keeps it in the app's

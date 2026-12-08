@@ -42,6 +42,66 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(backupRefusal(StoreError.Closed, "fallback"), "fallback")
     }
 
+    func testTheShareWarningCountsItemsAsAndroidDoes() {
+        XCTAssertEqual(
+            shareWarning(1),
+            "Restoring this backup will send 1 item to everyone you share this ledger with, and they may not have seen them before."
+        )
+        XCTAssertTrue(shareWarning(3).hasPrefix("Restoring this backup will send 3 items to"))
+    }
+
+    /// Records what a restore logged.
+    private final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        func record(_ line: String) { lock.withLock { lines.append(line) } }
+        var said: [String] { lock.withLock { lines } }
+    }
+
+    func testARestoreThatWouldShareAsksAndGoesAheadOnceAgreed() async {
+        let log = Log()
+        let refusing: @Sendable (Bool) async throws -> Void = { isAgreed in
+            if !isAgreed { throw StoreError.WouldShare(rows: 2) }
+        }
+
+        let asked = await restoreOutcome(isSharingAgreed: false, log: { log.record($0) }, refusing)
+        let agreed = await restoreOutcome(isSharingAgreed: true, log: { log.record($0) }, refusing)
+
+        XCTAssertEqual(asked, .askToShare(rows: 2))
+        XCTAssertEqual(agreed, .restored)
+        XCTAssertTrue(log.said.isEmpty, "asking is not a failure")
+    }
+
+    func testARestoreTheScreensWereNotToldOfIsStillARestoreAndIsLogged() async {
+        let log = Log()
+
+        let outcome = await restoreOutcome(isSharingAgreed: false, log: { log.record($0) }) { _ in
+            throw StoreError.RestoredNotShown(reason: "the database lock is poisoned")
+        }
+
+        XCTAssertEqual(outcome, .restored)
+        XCTAssertEqual(log.said, ["tell the screens about a restore failed: the database lock is poisoned"])
+    }
+
+    func testAFailedRestoreEndsSayingNothingChangedOrTheStoresReason() async {
+        let log = Log()
+
+        let failed = await restoreOutcome(isSharingAgreed: true, log: { log.record($0) }) { _ in
+            throw StoreError.Database(operation: "commit a restore", reason: "disk I/O error")
+        }
+        let refused = await restoreOutcome(isSharingAgreed: false, log: { log.record($0) }) { _ in
+            throw StoreError.Invalid(entity: "backup", reason: "this file is not a Moneytrack backup")
+        }
+        let sharingAgain = await restoreOutcome(isSharingAgreed: true, log: { log.record($0) }) { _ in
+            throw StoreError.WouldShare(rows: 1)
+        }
+
+        XCTAssertEqual(failed, .failed(restoreFailed))
+        XCTAssertEqual(refused, .failed("This file is not a Moneytrack backup."))
+        XCTAssertEqual(sharingAgain, .failed(restoreFailed), "asked once; never twice")
+        XCTAssertEqual(log.said.count, 3)
+    }
+
     func testAnAppearanceTheBuildDoesNotKnowIsAuto() {
         XCTAssertEqual(Appearance(stored: "dark"), .dark)
         XCTAssertEqual(Appearance(stored: nil), .auto)

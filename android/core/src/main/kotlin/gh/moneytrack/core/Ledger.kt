@@ -493,9 +493,19 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
      *
      * @throws uniffi.mt_ffi.StoreException.Unreadable for the wrong passphrase,
      *   [uniffi.mt_ffi.StoreException.Invalid] for a file that is not a backup,
-     *   [uniffi.mt_ffi.StoreException.SchemaTooNew] for one from a newer build.
+     *   [uniffi.mt_ffi.StoreException.SchemaTooNew] for one from a newer build,
+     *   [uniffi.mt_ffi.StoreException.WouldShare] when this phone is in a shared ledger and the
+     *   restore would send its members rows they may never have had: ask, then
+     *   [restoreSharingUnsent].
      */
     suspend fun restore(from: File, passphrase: String): BackupSummaryDto = store.restore(from.absolutePath, passphrase)
+
+    /**
+     * [restore], once the person has agreed that the rows [restore] refused over with
+     * [uniffi.mt_ffi.StoreException.WouldShare] go to the members of this phone's shared ledger.
+     */
+    suspend fun restoreSharingUnsent(from: File, passphrase: String): BackupSummaryDto =
+        store.restoreSharingUnsent(from.absolutePath, passphrase)
 
     /**
      * Closes the ledger's file once the call running now has finished, then this handle.

@@ -9,10 +9,18 @@
 //!
 //! Restoring replaces every table but one: `sync_state`, which holds this installation's
 //! device id. A restored phone stays itself, so a sync between it and the phone the backup
-//! came from cannot mistake one for the other.
+//! came from cannot mistake one for the other. Rows the backup's phone had not sent yet
+//! become this phone's writes, so they go out in this phone's log under its own id. On a
+//! phone in a shared ledger that sends them to its members, so [`Store::restore`] refuses
+//! until the person agrees, through [`Store::restore_sharing_unsent`].
+//!
+//! A restore also empties `sync_positions`. A sync already set up in memory
+//! (`mt_sync::transport::Syncer`) still holds the old positions and would write them back:
+//! build it again from [`Store::sync_positions`] after every restore.
 
 use std::path::Path;
 
+use mt_core::ids::DeviceId;
 use rusqlite::{Connection, OpenFlags};
 use time::OffsetDateTime;
 use unicode_normalization::UnicodeNormalization;
@@ -21,6 +29,7 @@ use crate::change::Table;
 use crate::error::StoreError;
 use crate::migrate::{self, SCHEMA_VERSION};
 use crate::open::Store;
+use crate::repo::syncing;
 use crate::sql;
 
 /// The shortest passphrase a backup is made under.
@@ -39,14 +48,34 @@ const APPLICATION_ID: i32 = 0x4D54_4C42;
 /// The name a backup is attached under while it is written or read.
 const ATTACHED: &str = "backup";
 
-/// Tables a restore leaves as they are: this installation's own identity.
-const KEPT_ON_RESTORE: &[&str] = &["sync_state"];
+/// Tables a restore leaves as they are: this installation's own identity, and the shared
+/// ledger it belongs to.
+const KEPT_ON_RESTORE: &[&str] = &["sync_state", "shared_ledger"];
+
+/// Tables written to a backup empty: the shared ledger's key never leaves the device in one.
+/// A backup may sit in someone's Drive for years; the key would open every slot of the
+/// shared ledger, and a device restored from it is invited again anyway.
+const LEFT_OUT_OF_BACKUP: &[&str] = &["shared_ledger"];
+
+/// Tables a restore empties rather than fills from the backup: how far this device had read
+/// each shared-ledger slot describes the ledger it is replacing. Read again from the top,
+/// the slots bring the restored ledger up to date.
+const EMPTIED_ON_RESTORE: &[&str] = &["sync_positions"];
 
 /// Tables in a backup that are not ledger tables: its own description.
 const BACKUP_ONLY: &[&str] = &["backup_info"];
 
 /// For error messages.
 const ENTITY: &str = "backup";
+
+/// Whether a restore may send rows another device wrote to a shared ledger's members.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sharing {
+    /// Stop instead, with [`StoreError::WouldShare`].
+    Refuse,
+    /// The person has agreed.
+    Agreed,
+}
 
 /// What a backup holds, as shown before it is restored and after it is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,22 +102,28 @@ impl Store {
     /// [`StoreError::Database`] if the export fails.
     pub fn back_up(&self, to: &Path, passphrase: &str) -> Result<BackupSummary, StoreError> {
         let passphrase = checked_passphrase(passphrase)?;
-        let path = path_text(to)?;
+        path_text(to)?;
         if to.exists() {
             return Err(invalid(
                 "a file is already there; a backup never overwrites one",
             ));
         }
+        // Written under another name and only given `to` once finished: the copy holds the
+        // shared ledger's key until it is taken out, and a crash before then must leave
+        // nothing at `to` that the app could take for a backup and send somewhere.
+        let writing = in_progress(to)?;
+        let writing_text = path_text(&writing)?;
         let written_at = sql::to_stored_precision(ENTITY, self.now())?;
         let connection = self.connection()?;
         // SQLite may have made the file before refusing it; nothing was there before.
-        attach(&connection, path, &passphrase).map_err(|error| remove_partial(to, error))?;
+        attach(&connection, writing_text, &passphrase)
+            .map_err(|error| remove_partial(&writing, error))?;
         let written = export(&connection, written_at, self.device_id().to_string());
         let detached = detach(&connection);
         drop(connection);
         match (written, detached) {
-            (Ok(summary), Ok(())) => Ok(summary),
-            (Err(error), _) | (Ok(_), Err(error)) => Err(remove_partial(to, error)),
+            (Ok(summary), Ok(())) => finish(&writing, to).map(|()| summary),
+            (Err(error), _) | (Ok(_), Err(error)) => Err(remove_partial(&writing, error)),
         }
     }
 
@@ -98,10 +133,47 @@ impl Store {
     /// transaction. A backup from an older build is brought up to this one first, in the file
     /// itself, so `from` must be a copy the app made, never the person's own file.
     ///
+    /// Unsent rows another device wrote are stamped as this device's writes, and how far
+    /// this device had read each shared-ledger slot is forgotten. The shared ledger this
+    /// device is in stays as it is, so those rows would go to its members at the next sync,
+    /// even if the backup came from a ledger they never shared. A restore also forgets how
+    /// far this device's own slot was written, so the next sync sends every row this device
+    /// wrote: from a backup taken outside this ledger — before joining it, or in another —
+    /// those are new to its members too. So when this device is in a shared ledger and the
+    /// restore would send its members either, it stops: the app tells the person how many
+    /// rows and, if they agree, calls [`Store::restore_sharing_unsent`]. A backup records
+    /// which shared ledger it was taken in, by folder, never its key.
+    /// Rebuild any `mt_sync::transport::Syncer` from [`Store::sync_positions`] afterwards; one
+    /// kept from before would save the old positions back.
+    ///
     /// # Errors
-    /// As [`inspect_backup`], or [`StoreError::Database`] if the copy fails, in which case the
-    /// ledger is as it was. Once the copy has committed this returns `Ok`.
+    /// As [`inspect_backup`]; [`StoreError::WouldShare`] as above; or
+    /// [`StoreError::Database`] if the copy fails. In each case the ledger is as it was. Once
+    /// the copy has committed the only error is [`StoreError::RestoredNotShown`]: the ledger
+    /// is the backup's, but the screens were not told.
     pub fn restore(&self, from: &Path, passphrase: &str) -> Result<BackupSummary, StoreError> {
+        self.restore_with(from, passphrase, Sharing::Refuse)
+    }
+
+    /// [`Store::restore`], once the person has agreed that rows another device had not sent
+    /// go to the members of the shared ledger this device is in.
+    ///
+    /// # Errors
+    /// As [`Store::restore`], never [`StoreError::WouldShare`].
+    pub fn restore_sharing_unsent(
+        &self,
+        from: &Path,
+        passphrase: &str,
+    ) -> Result<BackupSummary, StoreError> {
+        self.restore_with(from, passphrase, Sharing::Agreed)
+    }
+
+    fn restore_with(
+        &self,
+        from: &Path,
+        passphrase: &str,
+        sharing: Sharing,
+    ) -> Result<BackupSummary, StoreError> {
         let passphrase = normalised(passphrase);
         let path = path_text(from)?;
         let summary = {
@@ -113,16 +185,25 @@ impl Store {
 
         let mut connection = self.connection()?;
         attach(&connection, path, &passphrase)?;
-        let copied = replace_tables(&mut connection);
+        let copied = replace_tables(&mut connection, self.device_id(), sharing);
         // A detach that fails leaves the scratch copy attached, which the next attach clears.
         // It is not the restore's failure: once the copy has committed, the ledger is the
         // backup's, and saying otherwise would leave the screens showing the old one.
         let _still_attached = detach(&connection);
         drop(connection);
         copied?;
-        self.published(&Table::ALL)?;
+        once_restored(self.published(&Table::ALL))?;
         Ok(summary)
     }
+}
+
+/// What telling the screens about a restore that has committed came to. A failure there is
+/// not the restore's: the ledger is already the backup's, and saying the restore failed
+/// would have the app tell the person nothing changed.
+fn once_restored(told: Result<(), StoreError>) -> Result<(), StoreError> {
+    told.map_err(|error| StoreError::RestoredNotShown {
+        reason: error.to_string(),
+    })
 }
 
 /// Reads what a backup holds without changing it or the ledger.
@@ -222,6 +303,19 @@ fn export(
             |_| Ok(()),
         )
         .map_err(|error| StoreError::database("write the backup", &error))?;
+    // Wiped rather than only unlinked, so the key is not left on a free page of the file.
+    connection
+        .execute_batch(&format!("PRAGMA {ATTACHED}.secure_delete = ON;"))
+        .map_err(|error| {
+            StoreError::database("prepare to leave tables out of the backup", &error)
+        })?;
+    for table in LEFT_OUT_OF_BACKUP {
+        connection
+            .execute(&format!("DELETE FROM {ATTACHED}.{}", quoted(table)), [])
+            .map_err(|error| {
+                StoreError::database(format!("leave {table} out of the backup"), &error)
+            })?;
+    }
     let version: i64 = connection
         .query_row("PRAGMA main.user_version", [], |row| row.get(0))
         .map_err(|error| StoreError::database("read the schema revision", &error))?;
@@ -232,16 +326,18 @@ fn export(
             "PRAGMA {ATTACHED}.user_version = {version};
              PRAGMA {ATTACHED}.application_id = {APPLICATION_ID};
              CREATE TABLE {ATTACHED}.backup_info (
-                 id          INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-                 written_at  INTEGER NOT NULL,
-                 device_id   TEXT NOT NULL
+                 id             INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+                 written_at     INTEGER NOT NULL,
+                 device_id      TEXT NOT NULL,
+                 shared_folder  TEXT
              ) STRICT;"
         ))
         .map_err(|error| StoreError::database("describe the backup", &error))?;
     connection
         .execute(
             &format!(
-                "INSERT INTO {ATTACHED}.backup_info (id, written_at, device_id) VALUES (1, ?1, ?2)"
+                "INSERT INTO {ATTACHED}.backup_info (id, written_at, device_id, shared_folder)
+                 VALUES (1, ?1, ?2, (SELECT folder FROM main.shared_ledger))"
             ),
             rusqlite::params![sql::millis_from_instant(ENTITY, written_at)?, device_id],
         )
@@ -252,6 +348,71 @@ fn export(
         accounts: live_count(connection, ATTACHED, "accounts")?,
         transactions: live_count(connection, ATTACHED, "transactions")?,
     })
+}
+
+/// Where a backup bound for `to` is written until it is finished: beside it, so the move
+/// is within one file system, under a name no other backup uses, so two at once cannot
+/// write over each other. A crash leaves `<name>.<id>.incomplete` behind; the apps write
+/// backups into a scratch folder of their own and empty it.
+fn in_progress(to: &Path) -> Result<std::path::PathBuf, StoreError> {
+    let Some(name) = to.file_name() else {
+        return Err(invalid("a backup needs a file name"));
+    };
+    let mut writing = name.to_os_string();
+    writing.push(format!(".{}.incomplete", uuid::Uuid::now_v7().simple()));
+    Ok(to.with_file_name(writing))
+}
+
+/// Gives the finished backup at `writing` the name `to`.
+///
+/// A link where the file system has them: a link refuses a name already taken, so a file
+/// that appeared at `to` meanwhile is never replaced. Where it has none — a memory card,
+/// some network folders — a rename, after looking once more that `to` is free.
+fn finish(writing: &Path, to: &Path) -> Result<(), StoreError> {
+    let named = match std::fs::hard_link(writing, to) {
+        Err(io) if cannot_link(&io) => {
+            if to.exists() {
+                Err(invalid(
+                    "a file is already there; a backup never overwrites one",
+                ))
+            } else {
+                std::fs::rename(writing, to).map_err(|io| StoreError::Database {
+                    operation: "name the finished backup".to_owned(),
+                    reason: io.to_string(),
+                })
+            }
+        }
+        Err(io) if io.kind() == std::io::ErrorKind::AlreadyExists => Err(invalid(
+            "a file is already there; a backup never overwrites one",
+        )),
+        Err(io) => Err(StoreError::Database {
+            operation: "name the finished backup".to_owned(),
+            reason: io.to_string(),
+        }),
+        Ok(()) => Ok(()),
+    };
+    if let Err(error) = named {
+        return Err(remove_partial(writing, error));
+    }
+    if !writing.exists() {
+        // Renamed: nothing left to tidy.
+        return Ok(());
+    }
+    // The backup is whole at `to` by now. If the other name cannot be removed it holds
+    // exactly the same backup, key already taken out, in the app's scratch folder, which the
+    // app empties; failing here would tell the person a backup that exists did not happen.
+    let _left_for_next_time = std::fs::remove_file(writing);
+    Ok(())
+}
+
+/// Whether a link failed because this file system cannot make one, not because of the name.
+fn cannot_link(io: &std::io::Error) -> bool {
+    matches!(
+        io.kind(),
+        std::io::ErrorKind::Unsupported
+            | std::io::ErrorKind::PermissionDenied
+            | std::io::ErrorKind::CrossesDevices
+    )
 }
 
 /// Removes a partial backup after `error`, and says so if even that fails.
@@ -343,7 +504,11 @@ fn live_count(connection: &Connection, schema: &str, table: &str) -> Result<usiz
 /// that a statement line has one. Foreign keys are checked at the commit, so the inserts
 /// need no particular order. Columns are named, not `*`, so a column order that differs between the
 /// two files cannot shift values into the wrong column.
-fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
+fn replace_tables(
+    connection: &mut Connection,
+    device: DeviceId,
+    sharing: Sharing,
+) -> Result<(), StoreError> {
     let tables = ledger_tables(connection)?;
     let columns = tables
         .iter()
@@ -371,6 +536,13 @@ fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
                 StoreError::database(format!("empty {table} for a restore"), &error)
             })?;
     }
+    for table in EMPTIED_ON_RESTORE {
+        transaction
+            .execute(&format!("DELETE FROM main.{}", quoted(table)), [])
+            .map_err(|error| {
+                StoreError::database(format!("empty {table} for a restore"), &error)
+            })?;
+    }
     for (table, names) in &columns {
         let list = names
             .iter()
@@ -387,9 +559,88 @@ fn replace_tables(connection: &mut Connection) -> Result<(), StoreError> {
             )
             .map_err(|error| StoreError::database(format!("restore {table}"), &error))?;
     }
+    // Counted before adopting, which makes the other devices' unsent rows this one's own.
+    let own_new = own_rows_new_to_ledger(&transaction, device)?;
+    let adopted = syncing::adopt_unsent(&transaction, device)?;
+    if let Some(own_new) = own_new {
+        let shared = own_new.saturating_add(adopted);
+        if shared > 0 && sharing == Sharing::Refuse {
+            // Dropped uncommitted: the ledger is as it was.
+            return Err(StoreError::WouldShare { rows: shared });
+        }
+    }
     transaction
         .commit()
         .map_err(|error| StoreError::database("commit a restore", &error))
+}
+
+/// How many of the restored rows this device wrote would go to its shared ledger without
+/// its members having had them, or `None` for a device in no shared ledger. Only counts.
+///
+/// No rows (`Some(0)`) when the backup was taken in this same ledger, its folder recorded
+/// in `backup_info`. Otherwise every one: a restore forgets how far this device's slot was
+/// written, so the next sync sends every row this device wrote, sent or not, and rows sent
+/// to another ledger, or kept from before joining, were never this one's. The rows another
+/// device had not sent are counted apart, as they are adopted.
+fn own_rows_new_to_ledger(
+    connection: &Connection,
+    device: DeviceId,
+) -> Result<Option<usize>, StoreError> {
+    let Some(folder) = shared_folder(
+        connection,
+        "main.shared_ledger",
+        "folder",
+        "look for a shared ledger",
+    )?
+    else {
+        return Ok(None);
+    };
+    if backup_ledger(connection)?.is_some_and(|taken_in| taken_in == folder) {
+        return Ok(Some(0));
+    }
+    syncing::own_rows(connection, device).map(Some)
+}
+
+/// The shared ledger the attached backup was taken in, or `None` for one taken in none, or
+/// by a build that did not record it — which a restore treats as another ledger.
+fn backup_ledger(connection: &Connection) -> Result<Option<String>, StoreError> {
+    let is_recorded: bool = connection
+        .query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM pragma_table_info('backup_info', '{ATTACHED}')
+                                 WHERE name = 'shared_folder')"
+            ),
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| StoreError::database("read the backup's description", &error))?;
+    if !is_recorded {
+        return Ok(None);
+    }
+    shared_folder(
+        connection,
+        &format!("{ATTACHED}.backup_info"),
+        "shared_folder",
+        "read which shared ledger the backup was taken in",
+    )
+}
+
+/// The one folder in `column` of `table`, both this crate's own names, or `None`.
+/// `operation` names the step in an error.
+fn shared_folder(
+    connection: &Connection,
+    table: &str,
+    column: &str,
+    operation: &str,
+) -> Result<Option<String>, StoreError> {
+    use rusqlite::OptionalExtension as _;
+    connection
+        .query_row(&format!("SELECT {column} FROM {table}"), [], |row| {
+            row.get::<_, Option<String>>(0)
+        })
+        .optional()
+        .map(Option::flatten)
+        .map_err(|error| StoreError::database(operation, &error))
 }
 
 /// [tables] in an order that empties each one before any table it points at, read from the
@@ -451,7 +702,9 @@ fn ledger_tables(connection: &Connection) -> Result<Vec<String>, StoreError> {
     Ok(names
         .into_iter()
         .filter(|name| {
-            !KEPT_ON_RESTORE.contains(&name.as_str()) && !BACKUP_ONLY.contains(&name.as_str())
+            !KEPT_ON_RESTORE.contains(&name.as_str())
+                && !EMPTIED_ON_RESTORE.contains(&name.as_str())
+                && !BACKUP_ONLY.contains(&name.as_str())
         })
         .collect())
 }
@@ -485,6 +738,61 @@ fn quoted(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screens_not_told_of_a_restore_is_not_a_failed_restore() {
+        assert_eq!(once_restored(Ok(())), Ok(()));
+        assert_eq!(
+            once_restored(Err(StoreError::LockPoisoned)),
+            Err(StoreError::RestoredNotShown {
+                reason: StoreError::LockPoisoned.to_string()
+            })
+        );
+    }
+
+    /// A distinctive ledger key, to look for byte by byte.
+    const SHARED_KEY: [u8; mt_sync::seal::KEY_LEN] = [0xA7; mt_sync::seal::KEY_LEN];
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_shared_ledgers_key_is_nowhere_in_the_bytes_of_a_backup() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let store = Store::open_with(
+            &directory.path().join("ledger.db"),
+            &[7_u8; crate::open::KEY_LEN],
+            std::sync::Arc::new(crate::clock::SystemClock),
+        )
+        .unwrap();
+        let invitation = mt_sync::invite::Invitation::new(
+            mt_sync::invite::FolderId::new("folder"),
+            vec![mt_sync::transport::SlotId::new("slot-1")],
+            mt_sync::seal::LedgerKey::from_bytes(&SHARED_KEY).unwrap(),
+        )
+        .unwrap();
+        store.join_shared_ledger(&invitation).unwrap();
+        // The real export, into a file with no cipher, so its bytes can be read: the backup
+        // as written, free pages included, before encryption.
+        let plain = directory.path().join("plain.backup");
+        let connection = store.connection().unwrap();
+        connection
+            .execute(
+                &format!("ATTACH DATABASE ?1 AS {ATTACHED} KEY ''"),
+                [plain.to_str().unwrap()],
+            )
+            .unwrap();
+        export(&connection, store.now(), store.device_id().to_string()).unwrap();
+        detach(&connection).unwrap();
+        drop(connection);
+
+        let bytes = std::fs::read(&plain).unwrap();
+        assert!(bytes.len() > 4096, "a whole database was written");
+        assert!(
+            !bytes
+                .windows(SHARED_KEY.len())
+                .any(|window| window == SHARED_KEY),
+            "the key is not on any page of the backup, free ones included"
+        );
+    }
 
     #[test]
     fn the_ledger_empties_every_table_before_the_ones_it_points_at() {

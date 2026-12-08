@@ -1,4 +1,5 @@
 import MoneytrackKit
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -58,9 +59,11 @@ struct SettingsScreen: View {
             }
         }
         .sheet(item: $restoring) { picked in
-            RestoreSheet(picked: picked) { summary in
+            RestoreSheet(picked: picked, onRestored: { summary in
                 done = "Restored. \(summary)"
-            }
+            }, onFailed: { said in
+                problem = said
+            })
         }
         .fileImporter(isPresented: $isPickingBackup, allowedContentTypes: [.data, .item]) { result in
             switch result {
@@ -208,14 +211,22 @@ private struct BackupFile: FileDocument {
 private struct RestoreSheet: View {
     let picked: URL
     let onRestored: (String) -> Void
+    /// The restore failed and is over, as on Android; what to say on Settings.
+    let onFailed: (String) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var passphrase = ""
     /// The passphrase that opened the file, between reading it and restoring it.
     @State private var unlockedWith: String?
     @State private var summary: BackupSummaryDto?
+    /// Rows the restore would send this phone's shared ledger, once it has said so: asking
+    /// whether to go ahead. Nothing has changed yet.
+    @State private var sharingRows: UInt32?
     @State private var problem: String?
     @State private var isBusy = false
+
+    /// Where restore failures are recorded for whoever debugs them.
+    nonisolated private static let log = Logger(subsystem: "gh.moneytrack.app", category: "backups")
 
     var body: some View {
         NavigationStack {
@@ -227,6 +238,12 @@ private struct RestoreSheet: View {
                         Text("Restoring replaces everything on this phone with what the backup holds. What's here now that isn't in the backup will be gone.")
                     }
                     .listRowBackground(Palette.surface)
+                    if let sharingRows {
+                        Section("Share what's in this backup?") {
+                            Text(shareWarning(sharingRows)).foregroundStyle(Palette.ink)
+                        }
+                        .listRowBackground(Palette.surface)
+                    }
                 } else {
                     Section {
                         SecureField("The backup's passphrase", text: $passphrase).textContentType(.password).onSubmit(unlock)
@@ -238,11 +255,20 @@ private struct RestoreSheet: View {
             .paperForm()
             .navigationTitle("Restore")
             .navigationBarTitleDisplayMode(.inline)
-            .formToolbar(save: summary == nil ? "Open" : "Replace everything", isSaving: isBusy,
-                         onCancel: { dismiss() }, onSave: summary == nil ? unlock : restore)
+            .formToolbar(save: saveLabel, isSaving: isBusy, onCancel: { dismiss() }, onSave: saveAction)
             .interactiveDismissDisabled(isBusy)
             .onDisappear { try? FileManager.default.removeItem(at: picked) }
         }
+    }
+
+    private var saveLabel: String {
+        if summary == nil { return "Open" }
+        return sharingRows == nil ? "Replace everything" : "Restore and share"
+    }
+
+    private var saveAction: () -> Void {
+        if summary == nil { return unlock }
+        return sharingRows == nil ? restore : restoreSharing
     }
 
     private func unlock() {
@@ -268,19 +294,44 @@ private struct RestoreSheet: View {
         }
     }
 
-    private func restore() {
+    private func restored(_ summary: BackupSummaryDto) async {
+        unlockedWith = nil
+        await model.reload()
+        onRestored(backupSummaryText(summary, words: model.words))
+        dismiss()
+    }
+
+    private func restore() { restoring(isSharingAgreed: false) }
+
+    private func restoreSharing() { restoring(isSharingAgreed: true) }
+
+    private func restoring(isSharingAgreed: Bool) {
         guard !isBusy, let unlockedWith, let summary, let ledger = model.ledger else { return }
         isBusy = true
         problem = nil
+        let picked = picked
         Task {
-            do {
-                _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
+            let outcome = await restoreOutcome(
+                isSharingAgreed: isSharingAgreed,
+                log: { Self.log.error("\($0, privacy: .private)") }
+            ) { isAgreed in
+                if isAgreed {
+                    _ = try await ledger.restoreSharingUnsent(from: picked, passphrase: unlockedWith)
+                } else {
+                    _ = try await ledger.restore(from: picked, passphrase: unlockedWith)
+                }
+            }
+            switch outcome {
+            case .restored:
+                // Reading the ledger again also covers a restore the screens were not told of.
+                await restored(summary)
+            case .askToShare(let rows):
+                // Nothing changed: ask, keeping the copy and its passphrase for the answer.
+                sharingRows = rows
+            case .failed(let said):
                 self.unlockedWith = nil
-                await model.reload()
-                onRestored(backupSummaryText(summary, words: model.words))
+                onFailed(said)
                 dismiss()
-            } catch {
-                problem = backupRefusal(error, "That backup could not be restored. Nothing on this phone was changed.")
             }
             isBusy = false
         }

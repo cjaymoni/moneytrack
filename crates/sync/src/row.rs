@@ -3,6 +3,7 @@
 use mt_core::model::{
     Account, Budget, Category, CategoryRule, RecurringRule, SyncMeta, Transaction, ValidationError,
 };
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::version::Version;
@@ -11,7 +12,13 @@ use crate::version::Version;
 ///
 /// The inbox, the CSV column mappings and the settings are not here: they describe one
 /// device, not the ledger, and never leave it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Its serde form is what a device's log carries (see [`crate::log`]), written as
+/// `{"table": "transaction", "row": {...}}` with the row in its model's own serde form. That
+/// makes the models' field names part of the format other devices read: renaming one means
+/// a new log format, not a quiet change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "table", content = "row", rename_all = "snake_case")]
 pub enum Row {
     /// A place money sits.
     Account(Account),
