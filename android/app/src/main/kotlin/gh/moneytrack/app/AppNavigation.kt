@@ -14,11 +14,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -60,11 +62,22 @@ import gh.moneytrack.app.settings.BACKUP_SCRATCH
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
 import gh.moneytrack.app.settings.SettingsScreen
+import gh.moneytrack.app.settings.GoogleSettings
+import gh.moneytrack.app.sharing.GoogleSignInHost
+import gh.moneytrack.app.sharing.INVITATION_SCRATCH
+import gh.moneytrack.app.sharing.PlayGoogleAccess
+import gh.moneytrack.app.sharing.SharedLedgerScreen
+import gh.moneytrack.app.sharing.SharedSyncHolder
+import gh.moneytrack.app.sharing.SharingCalls
+import gh.moneytrack.app.sharing.SharingRecords
+import gh.moneytrack.app.sharing.SharingViewModel
+import gh.moneytrack.app.sharing.SignInAgainBar
 import gh.moneytrack.app.theme.MoneytrackTheme
 import gh.moneytrack.app.sorting.SortScreen
 import gh.moneytrack.app.sorting.SortViewModel
 import gh.moneytrack.core.Ledger
 import java.time.LocalDate
+import uniffi.mt_ffi.invitationPassphraseWords
 import java.time.ZoneId
 
 /** Where the app can be. Plain routes: none of them carries more than an id. */
@@ -79,6 +92,7 @@ internal object Route {
     const val IMPORT = "import"
     const val INBOX = "inbox"
     const val SETTINGS = "settings"
+    const val SHARED_LEDGER = "settings/shared-ledger"
     const val ACCOUNT_ID = "accountId"
     const val NEW_ENTRY = "entries/new/{$ACCOUNT_ID}"
     const val TRANSACTION_ID = "transactionId"
@@ -94,7 +108,13 @@ internal object Route {
  * closes by popping, so the predictive back gesture shows where it is going.
  */
 @Composable
-fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: SettingStore, onErase: suspend () -> Unit) {
+fun AppNavigation(
+    ledger: Ledger,
+    appearance: AppearanceSetting,
+    settings: SettingStore,
+    google: PlayGoogleAccess?,
+    onErase: suspend () -> Unit,
+) {
     val navController = rememberNavController()
     // The ledger's ViewModel lives as long as the activity, so the account a person had
     // open is still open when they come back from adding to it.
@@ -102,10 +122,31 @@ fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: Setti
     val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
     val notice by ledgerViewModel.notice.collectAsStateWithLifecycle()
 
+    // The shared ledger's syncing lives as long as the activity, like the ledger's ViewModel:
+    // it syncs whenever the app comes to the front and after changes, whatever is on screen.
+    val googleSettings = remember { GoogleSettings.ofBuild() }
+    val sharingRecords = remember(settings) { SharingRecords(settings) }
+    val syncHolder: SharedSyncHolder = viewModel(factory = viewModelFactory { initializer { SharedSyncHolder(ledger, google, sharingRecords) } })
+    val sync = syncHolder.sync
+    google?.let { GoogleSignInHost(it) }
+    LifecycleStartEffect(sync) {
+        sync?.foregrounded()
+        onStopOrDispose {}
+    }
+    val syncStatus = sync?.status?.collectAsStateWithLifecycle()?.value
+    val needsSignIn = syncStatus?.needsSignIn == true
+
     val current by navController.currentBackStackEntryAsState()
     val place = current?.destination?.route
     Scaffold(
-        bottomBar = { if (place in TOP_LEVEL.map { it.route }) PlacesBar(place, onGo = navController::goTo) },
+        bottomBar = {
+            if (place in TOP_LEVEL.map { it.route }) {
+                Column {
+                    if (needsSignIn && sync != null) SignInAgainBar(onSignIn = { sync.syncNow() })
+                    PlacesBar(place, onGo = navController::goTo)
+                }
+            }
+        },
         // Each screen keeps its own Scaffold and insets; this one only adds the bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
@@ -166,7 +207,27 @@ fun AppNavigation(ledger: Ledger, appearance: AppearanceSetting, settings: Setti
                 val backups: BackupViewModel = viewModel(
                     factory = viewModelFactory { initializer { BackupViewModel(ledger, scratch, settings, ZoneId.systemDefault()) } },
                 )
-                SettingsScreen(appearance, backups, onCategories = { navController.navigate(Route.CATEGORIES) }, onErase = onErase, onBack = { navController.backToLedger() })
+                SettingsScreen(
+                    appearance,
+                    backups,
+                    onCategories = { navController.navigate(Route.CATEGORIES) },
+                    onSharedLedger = { navController.navigate(Route.SHARED_LEDGER) },
+                    isSyncRunning = syncStatus?.isRunning == true,
+                    onErase = onErase,
+                    onBack = { navController.backToLedger() },
+                )
+            }
+            composable(Route.SHARED_LEDGER) {
+                val scratch = LocalContext.current.cacheDir.resolve(INVITATION_SCRATCH)
+                val viewModel: SharingViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            SharingViewModel(SharingCalls.on(ledger), google, sync, sharingRecords, scratch, invitationPassphraseWords().toInt())
+                        }
+                    },
+                )
+                // Opened from Settings, so Back returns there.
+                SharedLedgerScreen(viewModel, googleSettings, onBack = { navController.popBackStack(Route.SETTINGS, inclusive = false) })
             }
             composable(Route.CATEGORIES) {
                 val viewModel: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(ledger) } })

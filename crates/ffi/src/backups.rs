@@ -10,7 +10,7 @@ use std::path::Path;
 use mt_store::{BackupSummary, MIN_PASSPHRASE_CHARS};
 
 use crate::scalar;
-use crate::store::{Store, StoreError, blocking};
+use crate::store::{Store, StoreError, blocking, hold};
 
 /// What a backup holds, read without restoring it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -90,7 +90,10 @@ impl Store {
         passphrase: String,
     ) -> Result<BackupSummaryDto, StoreError> {
         let store = self.device();
+        let lock = self.sharing_lock();
         let summary = blocking("restore a backup", move || {
+            // A sync running meanwhile would save positions the restore just emptied.
+            let _held = hold(&lock);
             store.restore(Path::new(&path), &passphrase)
         })
         .await?;
@@ -108,7 +111,10 @@ impl Store {
         passphrase: String,
     ) -> Result<BackupSummaryDto, StoreError> {
         let store = self.device();
+        let lock = self.sharing_lock();
         let summary = blocking("restore a backup", move || {
+            // A sync running meanwhile would save positions the restore just emptied.
+            let _held = hold(&lock);
             store.restore_sharing_unsent(Path::new(&path), &passphrase)
         })
         .await?;

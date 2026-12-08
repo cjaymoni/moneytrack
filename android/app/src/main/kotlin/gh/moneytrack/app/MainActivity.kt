@@ -148,7 +148,7 @@ private fun Opening(app: MoneytrackApp, onErase: suspend () -> Unit) {
     when (val state = opened) {
         // Opening takes a few milliseconds; a loading screen would only flash.
         Opened.Waiting -> Unit
-        is Opened.Open -> AppNavigation(state.ledger, app.appearance, app.settings, onErase)
+        is Opened.Open -> AppNavigation(state.ledger, app.appearance, app.settings, app.googleAccess, onErase)
         Opened.Refused -> Column(
             Modifier.safeDrawingPadding().padding(Spacing.GUTTER),
             verticalArrangement = Arrangement.spacedBy(Spacing.C4),

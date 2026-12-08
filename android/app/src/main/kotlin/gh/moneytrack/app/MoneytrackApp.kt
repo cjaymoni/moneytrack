@@ -2,8 +2,12 @@ package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.AppearanceSetting
 import gh.moneytrack.app.settings.BACKUP_SCRATCH
+import gh.moneytrack.app.settings.GoogleSettings
 import gh.moneytrack.app.settings.PreferencesStore
 import gh.moneytrack.app.settings.SettingStore
+import gh.moneytrack.app.sharing.INVITATION_SCRATCH
+import gh.moneytrack.app.sharing.PlayGoogleAccess
+import gh.moneytrack.app.sharing.forgetPickerSession
 
 import android.app.Application
 import gh.moneytrack.app.ui.logFailure
@@ -16,6 +20,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -39,6 +44,9 @@ class MoneytrackApp : Application() {
 
     /** The app's own preferences file: the appearance, when the last backup was saved. */
     val settings: SettingStore by lazy { PreferencesStore(getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)) }
+
+    /** Google's sign-in for the shared ledger, or null when this build was made without its settings. */
+    val googleAccess: PlayGoogleAccess? by lazy { GoogleSettings.ofBuild()?.let { PlayGoogleAccess(this) } }
 
     /** Light, dark or following the phone, as chosen in Settings. */
     val appearance: AppearanceSetting by lazy { AppearanceSetting(settings) }
@@ -95,7 +103,19 @@ class MoneytrackApp : Application() {
     }
 
     private val erasure by lazy {
-        Erasure(opening, filesDir.resolve(LEDGER_FILE), cacheDir.resolve(BACKUP_SCRATCH), settings) { LedgerKey.forget(this) }
+        Erasure(
+            opening,
+            filesDir.resolve(LEDGER_FILE),
+            listOf(cacheDir.resolve(BACKUP_SCRATCH), cacheDir.resolve(INVITATION_SCRATCH)),
+            settings,
+            forgetGoogle = ::forgetGoogle,
+        ) { LedgerKey.forget(this) }
+    }
+
+    /** Signs the app out of Google here and clears the Picker's web session, both on the main thread. */
+    private suspend fun forgetGoogle() {
+        googleAccess?.signOut()
+        withContext(Dispatchers.Main) { forgetPickerSession() }
     }
 
     private companion object {

@@ -3,7 +3,8 @@ import os
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings: appearance, backing up and restoring, and erasing everything on this phone.
+/// Settings: appearance, the shared ledger, backing up and restoring, and erasing everything
+/// on this phone.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage(appearanceKey) private var appearance = Appearance.auto.rawValue
@@ -24,6 +25,13 @@ struct SettingsScreen: View {
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
             }
+            Section {
+                NavigationLink("Shared ledger") { SharingScreen() }
+                    .foregroundStyle(Palette.ink)
+            } footer: {
+                Text("Share this ledger with another phone through Google Drive.")
+            }
+            .listRowBackground(Palette.surface)
             Section {
                 Button("Back up now") { isBackingUp = true }.tint(Palette.action)
                 Button("Restore from a backup") { isPickingBackup = true }.tint(Palette.action)
@@ -249,6 +257,11 @@ private struct RestoreSheet: View {
                         SecureField("The backup's passphrase", text: $passphrase).textContentType(.password).onSubmit(unlock)
                     }
                     .listRowBackground(Palette.surface)
+                }
+                // A restore waits for a sync that holds the ledger; say so rather than spin.
+                if isBusy, unlockedWith != nil, model.sharing?.isSyncing == true {
+                    Section { Text(waitingForSync).foregroundStyle(Palette.ink2) }
+                        .listRowBackground(Palette.surface)
                 }
                 FormProblem(text: problem)
             }

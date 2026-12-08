@@ -58,6 +58,13 @@ final class AppModel {
     }
 
     private(set) var ledger: Ledger?
+    /// The shared ledger, once the ledger is open; `nil` in a build without Google settings,
+    /// where the screen says sharing is not set up.
+    private(set) var sharing: SharingModel?
+    /// Google's sign-in, kept for the whole launch so a restored sign-in is reused.
+    private let google = GoogleSignInAccess()
+    /// The build's Google settings, or `nil` when it had no `.env` (`docs/google-setup.md`).
+    static let googleSettings = GoogleSettings(info: Bundle.main.infoDictionary)
     private var shownChecked: [LedgerScope: Set<String>] = [:]
     private var watching: Task<Void, Never>?
     let words = DateWords()
@@ -94,9 +101,16 @@ final class AppModel {
             #endif
             try await opened.topUp(today: Date())
             ledger = opened
+            sharing = Self.googleSettings.map { settings in
+                SharingModel(store: opened.sharing, google: google, settings: settings) { operation, detail in
+                    // The detail may quote a row a person typed, so it stays private.
+                    Self.sharingLog.error("\(operation, privacy: .public) failed: \(detail, privacy: .private)")
+                }
+            }
             await reload()
             phase = .open
             watch(opened)
+            await startSharing()
         } catch {
             phase = .failed("The ledger could not be opened. Nothing in it has changed. (\(error.localizedDescription))")
         }
@@ -105,15 +119,30 @@ final class AppModel {
     private func watch(_ ledger: Ledger) {
         watching?.cancel()
         watching = Task { [weak self] in
-            for await _ in ledger.changes() {
+            for await change in ledger.changes() {
                 await self?.reload()
+                self?.sharing?.noteChange(change)
             }
         }
     }
 
+    /// Brings back the last Google sign-in, then reads the shared ledger and syncs it once,
+    /// silently, as the app opens.
+    private func startSharing() async {
+        guard let sharing else { return }
+        await google.restore()
+        await sharing.refresh()
+        await sharing.syncAutomatically()
+    }
+
+    /// Where sharing failures are recorded for whoever debugs them.
+    nonisolated private static let sharingLog = Logger(subsystem: "gh.moneytrack.app", category: "sharing")
+
     /// Re-reads every screen's figures. A failed read keeps what was shown and says so.
     func reload() async {
         guard let ledger else { return }
+        // A restore can take this phone out of its shared ledger; the status follows.
+        await sharing?.refresh()
         do {
             let now = Date()
             accounts = try await ledger.accounts()
@@ -218,6 +247,12 @@ final class AppModel {
     func eraseEverything() async -> String? {
         watching?.cancel()
         watching = nil
+        // Nothing about sharing outlives the ledger: not the picked folders, the last sync, or
+        // the Google sign-in.
+        sharing?.forgetEverything()
+        SharingMemory().clear()
+        google.signOut()
+        sharing = nil
         let closing = ledger
         ledger = nil
         phase = .opening

@@ -16,7 +16,7 @@
 //! async would be noise.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mt_core::ids::TransferId;
 use mt_core::ids::{AccountId, CategoryId, TxId};
@@ -461,6 +461,11 @@ impl NewTransferDto {
 #[derive(Debug, uniffi::Object)]
 pub struct Store {
     inner: Arc<DeviceStore>,
+    /// Held by every call that reads or rewrites the shared ledger's state as a whole — a
+    /// sync, a join, a leave, a restore — so none runs while another is half done. A sync
+    /// that saved its positions after a restore or a leave would put back what they
+    /// forgot.
+    sharing: Arc<Mutex<()>>,
 }
 
 /// Opens or creates the database at `path`, encrypted under `key`.
@@ -479,13 +484,26 @@ pub async fn open_store(path: String, key: Vec<u8>) -> Result<Arc<Store>, StoreE
         DeviceStore::open(Path::new(&path), &key).map(Arc::new)
     })
     .await?;
-    Ok(Arc::new(Store { inner }))
+    Ok(Arc::new(Store::over(inner)))
 }
 
 impl Store {
     /// The device store underneath, for the other modules that add calls to this handle.
     pub(crate) fn device(&self) -> Arc<DeviceStore> {
         Arc::clone(&self.inner)
+    }
+
+    /// The handle over an open device store.
+    pub(crate) fn over(inner: Arc<DeviceStore>) -> Self {
+        Self {
+            inner,
+            sharing: Arc::new(Mutex::new(())),
+        }
+    }
+
+    /// The lock every call on the shared ledger's state holds; see [`Store`].
+    pub(crate) fn sharing_lock(&self) -> Arc<Mutex<()>> {
+        Arc::clone(&self.sharing)
     }
 }
 
@@ -808,6 +826,15 @@ where
             operation: operation.to_owned(),
         }),
     }
+}
+
+/// Takes the shared-ledger lock from [`Store::sharing_lock`], on the blocking pool.
+///
+/// The lock guards no data, only the order of calls, so a call that panicked while holding
+/// it leaves nothing half written behind it: the next call goes ahead rather than every
+/// sync, leave and restore failing until the app restarts.
+pub(crate) fn hold(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Renders an account row outward.

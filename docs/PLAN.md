@@ -254,9 +254,17 @@ carries such entries over, first, as they were. Rows a backup's device had not s
 become the restoring device's writes, stamped a millisecond after their own last write — not
 at the restore's time, so an edit made elsewhere after the backup still wins — and go out in
 its log under its id. A device whose own slot is damaged still receives, and the sync says why
-it sent nothing; it claims another slot to send again. Claiming a slot is built as described above. Still to come:
-carrying the key to a new device, keeping the shared ledger's folder, slots and key on each
-device, and Drive behind the `Slots` trait. Until the rules below exist, a batch that would make a
+it sent nothing; it claims another slot to send again. Claiming a slot, carrying the key to a new device and keeping the
+shared ledger on each device are built. Drive sits behind the `Slots` trait in `crates/drive`
+(`mt-drive`): plain HTTPS calls to Drive's REST API with an access token the app's own Google
+sign-in hands over, so neither app carries Drive code of its own. The apps reach all of it
+through `mt_ffi::sharing`: found, invite, join, leave, share and sync, with the first sync
+claiming a slot and a sync that finds its slot taken claiming another. Both apps have the
+screens: Google sign-in for `drive.file`, founding and inviting by QR code or sealed file,
+joining with Google's Picker opened in a web view (`shared/google-picker/picker.html`) to pick
+every slot, and a sync when the app comes to the front, on request and 30 seconds after a
+change. Still to confirm on real phones with a real account: that the Picker works inside a
+web view under the `https://localhost` origin. Until the rules below exist, a batch that would make a
 second row for one bank reference or one planned date, or a second live limit on the same
 spending over overlapping dates, is refused whole as a conflict, naming the rows.
 

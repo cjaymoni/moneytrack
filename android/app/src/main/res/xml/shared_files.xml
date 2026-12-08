@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app hands other apps through its FileProvider: only a sealed invitation, on
+     its way to the share sheet. Sealed, it opens only with the words shown once on screen. -->
+<paths>
+    <cache-path name="invitations" path="invitations/" />
+</paths>

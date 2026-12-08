@@ -2,6 +2,7 @@ package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
+import gh.moneytrack.app.sharing.SharingRecords
 import gh.moneytrack.app.ui.logFailure
 import gh.moneytrack.app.ui.reported
 import gh.moneytrack.core.Ledger
@@ -25,13 +26,17 @@ import kotlinx.coroutines.sync.withLock
  * flash still keeps of the old file cannot be read without it.
  *
  * @param opening the app's ledger, opened on first use; the next use after this opens afresh.
+ * @param scratches the cache folders where files wait for a system dialog: backups, invitations.
+ * @param forgetGoogle signs the app out of Google on this phone and clears the Picker's web
+ *   session. Logs its own failures: once the ledger is gone, the erase has happened.
  * @param forgetKey removes the ledger key from the Keystore.
  */
 class Erasure(
     private val opening: Reopening<Ledger>,
     private val ledgerFile: File,
-    private val scratch: File,
+    private val scratches: List<File>,
     private val settings: SettingStore,
+    private val forgetGoogle: suspend () -> Unit,
     private val forgetKey: () -> Unit,
 ) {
     private val lock = Mutex()
@@ -87,10 +92,15 @@ class Erasure(
         Ledger.deleteFiles(ledgerFile)
         forgetKey()
         settings.remove(BackupViewModel.LAST_BACKUP_KEY)
-        // Scratch files are encrypted backups on their way somewhere: one left over is
-        // space, not a leak, so it does not undo an erase that has already happened.
-        if (scratch.exists() && !scratch.deleteRecursively()) {
-            logFailure("remove the backup scratch folder while erasing", IllegalStateException(scratch.name))
+        // The shared ledger went with the file; what was kept about it goes too.
+        SharingRecords(settings).forget()
+        forgetGoogle()
+        // Scratch files are encrypted backups and sealed invitations on their way somewhere:
+        // one left over is space, not a leak, so it does not undo an erase that has happened.
+        for (scratch in scratches) {
+            if (scratch.exists() && !scratch.deleteRecursively()) {
+                logFailure("remove a scratch folder while erasing", IllegalStateException(scratch.name))
+            }
         }
     }
 }

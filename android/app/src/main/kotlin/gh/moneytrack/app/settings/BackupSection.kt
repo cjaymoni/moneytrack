@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import gh.moneytrack.app.insights.Help
 import gh.moneytrack.app.insights.SectionHeading
 import gh.moneytrack.app.plans.Problem
+import gh.moneytrack.app.sharing.waitingText
 import gh.moneytrack.app.ui.Spacing
 import gh.moneytrack.app.ui.launchOr
 import gh.moneytrack.app.ui.savingTo
@@ -50,9 +51,12 @@ const val BACKUPS_HELP =
 /** Said before a restore replaces everything. */
 const val RESTORE_WARNING = "Everything on this phone now will be replaced by what's in the backup. This can't be undone."
 
-/** Backing up and restoring, through the system's own save and open dialogs. */
+/**
+ * Backing up and restoring, through the system's own save and open dialogs. [isSyncRunning]
+ * says a shared-ledger sync holds the ledger, which a restore waits for.
+ */
 @Composable
-fun BackupSection(viewModel: BackupViewModel) {
+fun BackupSection(viewModel: BackupViewModel, isSyncRunning: Boolean) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val lastBackup by viewModel.lastBackup.collectAsStateWithLifecycle()
     val done by viewModel.done.collectAsStateWithLifecycle()
@@ -120,6 +124,7 @@ fun BackupSection(viewModel: BackupViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
                     Text(backupSummaryText(shown.summary, zone))
                     Text(RESTORE_WARNING)
+                    waitingText(isBusy, isSyncRunning)?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
             },
             confirmButton = {
@@ -136,6 +141,7 @@ fun BackupSection(viewModel: BackupViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
                     Text(shareWarning(shown.rows))
                     Text(RESTORE_WARNING)
+                    waitingText(isBusy, isSyncRunning)?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
             },
             confirmButton = {

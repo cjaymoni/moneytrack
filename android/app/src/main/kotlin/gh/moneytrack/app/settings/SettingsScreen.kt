@@ -31,13 +31,18 @@ const val ABOUT_LOCAL =
     "Everything you enter stays on this phone, encrypted. There is no account to sign in to and no server: " +
         "nothing leaves the phone unless you save or share it yourself."
 
-/** The things set once and rarely touched: how it looks, the categories, backups, erasing, and where your money lives. */
+/** Said under "Shared ledger" in Settings. */
+const val SHARED_LEDGER_HELP = "Share this ledger with someone, or between your own phones, through Google Drive."
+
+/** The things set once and rarely touched: how it looks, the categories, sharing, backups, erasing, and where your money lives. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     appearance: AppearanceSetting,
     backups: BackupViewModel,
     onCategories: () -> Unit,
+    onSharedLedger: () -> Unit,
+    isSyncRunning: Boolean,
     onErase: suspend () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -68,7 +73,12 @@ fun SettingsScreen(
                 Help("Add, rename or delete the categories your transactions are filed under.")
                 OutlinedButton(onClick = onCategories) { Text("Manage categories") }
             }
-            BackupSection(backups)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
+                SectionHeading("Shared ledger")
+                Help(SHARED_LEDGER_HELP)
+                OutlinedButton(onClick = onSharedLedger) { Text("Shared ledger") }
+            }
+            BackupSection(backups, isSyncRunning)
             EraseSection(lastBackup, onErase)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.C2)) {
                 SectionHeading("About")

@@ -1,0 +1,5 @@
+// The Google sign-in and Picker settings, from the repository's `.env` (see
+// `docs/google-setup.md`). Optional, so a checkout without one still builds; the app then
+// says sharing is not set up. `.env` must stay plain KEY=value lines: Xcode reads it as
+// build settings.
+#include? "../../.env"

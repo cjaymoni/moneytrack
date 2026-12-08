@@ -1,3 +1,4 @@
+import GoogleSignIn
 import MoneytrackKit
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 struct MoneytrackApp: App {
     @State private var model = AppModel()
     @AppStorage(appearanceKey) private var appearance = Appearance.auto.rawValue
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         Figures.register()
@@ -26,6 +28,12 @@ struct MoneytrackApp: App {
                 .environment(model)
                 .task { await model.start() }
                 .preferredColorScheme(colorScheme)
+                // Google's sign-in returns through the reversed-client URL scheme.
+                .onOpenURL { GIDSignIn.sharedInstance.handle($0) }
+                .onChange(of: scenePhase) { _, phase in
+                    // The phone may have been away for hours: catch up as it comes back.
+                    if phase == .active { Task { await model.sharing?.syncOnForeground() } }
+                }
         }
     }
 }

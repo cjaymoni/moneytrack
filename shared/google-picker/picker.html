@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!--
+  Google's Picker, for the person joining a shared ledger to pick its slot files once.
+
+  Under the drive.file scope this app reaches only files it made or the person picked, and a
+  file another person's app made stays out of reach even once shared (docs/PLAN.md, "Sync").
+  So the joining device opens this page in a web view and the person picks every slot in one
+  go. Both apps bundle this one file: Android from assets, iOS from the app's resources.
+
+  The app loads the page with an https base URL, then calls openPicker(settings) with:
+    token       an access token for drive.file, from the app's own sign-in
+    apiKey      GOOGLE_PICKER_API_KEY
+    appId       GOOGLE_PROJECT_NUMBER
+    fileIds     the slot file ids, from SharedLedgerDto.slotIds
+  The page answers once, through post(): {"action":"picked","ids":[...]},
+  {"action":"cancelled"} or {"action":"failed","reason":"..."}.
+  Android listens on window.MoneytrackPicker.postMessage(text); iOS on
+  window.webkit.messageHandlers.picker.postMessage(text).
+
+  Nothing here is kept or sent anywhere but to Google.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick the shared ledger's files</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; }
+  #status { padding: 24px; color: #555; }
+</style>
+</head>
+<body>
+<p id="status">Opening Google Drive…</p>
+<script>
+  "use strict";
+
+  let answered = false;
+  // Once Google's picker is showing, its own script errors are not failures of the flow: the
+  // person may still pick. Only errors before then end it.
+  let isShowing = false;
+
+  /** Sends the app one answer, and only one. */
+  function post(message) {
+    if (answered) return;
+    answered = true;
+    const text = JSON.stringify(message);
+    if (window.MoneytrackPicker && window.MoneytrackPicker.postMessage) {
+      window.MoneytrackPicker.postMessage(text);
+    } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.picker) {
+      window.webkit.messageHandlers.picker.postMessage(text);
+    }
+  }
+
+  function fail(reason) {
+    post({ action: "failed", reason: String(reason) });
+  }
+
+  /** Whether `settings` holds what the Picker needs, all as text. */
+  function usable(settings) {
+    return settings
+      && typeof settings.token === "string" && settings.token.length > 0
+      && typeof settings.apiKey === "string" && settings.apiKey.length > 0
+      && typeof settings.appId === "string" && settings.appId.length > 0
+      && Array.isArray(settings.fileIds) && settings.fileIds.length > 0
+      && settings.fileIds.every(function (id) { return typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id); });
+  }
+
+  /** Called by the app once the page has loaded. */
+  function openPicker(settings) {
+    if (!usable(settings)) {
+      fail("the app handed the picker incomplete settings");
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://apis.google.com/js/api.js";
+    script.onerror = function () { fail("could not load Google's picker; check the connection"); };
+    script.onload = function () {
+      gapi.load("picker", {
+        callback: function () { show(settings); },
+        onerror: function () { fail("could not load Google's picker"); },
+      });
+    };
+    document.head.appendChild(script);
+  }
+
+  function show(settings) {
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setFileIds(settings.fileIds.join(","))
+      .setMode(google.picker.DocsViewMode.LIST);
+    const picker = new google.picker.PickerBuilder()
+      .addView(view)
+      .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+      .enableFeature(google.picker.Feature.NAV_HIDDEN)
+      .setOAuthToken(settings.token)
+      .setDeveloperKey(settings.apiKey)
+      .setAppId(settings.appId)
+      .setTitle("Select all of the shared ledger's files")
+      .setCallback(function (data) {
+        const action = data[google.picker.Response.ACTION];
+        if (action === google.picker.Action.PICKED) {
+          const ids = (data[google.picker.Response.DOCUMENTS] || [])
+            .map(function (doc) { return doc[google.picker.Document.ID]; });
+          post({ action: "picked", ids: ids });
+        } else if (action === google.picker.Action.CANCEL) {
+          post({ action: "cancelled" });
+        }
+      })
+      .build();
+    document.getElementById("status").textContent = "";
+    isShowing = true;
+    picker.setVisible(true);
+  }
+
+  window.openPicker = openPicker;
+  window.addEventListener("error", function (event) {
+    if (!isShowing) fail(event.message);
+  });
+</script>
+</body>
+</html>
