@@ -46,7 +46,10 @@ class FakeCalls(var shared: SharedLedgerDto? = null) : SharingCalls {
     /** When set, a sync waits for it before answering. */
     var syncGate: CompletableDeferred<Unit>? = null
 
-    /** Run by every sync just before it answers: what happens on the phone while Drive is busy. */
+    /**
+     * Run by every sync just before it answers: what happens on the phone while Drive is busy.
+     * For something that has to wait on the test, use [syncGate].
+     */
     var duringSync: (() -> Unit)? = null
 
     var syncReport: SyncReportDto = report()

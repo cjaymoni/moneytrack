@@ -4,6 +4,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +45,8 @@ class SharedSyncTest {
         assertFalse(sync.status.value.isRunning)
     }
 
+    // These pin "not kept, so not shown". They cannot catch a stale read of the status between
+    // the record and the update: the hook runs before both, and nothing can run between them.
     @Test
     fun `a sync whose files were forgotten while it ran is neither kept nor shown`() = runTest {
         val earlier = LastSync(Instant.parse("2026-12-01T09:00:00Z"), listOf("Received 1 change."))
@@ -57,9 +60,16 @@ class SharedSyncTest {
     }
 
     @Test
-    fun `a sync running when the records are erased shows nothing`() = runTest {
-        calls.duringSync = { records.forget() }
+    fun `a sync running across a leave does not bring the old last sync back`() = runTest {
+        records.recordSync("folder-1", LastSync(Instant.parse("2026-12-01T09:00:00Z"), listOf("Received 1 change.")))
+        calls.syncReport = report(pushed = 2u, received = 1u)
         val sync = syncing()
+        assertNotNull(sync.status.value.last)
+        // As SharingViewModel.leave does, while Drive is still busy with the sync.
+        calls.duringSync = {
+            records.forget()
+            sync.forget()
+        }
         sync.sync(isInteractive = true)
         assertNull(sync.status.value.last)
         assertNull(records.lastSync())

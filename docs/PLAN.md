@@ -289,10 +289,9 @@ for a long while. A slot goes up in 2 MiB pieces, picked up again where a lost c
 it, but is still read whole in one call of at most three minutes, so a slot of tens of MiB on a
 slow connection can keep failing to read; reading in ranges is the fix when it matters.
 Drive has no conditional write, so a device claims a slot by writing an empty log under its id
-into an empty one, waiting five seconds
-and reading it back, moving on if another device's claim landed meanwhile; a slot it cannot
-read is never written over, and a push refuses a slot holding another device's log
-(`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the
+into an empty one, waiting five seconds and reading it back, moving on if another device's
+claim landed meanwhile; a slot it cannot read is never written over, and a push refuses a slot
+holding another device's log (`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the
 project's OAuth clients counts for the others, which Drive appears to do (grants seem to belong to the person
 and the project) but the spike only tried from the desktop client. Nothing we host is
 involved, and at a ledger's size Drive costs nothing. The transport sits behind a

@@ -143,7 +143,7 @@ class SharedSync(
     /** Forgets the last sync and any prompt, on leaving the shared ledger. */
     fun forget() {
         pending?.cancel()
-        mutableStatus.value = SyncStatus(isRunning = mutableStatus.value.isRunning)
+        mutableStatus.update { SyncStatus(isRunning = it.isRunning) }
     }
 
     /**

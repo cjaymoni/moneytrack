@@ -326,6 +326,19 @@ final class SharingModelTests: XCTestCase {
         XCTAssertEqual(memory.lastSyncLines, earlier)
     }
 
+    func testASyncRunningAcrossAnEraseKeepsAndShowsNothing() async {
+        let memory: SharingMemory = memory
+        let model = await sharedModel()
+        store.duringSync = { memory.clear() }
+
+        await model.syncNow()
+
+        XCTAssertNil(model.lastSyncAt)
+        XCTAssertEqual(model.lastSyncLines, [])
+        XCTAssertNil(memory.lastSyncAt)
+        XCTAssertEqual(memory.lastSyncLines, [])
+    }
+
     func testABlockedOrStalledSyncLogsItsReasons() async {
         store.reports = [SyncReportDto(
             pushed: 0, received: 0, overwritten: 0, restarted: false,
@@ -677,6 +690,7 @@ final class FakeSharingStore: SharingStore, @unchecked Sendable {
         set { lock.withLock { queued = newValue } }
     }
     /// Run by every sync just before it answers: what happens on the phone while Drive is busy.
+    /// For something that has to wait on the test, use `gate`.
     var duringSync: (@Sendable () -> Void)? {
         get { lock.withLock { hook } }
         set { lock.withLock { hook = newValue } }

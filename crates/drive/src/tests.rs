@@ -55,6 +55,10 @@ struct State {
     forgets_every_other_question: bool,
     /// How many questions about uploads were asked, for [`State::forgets_every_other_question`].
     questions_asked: usize,
+    /// While set, every piece or question past this many is refused with 400, so a write
+    /// that would never give up fails instead of hanging the test.
+    most_puts: Option<usize>,
+    puts_taken: usize,
     /// How many pieces of an upload to answer 503 to before taking them, keeping nothing.
     pieces_to_fail: usize,
     /// While set, keeps only this much of each piece and asks for the rest.
@@ -276,6 +280,10 @@ fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u
         .unwrap();
     let total: usize = total.parse().unwrap();
     let is_asking = range == "*";
+    state.puts_taken += 1;
+    if state.most_puts.is_some_and(|most| state.puts_taken > most) {
+        return Reply::new(400, b"the write did not give up".to_vec());
+    }
     if !is_asking && state.pieces_to_fail > 0 {
         state.pieces_to_fail -= 1;
         return Reply::new(503, b"{}".to_vec());
@@ -823,6 +831,8 @@ fn a_drive_that_says_it_holds_less_than_before_cannot_keep_the_write_going() {
         let mut state = fake.state.lock().unwrap();
         state.pieces_to_drop = usize::MAX;
         state.forgets_every_other_question = true;
+        // Without the guard this write never ends; fail it with a reason instead of hanging.
+        state.most_puts = Some(100);
     }
 
     // Every piece is cut off. Asked after the first, Drive has it; asked after the second, it
@@ -833,9 +843,10 @@ fn a_drive_that_says_it_holds_less_than_before_cannot_keep_the_write_going() {
         matches!(failed, Err(DriveError::Network { .. })),
         "{failed:?}"
     );
-    // p0 cut off (1), asked: has p0, headway; p1 cut off (1), asked: nothing; p0 again, no
-    // headway past the most said (uncounted, cut off: 2); asked: has p0; p1 cut off (3); asked:
-    // nothing; p0 cut off (4): given up.
+    // p0 cut off (1); asked: has p0, past the most said, so the count restarts (0);
+    // p1 cut off (1); asked: nothing (an answer to asking, uncounted); p0 cut off (2);
+    // asked: has p0 again, no further than said before, so no restart; p1 cut off (3);
+    // asked: nothing; p0 cut off (4): given up.
     assert_eq!(puts(&fake), 2 * (MOST_SETBACKS + 1) + 1);
 }
 
