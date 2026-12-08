@@ -50,8 +50,11 @@ import uniffi.mt_ffi.ReconciledDto
 import uniffi.mt_ffi.RecurringRuleDto
 import uniffi.mt_ffi.RecurringViewDto
 import uniffi.mt_ffi.ReportDto
+import uniffi.mt_ffi.SealedInvitationDto
+import uniffi.mt_ffi.SharedLedgerDto
 import uniffi.mt_ffi.StatementFormat
 import uniffi.mt_ffi.Store
+import uniffi.mt_ffi.SyncReportDto
 import uniffi.mt_ffi.TopUpDto
 import uniffi.mt_ffi.TransactionDto
 import uniffi.mt_ffi.TransactionEditDto
@@ -506,6 +509,40 @@ class Ledger private constructor(private val store: Store) : AutoCloseable {
      */
     suspend fun restoreSharingUnsent(from: File, passphrase: String): BackupSummaryDto =
         store.restoreSharingUnsent(from.absolutePath, passphrase)
+
+    // ------------------------------------------------------------- the shared ledger ----
+    //
+    // Each call that reaches Drive takes an access token for the `drive.file` scope, asked of
+    // Google afresh by the caller; nothing here keeps one. Every failure is a
+    // [uniffi.mt_ffi.ShareException]; `crates/ffi/src/sharing.rs` says which call throws which.
+
+    /** The shared ledger this phone is in, or null. */
+    suspend fun sharedLedger(): SharedLedgerDto? = store.sharedLedger()
+
+    /** Makes a new shared ledger in the signed-in person's Drive and puts this phone in it. */
+    suspend fun foundSharedLedger(accessToken: String): SharedLedgerDto = store.foundSharedLedger(accessToken)
+
+    /** The invitation as text for a QR code. It holds the ledger key in the clear: show it, never keep it. */
+    suspend fun invitationCode(): String = store.invitationCode()
+
+    /** The invitation sealed under a passphrase made up for it. Takes most of a second. */
+    suspend fun sealInvitation(): SealedInvitationDto = store.sealInvitation()
+
+    /** Joins the shared ledger whose invitation code was scanned. */
+    suspend fun joinSharedLedger(code: String): SharedLedgerDto = store.joinSharedLedger(code)
+
+    /** Joins from a sealed invitation and the passphrase typed for it. Takes most of a second. */
+    suspend fun joinSealedSharedLedger(sealed: ByteArray, passphrase: String): SharedLedgerDto =
+        store.joinSealedSharedLedger(sealed, passphrase)
+
+    /** Leaves the shared ledger; the rows stay here and nothing in Drive changes. */
+    suspend fun leaveSharedLedger() = store.leaveSharedLedger()
+
+    /** Shares the ledger's Drive folder with the Google account at [email]. */
+    suspend fun shareSharedLedger(accessToken: String, email: String) = store.shareSharedLedger(accessToken, email)
+
+    /** Sends this phone's changes and applies every other device's. */
+    suspend fun syncSharedLedger(accessToken: String): SyncReportDto = store.syncSharedLedger(accessToken)
 
     /**
      * Closes the ledger's file once the call running now has finished, then this handle.

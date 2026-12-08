@@ -199,8 +199,15 @@ pure: which copy of a row wins (last write per row, then device id; soft deletes
 like any other) and the shape of a row as it travels (`Row`). `mt-store` depends on it, not
 the other way round: the store reads what this device has not sent (`unsent`), marks it sent
 only if it was not edited since (`mark_sent`), and applies what another device sent
-(`apply_incoming`), all or none. The transport — per-device change logs in a Drive folder the
-person shares, encrypted under a key only the devices hold — is still to come (`docs/PLAN.md`).
+(`apply_incoming`), all or none. The transport is there too: per-device change logs in a Drive
+folder the person shares, sealed under a key only the devices hold, read and written through
+the `Slots` trait so its tests run in memory.
+
+**The Drive crate (phase C).** `crates/drive` (`mt-drive`) is `Slots` over Google Drive's REST
+API, plus making a ledger's folder and sharing it. It speaks HTTPS itself (`ureq` over
+`rustls` with `ring` and Mozilla's root list, so no platform TLS and the same code on both
+phones) and takes an access token per call, which the app's own Google sign-in supplies; it
+keeps no token. `mt_ffi::sharing` puts it together with the store and the sync for the apps.
 
 Nothing generated or built is in source control. `tools/bindings.sh` writes the Swift and
 the Kotlin from the library itself, `tools/ffi-build.sh` assembles the XCFramework, and

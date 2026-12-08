@@ -2,6 +2,7 @@ package gh.moneytrack.app
 
 import gh.moneytrack.app.settings.BackupViewModel
 import gh.moneytrack.app.settings.SettingStore
+import gh.moneytrack.app.sharing.SharingRecords
 import gh.moneytrack.core.Ledger
 import gh.moneytrack.core.LedgerKey
 import java.io.File
@@ -29,8 +30,17 @@ class ErasureTest {
     private val directory: File = Files.createTempDirectory("moneytrack-erase").toFile()
     private val ledgerFile = directory.resolve("ledger.db")
     private val scratch = directory.resolve("cache/backups")
+    private val invitations = directory.resolve("cache/invitations")
+    private var googleForgotten = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val settings = MapStore(mutableMapOf(BackupViewModel.LAST_BACKUP_KEY to "1764684000000", "appearance" to "dark"))
+    private val settings = MapStore(
+        mutableMapOf(
+            BackupViewModel.LAST_BACKUP_KEY to "1764684000000",
+            "appearance" to "dark",
+            SharingRecords.PICKED_FOLDER_KEY to "folder-1",
+            SharingRecords.LAST_SYNC_AT_KEY to "1764684000000",
+        ),
+    )
 
     /** Stands in for the Keystore: a key until it is forgotten, then a new one. */
     private var key = ByteArray(LedgerKey.BYTE_COUNT) { 1 }
@@ -53,7 +63,7 @@ class ErasureTest {
     }
 
     init {
-        erasure = Erasure(opening, ledgerFile, scratch, settings) {
+        erasure = Erasure(opening, ledgerFile, listOf(scratch, invitations), settings, forgetGoogle = { googleForgotten += 1 }) {
             forgottenWhileFileExisted = ledgerFile.exists()
             key = ByteArray(LedgerKey.BYTE_COUNT) { 2 }
         }
@@ -84,13 +94,18 @@ class ErasureTest {
         ledger.openAccount("Wallet", AccountKind.MOMO, "GHS", 10_000)
         scratch.mkdirs()
         scratch.resolve("backup-1.mtbackup").writeText("on its way")
+        invitations.mkdirs()
+        invitations.resolve("moneytrack-invitation.mtinvite").writeText("sealed")
 
         erasure.run()
 
         assertFailsWith<IllegalStateException> { ledger.accounts() }
         assertEquals(false, forgottenWhileFileExisted, "the file goes before the key")
         assertFalse(scratch.exists())
+        assertFalse(invitations.exists(), "a sealed invitation goes too")
+        assertEquals(1, googleForgotten, "the app is signed out of Google here")
         assertNull(settings.values[BackupViewModel.LAST_BACKUP_KEY])
+        assertTrue(SharingRecords.KEYS.none(settings.values::containsKey), "the shared ledger went with the file")
         assertEquals("dark", settings.values["appearance"], "the appearance belongs to the phone")
         // Opens under the new key, which only works because the old file is gone.
         assertTrue(opening.current().await().accounts().isEmpty())
@@ -124,7 +139,7 @@ class ErasureTest {
     fun `an open asked for during an erase waits for it to finish`() = runBlocking {
         Ledger.open(ledgerFile, key).use { it.openAccount("Wallet", AccountKind.MOMO, "GHS", 0) }
         var duringErase: Deferred<Ledger>? = null
-        val waiting = Erasure(opening, ledgerFile, scratch, settings) {
+        val waiting = Erasure(opening, ledgerFile, listOf(scratch, invitations), settings, forgetGoogle = { googleForgotten += 1 }) {
             duringErase = opening.current()
             // The window an open must not use: the file is gone and the old key not yet.
             Thread.sleep(OPEN_WINDOW_MILLIS)
@@ -182,7 +197,7 @@ class ErasureTest {
     @Test
     fun `a key that will not go after the files have leaves a fresh ledger to open`() = runBlocking {
         Ledger.open(ledgerFile, key).use { it.openAccount("Wallet", AccountKind.MOMO, "GHS", 0) }
-        val stuck = Erasure(opening, ledgerFile, scratch, settings) { throw IllegalStateException("the Keystore said no") }
+        val stuck = Erasure(opening, ledgerFile, listOf(scratch, invitations), settings, forgetGoogle = { googleForgotten += 1 }) { throw IllegalStateException("the Keystore said no") }
         erasure = stuck
 
         stuck.eraseAndSay()

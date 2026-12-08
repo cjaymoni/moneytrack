@@ -254,9 +254,17 @@ carries such entries over, first, as they were. Rows a backup's device had not s
 become the restoring device's writes, stamped a millisecond after their own last write — not
 at the restore's time, so an edit made elsewhere after the backup still wins — and go out in
 its log under its id. A device whose own slot is damaged still receives, and the sync says why
-it sent nothing; it claims another slot to send again. Claiming a slot is built as described above. Still to come:
-carrying the key to a new device, keeping the shared ledger's folder, slots and key on each
-device, and Drive behind the `Slots` trait. Until the rules below exist, a batch that would make a
+it sent nothing; it claims another slot to send again. Claiming a slot, carrying the key to a new device and keeping the
+shared ledger on each device are built. Drive sits behind the `Slots` trait in `crates/drive`
+(`mt-drive`): plain HTTPS calls to Drive's REST API with an access token the app's own Google
+sign-in hands over, so neither app carries Drive code of its own. The apps reach all of it
+through `mt_ffi::sharing`: found, invite, join, leave, share and sync, with the first sync
+claiming a slot and a sync that finds its slot taken claiming another. Both apps have the
+screens: Google sign-in for `drive.file`, founding and inviting by QR code or sealed file,
+joining with Google's Picker opened in a web view (`shared/google-picker/picker.html`) to pick
+every slot, and a sync when the app comes to the front, on request and 30 seconds after a
+change. Still to confirm on real phones with a real account: that the Picker works inside a
+web view under the `https://localhost` origin. Until the rules below exist, a batch that would make a
 second row for one bank reference or one planned date, or a second live limit on the same
 spending over overlapping dates, is refused whole as a conflict, naming the rows.
 
@@ -273,15 +281,21 @@ opens the picker showing only those files (`file_ids`, with `allow_multiple`), a
 holds for that person's later sign-ins and devices. Each device claims a free slot, is the
 only one ever to write it, and reads all the others, so no file is written by two devices and
 Drive never sees a conflict; both people can read and rewrite every slot. Adding slots later
-means the other person picks the new ones. Drive has no conditional write, so a device
-claims a slot by writing an empty log under its id into an empty one, waiting five seconds
-and reading it back, moving on if another device's claim landed meanwhile; a slot it cannot
-read is never written over, and a push refuses a slot holding another device's log
-(`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the
-project's OAuth clients counts for the others, which Drive appears to do (grants seem to belong to the person
-and the project) but the spike only tried from the desktop client. Nothing we host is
-involved, and at a ledger's size Drive costs nothing. The transport sits behind a
-trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
+means the other person picks the new ones. Nothing frees a slot yet: leaving keeps it, since
+the others may not have read it all, and a phone erased, reinstalled or replaced claims a new
+one, so a ledger of eight runs out after enough of those and can only be started again. Still
+to build: adding slots, or taking back one every member has read past and nobody has written
+for a long while. A slot goes up in 2 MiB pieces, picked up again where a lost connection left
+it, but is still read whole in one call of at most three minutes, so a slot of tens of MiB on a
+slow connection can keep failing to read; reading in ranges is the fix when it matters.
+Drive has no conditional write, so a device claims a slot by writing an empty log under its id
+into an empty one, waiting five seconds and reading it back, moving on if another device's
+claim landed meanwhile; a slot it cannot read is never written over, and a push refuses a slot
+holding another device's log (`mt_sync::claim`). Still to confirm on a phone: that a grant
+made through one of the project's OAuth clients counts for the others, which Drive appears to
+do (grants seem to belong to the person and the project) but the spike only tried from the
+desktop client. Nothing we host is involved, and at a ledger's size Drive costs nothing. The
+transport sits behind a trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
 refusal it is. *Waiting*: a row points at one in another device's log not yet read (a row
 edited on one device whose parent came from a third), so the transport tries again after
 the other logs. *Conflict*: two devices made rows that cannot both stand — overlapping
@@ -571,7 +585,7 @@ into one "calendar" object, which is precisely what blocks the multi-currency ca
 
 - For the shared ledger: whether an edit lost to a newer one is shown, and how; and what the
   person who removes someone sees happen to the folder.
-- How many slots a shared ledger starts with.
+- How many slots a shared ledger starts with, and how a full one gets more (see Sync).
 - Compacting a log. Every entry stays in its slot for good and the whole slot is rewritten on
   each push, so the upload grows with the ledger's history: fine for years of one household's
   rows, not forever. A device could start a new log holding only each row's latest write once

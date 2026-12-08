@@ -12,7 +12,7 @@ struct YouScreen: View {
 
     /// The screens pushed from here.
     private enum Pushed: String, Hashable {
-        case recurring, categories, sort, spending, trends, settings
+        case recurring, categories, sort, spending, trends, settings, sharing
     }
 
     var body: some View {
@@ -74,6 +74,7 @@ struct YouScreen: View {
                 case .spending: SpendingScreen()
                 case .trends: TrendsScreen()
                 case .settings: SettingsScreen()
+                case .sharing: SharingScreen()
                 }
             }
             #if DEBUG
@@ -83,7 +84,7 @@ struct YouScreen: View {
     }
 
     #if DEBUG
-    /// A debug build launched with `-youOpen recurring|categories|sort|spending|trends|settings|import` opens that screen,
+    /// A debug build launched with `-youOpen recurring|categories|sort|spending|trends|settings|sharing|import` opens that screen,
     /// so screenshots of it can be taken without a tap.
     private func openAtLaunch() {
         switch UserDefaults.standard.string(forKey: "youOpen") {

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/store", "crates/ffi", "crates/sync"]
+members = ["crates/core", "crates/store", "crates/ffi", "crates/sync", "crates/drive"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ publish = false
 mt-core = { path = "crates/core" }
 mt-store = { path = "crates/store" }
 mt-sync = { path = "crates/sync" }
+mt-drive = { path = "crates/drive" }
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 thiserror = "2.0.12"
@@ -48,6 +49,12 @@ zeroize = "1.8.1"
 # Invitations to a shared ledger may be sealed under a passphrase and copied anywhere, so the
 # passphrase is stretched with Argon2id. RustCrypto, pure Rust, as the cipher is.
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+# A shared ledger's slots live in Google Drive, reached over HTTPS from Rust so both apps share
+# one tested client (`crates/drive`); the apps only sign in and hand over an access token.
+# rustls with `ring` rather than ureq's default aws-lc-rs, which is awkward to cross-compile for
+# Android and iOS, and Mozilla's roots built in, so trust does not depend on each phone's store.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]
 # The unsafe policy, stated here once. §3 of docs/ARCHITECTURE.md and the module doc in

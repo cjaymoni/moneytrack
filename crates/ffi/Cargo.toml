@@ -31,7 +31,9 @@ path = "src/bin/uniffi-bindgen.rs"
 # call that touches the database reaches Swift as `await` and Kotlin as `suspend`.
 uniffi = { version = "=0.32.2", features = ["tokio", "cli"] }
 mt-core.workspace = true
+mt-drive.workspace = true
 mt-store.workspace = true
+mt-sync.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true

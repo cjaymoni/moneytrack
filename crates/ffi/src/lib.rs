@@ -22,6 +22,8 @@
 //!   class, and a new variant is a compile error in all three languages rather than a
 //!   silent `else` branch.
 //! - [`scalar`] — ids, money, instants and dates, and how each is spelled.
+//! - [`sharing`] — the shared ledger: founding one in Drive, inviting and joining, and the
+//!   sync, with Drive reached through an access token the app's own sign-in hands over.
 //! - [`zone`] — the user's time zone as a table of offsets, supplied by the platform.
 //! - [`error`] — what the boundary refuses, with the field that caused it.
 //!
@@ -65,6 +67,7 @@ pub mod insights;
 pub mod plans;
 pub mod reports;
 pub mod scalar;
+pub mod sharing;
 pub mod store;
 pub mod upkeep;
 pub mod whatif;

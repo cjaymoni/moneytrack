@@ -76,15 +76,19 @@ struct RootView: View {
     private var tabs: some View {
         TabView(selection: $section) {
             LedgerScreen()
+                .signInStrip()
                 .tabItem { Label("Ledger", systemImage: "line.3.horizontal") }
                 .tag(Section.ledger)
             OutlookScreen()
+                .signInStrip()
                 .tabItem { Label("Outlook", systemImage: "chart.line.flattrend.xyaxis") }
                 .tag(Section.outlook)
             BudgetsScreen()
+                .signInStrip()
                 .tabItem { Label("Budgets", systemImage: "text.alignleft") }
                 .tag(Section.budgets)
             YouScreen()
+                .signInStrip()
                 .tabItem { Label("You", systemImage: "person") }
                 .tag(Section.you)
         }
@@ -95,6 +99,39 @@ struct RootView: View {
             onAdd: { isAdding = true },
             onCheck: { model.checking = model.waiting.first }
         ))
+    }
+}
+
+extension View {
+    /// "Sign in to Google again to keep sharing", above the tab bar, while an automatic sync
+    /// needs the person: they may never open the shared ledger's screen to see it there.
+    func signInStrip() -> some View { modifier(SignInStrip()) }
+}
+
+/// The strip itself, with the button that signs in and syncs.
+private struct SignInStrip: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom) {
+            if let sharing = model.sharing, sharing.needsSignIn {
+                HStack(spacing: 12) {
+                    Text(signInAgainText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.plum)
+                    Spacer(minLength: 0)
+                    Button("Sign in") { Task { await sharing.signInAgain() } }
+                        .font(.subheadline.weight(.bold))
+                        .tint(Palette.plum)
+                        .disabled(sharing.isWorking)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(Palette.plumWash, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+            }
+        }
     }
 }
 

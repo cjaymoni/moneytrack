@@ -3,6 +3,10 @@
 .impeccable/review/
 .impeccable/config.local.json
 
+# The Google sign-in and Picker settings, read by both apps' builds. Copy `.env.example`;
+# see `docs/google-setup.md`. Kept out so they can change without a commit.
+/.env
+
 # Rust build output.
 /target/
 
