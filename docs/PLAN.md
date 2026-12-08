@@ -291,11 +291,11 @@ slow connection can keep failing to read; reading in ranges is the fix when it m
 Drive has no conditional write, so a device claims a slot by writing an empty log under its id
 into an empty one, waiting five seconds and reading it back, moving on if another device's
 claim landed meanwhile; a slot it cannot read is never written over, and a push refuses a slot
-holding another device's log (`mt_sync::claim`). Still to confirm on a phone: that a grant made through one of the
-project's OAuth clients counts for the others, which Drive appears to do (grants seem to belong to the person
-and the project) but the spike only tried from the desktop client. Nothing we host is
-involved, and at a ledger's size Drive costs nothing. The transport sits behind a
-trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
+holding another device's log (`mt_sync::claim`). Still to confirm on a phone: that a grant
+made through one of the project's OAuth clients counts for the others, which Drive appears to
+do (grants seem to belong to the person and the project) but the spike only tried from the
+desktop client. Nothing we host is involved, and at a ledger's size Drive costs nothing. The
+transport sits behind a trait in `crates/sync`, so the tests run without Drive. A refused batch says which kind of
 refusal it is. *Waiting*: a row points at one in another device's log not yet read (a row
 edited on one device whose parent came from a third), so the transport tries again after
 the other logs. *Conflict*: two devices made rows that cannot both stand — overlapping

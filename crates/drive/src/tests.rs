@@ -58,6 +58,7 @@ struct State {
     /// While set, every piece or question past this many is refused with 400, so a write
     /// that would never give up fails instead of hanging the test.
     most_puts: Option<usize>,
+    /// How many pieces and questions have arrived, for [`State::most_puts`].
     puts_taken: usize,
     /// How many pieces of an upload to answer 503 to before taking them, keeping nothing.
     pieces_to_fail: usize,

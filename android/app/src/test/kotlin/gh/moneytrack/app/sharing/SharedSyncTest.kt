@@ -69,6 +69,7 @@ class SharedSyncTest {
         calls.duringSync = {
             records.forget()
             sync.forget()
+            assertTrue(sync.status.value.isRunning, "leaving mid-sync still shows the sync running")
         }
         sync.sync(isInteractive = true)
         assertNull(sync.status.value.last)
