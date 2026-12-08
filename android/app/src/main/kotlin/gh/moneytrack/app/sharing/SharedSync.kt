@@ -192,8 +192,10 @@ class SharedSync(
             report.stalls.forEach { logNote("sync the shared ledger", "stalled: $it") }
             val last = LastSync(now(), syncReportText(report))
             // A sync whose files were forgotten while it ran is not shown as the last one.
-            val shown = if (records.recordSync(shared.folder, last)) last else mutableStatus.value.last
-            mutableStatus.update { it.copy(last = shown, needsSignIn = false, problem = null, offersPickAgain = false) }
+            val isKept = records.recordSync(shared.folder, last)
+            mutableStatus.update {
+                it.copy(last = if (isKept) last else it.last, needsSignIn = false, problem = null, offersPickAgain = false)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (expired: ShareException.SignIn) {

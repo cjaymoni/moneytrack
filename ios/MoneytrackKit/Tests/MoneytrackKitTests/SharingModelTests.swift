@@ -308,6 +308,24 @@ final class SharingModelTests: XCTestCase {
         XCTAssertNil(memory.lastSyncAt)
     }
 
+    func testASyncWhoseFilesWereForgottenWhileItRanIsNeitherKeptNorShown() async {
+        let model = await sharedModel()
+        await model.syncNow()
+        let earlier = model.lastSyncLines
+        XCTAssertNotNil(model.lastSyncAt)
+        let memory: SharingMemory = memory
+        let folder = Self.placed.folder
+        store.duringSync = { memory.forgetPicked(folder: folder) }
+        let unkept = SyncReportDto(pushed: 2, received: 1, overwritten: 0, restarted: false, blocked: nil, stalls: [])
+        store.reports = [unkept]
+        XCTAssertNotEqual(syncReportLines(unkept), earlier)
+
+        await model.syncNow()
+
+        XCTAssertEqual(model.lastSyncLines, earlier, "the last sync kept is still the one shown")
+        XCTAssertEqual(memory.lastSyncLines, earlier)
+    }
+
     func testABlockedOrStalledSyncLogsItsReasons() async {
         store.reports = [SyncReportDto(
             pushed: 0, received: 0, overwritten: 0, restarted: false,
@@ -643,6 +661,7 @@ final class FakeSharingStore: SharingStore, @unchecked Sendable {
     private var failures: [String: Error] = [:]
     private var queued: [SyncReportDto] = []
     private var held: Gate?
+    private var hook: (@Sendable () -> Void)?
 
     var shared: SharedLedgerDto? {
         get { lock.withLock { current } }
@@ -656,6 +675,11 @@ final class FakeSharingStore: SharingStore, @unchecked Sendable {
     var reports: [SyncReportDto] {
         get { lock.withLock { queued } }
         set { lock.withLock { queued = newValue } }
+    }
+    /// Run by every sync just before it answers: what happens on the phone while Drive is busy.
+    var duringSync: (@Sendable () -> Void)? {
+        get { lock.withLock { hook } }
+        set { lock.withLock { hook = newValue } }
     }
     /// When set, every sync waits for it to open.
     var gate: Gate? {
@@ -727,6 +751,7 @@ final class FakeSharingStore: SharingStore, @unchecked Sendable {
     func syncSharedLedger(accessToken: String) async throws -> SyncReportDto {
         try call("sync", "sync \(accessToken)")
         if let gate { await gate.wait() }
+        duringSync?()
         currentRevision += 1
         if let ledger = shared, ledger.ownSlot == nil {
             shared = SharedLedgerDto(folder: ledger.folder, slots: ledger.slots, slotIds: ledger.slotIds, ownSlot: ledger.slotIds.first)

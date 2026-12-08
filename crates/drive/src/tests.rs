@@ -53,6 +53,7 @@ struct State {
     /// While set, every second question loses everything that had arrived, so Drive says it
     /// holds less than it said before, then the truth again once more is sent.
     forgets_every_other_question: bool,
+    /// How many questions about uploads were asked, for [`State::forgets_every_other_question`].
     questions_asked: usize,
     /// How many pieces of an upload to answer 503 to before taking them, keeping nothing.
     pieces_to_fail: usize,
@@ -832,11 +833,10 @@ fn a_drive_that_says_it_holds_less_than_before_cannot_keep_the_write_going() {
         matches!(failed, Err(DriveError::Network { .. })),
         "{failed:?}"
     );
-    assert!(
-        puts(&fake) < 4 * (MOST_SETBACKS + 2),
-        "{} calls",
-        puts(&fake)
-    );
+    // p0 cut off (1), asked: has p0, headway; p1 cut off (1), asked: nothing; p0 again, no
+    // headway past the most said (uncounted, cut off: 2); asked: has p0; p1 cut off (3); asked:
+    // nothing; p0 cut off (4): given up.
+    assert_eq!(puts(&fake), 2 * (MOST_SETBACKS + 1) + 1);
 }
 
 #[test]

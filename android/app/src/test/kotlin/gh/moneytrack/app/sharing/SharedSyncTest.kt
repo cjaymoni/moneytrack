@@ -45,6 +45,27 @@ class SharedSyncTest {
     }
 
     @Test
+    fun `a sync whose files were forgotten while it ran is neither kept nor shown`() = runTest {
+        val earlier = LastSync(Instant.parse("2026-12-01T09:00:00Z"), listOf("Received 1 change."))
+        records.recordSync("folder-1", earlier)
+        calls.syncReport = report(pushed = 2u, received = 1u)
+        calls.duringSync = { records.forgetPicked() }
+        val sync = syncing()
+        sync.sync(isInteractive = true)
+        assertEquals(earlier, sync.status.value.last, "the last sync kept is still the one shown")
+        assertEquals(earlier, records.lastSync())
+    }
+
+    @Test
+    fun `a sync running when the records are erased shows nothing`() = runTest {
+        calls.duringSync = { records.forget() }
+        val sync = syncing()
+        sync.sync(isInteractive = true)
+        assertNull(sync.status.value.last)
+        assertNull(records.lastSync())
+    }
+
+    @Test
     fun `the last sync is there from the start`() = runTest {
         val kept = LastSync(Instant.parse("2026-12-01T09:00:00Z"), listOf("Received 1 change."))
         records.recordSync("folder-1", kept)
