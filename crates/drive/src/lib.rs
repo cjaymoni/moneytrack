@@ -56,8 +56,10 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(180);
 /// piece cut off is sent again from where Drive says it got to rather than from the start.
 /// Drive wants every piece but the last to be a multiple of 256 KiB.
 const UPLOAD_PIECE_BYTES: usize = 2 * 1024 * 1024;
-/// How many times one write picks an upload up again after a piece is cut off, or makes no
-/// headway, before giving up; the next sync then starts a new upload.
+/// How many times in a row one write picks an upload up again after a piece is cut off, or
+/// makes no headway, before giving up; the next sync then starts a new upload. Any headway
+/// starts the count again, so a long upload on a patchy connection is not given up on for
+/// setbacks it recovered from.
 const MOST_SETBACKS: usize = 3;
 /// What Drive answers to a piece of a resumable upload that is not the last: "send more".
 const RESUME_INCOMPLETE: u16 = 308;
@@ -381,26 +383,27 @@ impl Drive {
     }
 
     /// Sends `bytes` to an open upload piece by piece, picking up from where Drive says it got
-    /// to after a piece is cut off, up to [`MOST_SETBACKS`] times.
+    /// to after a piece is cut off, up to [`MOST_SETBACKS`] times in a row. A setback is not
+    /// waited out: the next sync is the slower retry.
     fn send_pieces(&self, slot: &SlotId, session: &str, bytes: &[u8]) -> Result<(), DriveError> {
         let total = bytes.len();
         let mut from = 0;
         let mut setbacks = 0;
+        let mut needs_asking = false;
         loop {
+            let was_asking = needs_asking;
             let progress = match bytes.get(from..) {
-                Some(rest) if !rest.is_empty() => {
+                Some(rest) if !rest.is_empty() && !needs_asking => {
                     let piece = rest.get(..UPLOAD_PIECE_BYTES).unwrap_or(rest);
                     let last = from + piece.len() - 1;
-                    self.put_piece(
-                        slot,
-                        session,
-                        &format!("bytes {from}-{last}/{total}"),
-                        piece,
-                    )?
+                    let range = format!("bytes {from}-{last}/{total}");
+                    self.put_piece(slot, session, &range, piece)?
                 }
-                // Drive has every byte but has not said it is done: ask.
+                // After a piece was cut off, or once Drive has every byte but has not said it
+                // is done: ask how much arrived.
                 _ => self.put_piece(slot, session, &format!("bytes */{total}"), &[])?,
             };
+            needs_asking = false;
             let setback = match progress {
                 Progress::Done => return Ok(()),
                 Progress::Received(received) if received > total => {
@@ -408,8 +411,15 @@ impl Drive {
                 }
                 Progress::Received(received) if received > from => {
                     from = received;
+                    setbacks = 0;
                     continue;
                 }
+                // The answer to asking, after a setback already counted.
+                Progress::Received(received) if was_asking => {
+                    from = received;
+                    continue;
+                }
+                // A piece sent and none of it kept.
                 Progress::Received(received) => {
                     from = received;
                     DriveError::Status {
@@ -418,24 +428,13 @@ impl Drive {
                     }
                 }
                 Progress::Interrupted(error) => {
-                    // Ask how much arrived before sending more.
-                    from = total;
+                    needs_asking = true;
                     error
                 }
             };
             setbacks += 1;
             if setbacks > MOST_SETBACKS {
                 return Err(setback);
-            }
-            if from == total {
-                match self.put_piece(slot, session, &format!("bytes */{total}"), &[])? {
-                    Progress::Done => return Ok(()),
-                    Progress::Received(received) if received <= total => from = received,
-                    Progress::Received(_) => {
-                        return Err(invalid("Drive says it has more of the slot than was sent"));
-                    }
-                    Progress::Interrupted(error) => return Err(error),
-                }
             }
         }
     }

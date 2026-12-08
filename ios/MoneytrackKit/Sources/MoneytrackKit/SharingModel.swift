@@ -279,8 +279,10 @@ public final class SharingModel {
         return token
     }
 
+    /// Syncs only once the folder's files are picked: before then, or after Drive refused
+    /// them, there is nothing this phone can reach, and nothing it would keep.
     private func sync(isInteractive: Bool) async {
-        guard let shared, !isSyncing else { return }
+        guard let shared, !isSyncing, memory.hasPicked(folder: shared.folder) else { return }
         isSyncing = true
         defer {
             isSyncing = false

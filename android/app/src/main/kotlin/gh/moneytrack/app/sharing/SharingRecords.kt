@@ -17,10 +17,10 @@ class SharingRecords(private val store: SettingStore) {
     fun isPicked(folder: String): Boolean = store.read(PICKED_FOLDER_KEY) == folder
 
     /** Remembers that [folder]'s slots are reachable from this phone. */
-    fun markPicked(folder: String) = store.write(PICKED_FOLDER_KEY, folder)
+    fun markPicked(folder: String) = synchronized(WRITING) { store.write(PICKED_FOLDER_KEY, folder) }
 
     /** This phone can no longer reach the files: automatic syncs stop until they are picked again. */
-    fun forgetPicked() = store.remove(PICKED_FOLDER_KEY)
+    fun forgetPicked() = synchronized(WRITING) { store.remove(PICKED_FOLDER_KEY) }
 
     /** The last sync, or null if none has ended since joining. */
     fun lastSync(): LastSync? {
@@ -38,13 +38,15 @@ class SharingRecords(private val store: SettingStore) {
      * ends after its records were cleared and must not write them back.
      */
     fun recordSync(folder: String, last: LastSync) {
-        if (!isPicked(folder)) return
-        store.write(LAST_SYNC_AT_KEY, last.at.toEpochMilli().toString())
-        store.write(LAST_SYNC_SAID_KEY, last.said.joinToString(LINE_BREAK))
+        synchronized(WRITING) {
+            if (!isPicked(folder)) return
+            store.write(LAST_SYNC_AT_KEY, last.at.toEpochMilli().toString())
+            store.write(LAST_SYNC_SAID_KEY, last.said.joinToString(LINE_BREAK))
+        }
     }
 
     /** Forgets everything here, on leaving the shared ledger or erasing the phone. */
-    fun forget() = KEYS.forEach(store::remove)
+    fun forget() = synchronized(WRITING) { KEYS.forEach(store::remove) }
 
     companion object {
         const val PICKED_FOLDER_KEY = "shared_ledger_picked_folder"
@@ -53,6 +55,12 @@ class SharingRecords(private val store: SettingStore) {
 
         /** Every key this keeps, for erasing. */
         val KEYS = listOf(PICKED_FOLDER_KEY, LAST_SYNC_AT_KEY, LAST_SYNC_SAID_KEY)
+
+        /**
+         * Held for every write, across every instance: erase makes its own, and a sync
+         * checking its pick must not record between the check and an erase's forget.
+         */
+        private val WRITING = Any()
 
         /** No sentence this app writes holds one, so it separates them. */
         private const val LINE_BREAK = "\n"

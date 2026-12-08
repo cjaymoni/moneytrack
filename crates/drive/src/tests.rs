@@ -50,6 +50,10 @@ struct State {
     pieces_to_fail: usize,
     /// While set, keeps only this much of each piece and asks for the rest.
     piece_kept: Option<usize>,
+    /// How many pieces of an upload to take and then hang up on without answering.
+    pieces_to_drop: usize,
+    /// Answered as the `Range` of every "send more", instead of what arrived, while set.
+    range_said: Option<String>,
     /// Answered as the upload address instead of the stand-in's own, while set.
     upload_address: Option<String>,
 }
@@ -144,7 +148,11 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
             status,
             body: reply,
             headers: extra,
+            is_dropped,
         } = answer(state, request);
+        if is_dropped {
+            return;
+        }
         let extra: String = extra
             .iter()
             .map(|(name, value)| format!("{name}: {value}\r\n"))
@@ -164,6 +172,8 @@ struct Reply {
     status: u16,
     body: Vec<u8>,
     headers: Vec<(&'static str, String)>,
+    /// Hang up instead of answering.
+    is_dropped: bool,
 }
 
 impl Reply {
@@ -172,6 +182,7 @@ impl Reply {
             status,
             body: body.into(),
             headers: Vec::new(),
+            is_dropped: false,
         }
     }
 
@@ -261,6 +272,11 @@ fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u
         return Reply::new(503, b"{}".to_vec());
     }
     let kept = state.piece_kept;
+    let range_said = state.range_said.clone();
+    let is_dropped = !is_asking && state.pieces_to_drop > 0;
+    if is_dropped {
+        state.pieces_to_drop -= 1;
+    }
     let Some((id, arrived)) = state.uploads.get_mut(session) else {
         return Reply::new(404, b"{}".to_vec());
     };
@@ -270,16 +286,20 @@ fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u
         let keep = kept.unwrap_or(body.len()).min(body.len());
         arrived.extend_from_slice(&body[..keep]);
     }
-    if arrived.len() < total {
+    let mut reply = if arrived.len() < total {
         let reply = Reply::new(RESUME_INCOMPLETE, Vec::new());
-        return match arrived.len() {
-            0 => reply,
-            got => reply.with("Range", format!("bytes=0-{}", got - 1)),
-        };
-    }
-    let (id, contents) = (id.clone(), std::mem::take(arrived));
-    state.files.get_mut(&id).unwrap().1 = contents;
-    Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
+        match (range_said, arrived.len()) {
+            (Some(said), _) => reply.with("Range", said),
+            (None, 0) => reply,
+            (None, got) => reply.with("Range", format!("bytes=0-{}", got - 1)),
+        }
+    } else {
+        let (id, contents) = (id.clone(), std::mem::take(arrived));
+        state.files.get_mut(&id).unwrap().1 = contents;
+        Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
+    };
+    reply.is_dropped = is_dropped;
+    reply
 }
 
 /// Bytes that tell their own positions apart, `len` of them.
@@ -613,6 +633,105 @@ fn drive_keeping_only_part_of_each_piece_still_ends_with_the_whole_slot() {
     drive.write(&slot, &log).unwrap();
 
     assert_eq!(drive.read(&slot).unwrap(), Some(log));
+}
+
+/// How many times the stand-in was asked how much of an upload arrived.
+fn times_asked(fake: &FakeDrive) -> usize {
+    fake.sent()
+        .iter()
+        .filter(|sent| {
+            sent.method == "PUT" && sent.headers["content-range"].starts_with("bytes */")
+        })
+        .count()
+}
+
+#[test]
+fn a_connection_lost_after_a_piece_arrived_goes_on_from_where_drive_got_to() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(2 * UPLOAD_PIECE_BYTES + 7);
+    fake.state.lock().unwrap().pieces_to_drop = 1;
+
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+    assert_eq!(times_asked(&fake), 1);
+    let pieces = fake
+        .sent()
+        .iter()
+        .filter(|sent| sent.method == "PUT")
+        .count();
+    assert_eq!(
+        pieces, 4,
+        "three pieces and one question, nothing sent twice"
+    );
+}
+
+#[test]
+fn a_connection_lost_after_the_last_piece_landed_needs_nothing_sent_again() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(UPLOAD_PIECE_BYTES + 7);
+    fake.state.lock().unwrap().pieces_to_drop = 2;
+
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+    assert_eq!(times_asked(&fake), 2);
+}
+
+#[test]
+fn drive_taking_nothing_ends_the_write_rather_than_sending_forever() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    fake.state.lock().unwrap().piece_kept = Some(0);
+
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+    assert_eq!(
+        failed.unwrap_err(),
+        DriveError::Status {
+            operation: "write a slot",
+            status: RESUME_INCOMPLETE,
+        }
+    );
+    let pieces = fake
+        .sent()
+        .iter()
+        .filter(|sent| sent.method == "PUT")
+        .count();
+    assert_eq!(pieces, MOST_SETBACKS + 1);
+}
+
+#[test]
+fn setbacks_recovered_from_do_not_add_up_to_giving_up() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(3 * UPLOAD_PIECE_BYTES);
+    // Every piece is cut off once after it lands: more setbacks than the limit in all, but
+    // each followed by headway.
+    fake.state.lock().unwrap().pieces_to_drop = 3;
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+}
+
+#[test]
+fn an_account_of_an_upload_that_cannot_be_right_is_refused() {
+    for said in ["garbage", "bytes=5-9", "bytes=0-x", "bytes=0-999999999"] {
+        let fake = FakeDrive::start();
+        let drive = fake.drive();
+        let slot = drive.make_folder(1).unwrap().slots.remove(0);
+        fake.state.lock().unwrap().range_said = Some(said.to_owned());
+
+        let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+        assert!(matches!(failed, Err(DriveError::Invalid { .. })), "{said}");
+    }
 }
 
 #[test]
