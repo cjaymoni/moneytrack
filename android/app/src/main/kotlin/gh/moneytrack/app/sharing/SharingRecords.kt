@@ -32,7 +32,13 @@ class SharingRecords(private val store: SettingStore) {
         return LastSync(Instant.ofEpochMilli(millis), said)
     }
 
-    fun recordSync(last: LastSync) {
+    /**
+     * Keeps [last] as the last sync of [folder], unless that folder's files are no longer
+     * picked: a sync still running when the phone is erased, or when Drive refused the files,
+     * ends after its records were cleared and must not write them back.
+     */
+    fun recordSync(folder: String, last: LastSync) {
+        if (!isPicked(folder)) return
         store.write(LAST_SYNC_AT_KEY, last.at.toEpochMilli().toString())
         store.write(LAST_SYNC_SAID_KEY, last.said.joinToString(LINE_BREAK))
     }

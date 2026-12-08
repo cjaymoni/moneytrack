@@ -28,6 +28,8 @@ struct Sent {
     method: String,
     target: String,
     authorization: Option<String>,
+    /// Every header but the authorization, by lower-case name.
+    headers: BTreeMap<String, String>,
     body: Vec<u8>,
 }
 
@@ -42,6 +44,14 @@ struct State {
     answer: Option<(u16, String)>,
     /// Answered to a read instead of the file, while set: bytes of this many.
     oversized: Option<usize>,
+    /// Open resumable uploads by session: the file and what has arrived.
+    uploads: BTreeMap<String, (String, Vec<u8>)>,
+    /// How many pieces of an upload to answer 503 to before taking them, keeping nothing.
+    pieces_to_fail: usize,
+    /// While set, keeps only this much of each piece and asks for the rest.
+    piece_kept: Option<usize>,
+    /// Answered as the upload address instead of the stand-in's own, while set.
+    upload_address: Option<String>,
 }
 
 /// Drive, on this machine.
@@ -104,6 +114,7 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
         );
         let mut length = 0;
         let mut authorization = None;
+        let mut headers = BTreeMap::new();
         loop {
             let mut line = String::new();
             reader.read_line(&mut line).unwrap();
@@ -115,14 +126,31 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
             match name.to_ascii_lowercase().as_str() {
                 "content-length" => length = value.trim().parse().unwrap(),
                 "authorization" => authorization = Some(value.trim().to_owned()),
-                _ => {}
+                other => {
+                    headers.insert(other.to_owned(), value.trim().to_owned());
+                }
             }
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
-        let (status, reply) = answer(state, &method, &target, authorization, body);
+        let request = Sent {
+            method,
+            target,
+            authorization,
+            headers,
+            body,
+        };
+        let Reply {
+            status,
+            body: reply,
+            headers: extra,
+        } = answer(state, request);
+        let extra: String = extra
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}\r\n"))
+            .collect();
         let head = format!(
-            "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\n\r\n",
+            "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\n{extra}\r\n",
             reply.len()
         );
         if writer.write_all(head.as_bytes()).is_err() || writer.write_all(&reply).is_err() {
@@ -131,53 +159,132 @@ fn serve(stream: TcpStream, state: &Mutex<State>) {
     }
 }
 
-/// What Drive would answer, for the calls this crate makes.
-fn answer(
-    state: &Mutex<State>,
-    method: &str,
-    target: &str,
-    authorization: Option<String>,
+/// What the stand-in answers to one request.
+struct Reply {
+    status: u16,
     body: Vec<u8>,
-) -> (u16, Vec<u8>) {
-    let mut state = state.lock().unwrap();
-    state.sent.push(Sent {
-        method: method.to_owned(),
-        target: target.to_owned(),
-        authorization,
-        body: body.clone(),
-    });
-    if let Some((status, reply)) = state.answer.clone() {
-        return (status, reply.into_bytes());
+    headers: Vec<(&'static str, String)>,
+}
+
+impl Reply {
+    fn new(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+            headers: Vec::new(),
+        }
     }
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+
+    fn with(mut self, name: &'static str, value: String) -> Self {
+        self.headers.push((name, value));
+        self
+    }
+}
+
+/// What Drive would answer, for the calls this crate makes.
+fn answer(state: &Mutex<State>, sent: Sent) -> Reply {
+    let mut state = state.lock().unwrap();
+    state.sent.push(sent.clone());
+    if let Some((status, reply)) = state.answer.clone() {
+        return Reply::new(status, reply);
+    }
+    let Sent {
+        method,
+        target,
+        headers,
+        body,
+        ..
+    } = sent;
+    let (path, query) = target.split_once('?').unwrap_or((&target, ""));
     let path: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    match (method, path.as_slice()) {
+    let missing = || Reply::new(404, br#"{"error":{"code":404}}"#.to_vec());
+    match (method.as_str(), path.as_slice()) {
         ("POST", ["drive", "v3", "files"]) => {
             state.made += 1;
             let id = format!("file{}", state.made);
             let metadata: serde_json::Value = serde_json::from_slice(&body).unwrap();
             state.files.insert(id.clone(), (metadata, Vec::new()));
-            (200, format!(r#"{{"id":"{id}"}}"#).into_bytes())
+            Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
         }
         ("GET", ["drive", "v3", "files", id]) if query == "alt=media" => {
             if let Some(size) = state.oversized {
-                return (200, vec![7; size]);
+                return Reply::new(200, vec![7; size]);
             }
             match state.files.get(*id) {
-                Some((_, contents)) => (200, contents.clone()),
-                None => (404, br#"{"error":{"code":404}}"#.to_vec()),
+                Some((_, contents)) => Reply::new(200, contents.clone()),
+                None => missing(),
             }
+        }
+        ("PATCH", ["upload", "drive", "v3", "files", id])
+            if query.starts_with("uploadType=resumable") =>
+        {
+            if !state.files.contains_key(*id) {
+                return missing();
+            }
+            let session = format!("s{}", state.uploads.len() + 1);
+            state
+                .uploads
+                .insert(session.clone(), ((*id).to_owned(), Vec::new()));
+            let port = headers["host"].rsplit(':').next().unwrap().to_owned();
+            let address = state.upload_address.clone().unwrap_or(format!(
+                "http://127.0.0.1:{port}/upload/drive/v3/files/{id}?uploadType=resumable&upload_id={session}"
+            ));
+            Reply::new(200, Vec::new()).with("Location", address)
         }
         ("PATCH", ["upload", "drive", "v3", "files", id]) => match state.files.get_mut(*id) {
             Some((_, contents)) => {
                 *contents = body;
-                (200, format!(r#"{{"id":"{id}"}}"#).into_bytes())
+                Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
             }
-            None => (404, br#"{"error":{"code":404}}"#.to_vec()),
+            None => missing(),
         },
-        ("POST", ["drive", "v3", "files", _, "permissions"]) => (200, b"{}".to_vec()),
-        _ => (400, b"not a call this crate makes".to_vec()),
+        ("PUT", ["upload", "drive", "v3", "files", _]) => {
+            let session = query.rsplit("upload_id=").next().unwrap().to_owned();
+            take_piece(&mut state, &session, &headers["content-range"], body)
+        }
+        ("POST", ["drive", "v3", "files", _, "permissions"]) => Reply::new(200, b"{}".to_vec()),
+        _ => Reply::new(400, b"not a call this crate makes".to_vec()),
     }
+}
+
+/// Takes one piece of a resumable upload, or answers how much has arrived, as Drive does.
+fn take_piece(state: &mut State, session: &str, content_range: &str, body: Vec<u8>) -> Reply {
+    let (range, total) = content_range
+        .strip_prefix("bytes ")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let total: usize = total.parse().unwrap();
+    let is_asking = range == "*";
+    if !is_asking && state.pieces_to_fail > 0 {
+        state.pieces_to_fail -= 1;
+        return Reply::new(503, b"{}".to_vec());
+    }
+    let kept = state.piece_kept;
+    let Some((id, arrived)) = state.uploads.get_mut(session) else {
+        return Reply::new(404, b"{}".to_vec());
+    };
+    if !is_asking {
+        let from: usize = range.split_once('-').unwrap().0.parse().unwrap();
+        assert_eq!(from, arrived.len(), "a piece starts where the last ended");
+        let keep = kept.unwrap_or(body.len()).min(body.len());
+        arrived.extend_from_slice(&body[..keep]);
+    }
+    if arrived.len() < total {
+        let reply = Reply::new(RESUME_INCOMPLETE, Vec::new());
+        return match arrived.len() {
+            0 => reply,
+            got => reply.with("Range", format!("bytes=0-{}", got - 1)),
+        };
+    }
+    let (id, contents) = (id.clone(), std::mem::take(arrived));
+    state.files.get_mut(&id).unwrap().1 = contents;
+    Reply::new(200, format!(r#"{{"id":"{id}"}}"#))
+}
+
+/// Bytes that tell their own positions apart, `len` of them.
+fn patterned(len: usize) -> Vec<u8> {
+    (0..len).map(|n| u8::try_from(n % 251).unwrap()).collect()
 }
 
 #[test]
@@ -411,6 +518,150 @@ fn what_cannot_be_right_is_refused_before_anything_is_sent() {
 fn an_id_reaches_only_its_own_file() {
     assert_eq!(path_segment("1AbC-d_9").unwrap(), "1AbC-d_9");
     assert_eq!(path_segment("../x?y#z").unwrap(), "..%2Fx%3Fy%23z");
+    for only_dots in [".", "..", "..."] {
+        assert!(
+            matches!(path_segment(only_dots), Err(DriveError::Invalid { .. })),
+            "{only_dots}"
+        );
+    }
+}
+
+#[test]
+fn a_large_slot_goes_up_in_pieces_and_reads_back_whole() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(2 * UPLOAD_PIECE_BYTES + 5);
+
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log.clone()));
+    let sent = fake.sent();
+    let start = sent.iter().find(|sent| sent.method == "PATCH").unwrap();
+    assert!(start.target.contains("uploadType=resumable"));
+    assert_eq!(
+        start.headers["x-upload-content-length"],
+        log.len().to_string()
+    );
+    let pieces: Vec<&Sent> = sent.iter().filter(|sent| sent.method == "PUT").collect();
+    let total = log.len();
+    let last = UPLOAD_PIECE_BYTES * 2;
+    assert_eq!(
+        pieces
+            .iter()
+            .map(|piece| piece.headers["content-range"].clone())
+            .collect::<Vec<_>>(),
+        [
+            format!("bytes 0-{}/{total}", UPLOAD_PIECE_BYTES - 1),
+            format!("bytes {UPLOAD_PIECE_BYTES}-{}/{total}", last - 1),
+            format!("bytes {last}-{}/{total}", total - 1),
+        ]
+    );
+    let bearer = format!("Bearer {TOKEN}");
+    assert!(
+        pieces
+            .iter()
+            .all(|piece| piece.authorization.as_deref() == Some(bearer.as_str()))
+    );
+}
+
+#[test]
+fn a_slot_of_exactly_one_piece_goes_in_one_call() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+
+    drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES)).unwrap();
+
+    let sent = fake.sent();
+    assert!(sent.iter().all(|sent| sent.method != "PUT"));
+    assert!(
+        sent.iter()
+            .any(|sent| sent.target.contains("uploadType=media"))
+    );
+}
+
+#[test]
+fn a_piece_cut_off_is_sent_again_from_where_drive_got_to() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(UPLOAD_PIECE_BYTES + 1000);
+    fake.state.lock().unwrap().pieces_to_fail = MOST_SETBACKS;
+
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+    let asked = fake
+        .sent()
+        .iter()
+        .filter(|sent| {
+            sent.method == "PUT" && sent.headers["content-range"].starts_with("bytes */")
+        })
+        .count();
+    assert_eq!(asked, MOST_SETBACKS, "each setback asks how far it got");
+}
+
+#[test]
+fn drive_keeping_only_part_of_each_piece_still_ends_with_the_whole_slot() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let log = patterned(UPLOAD_PIECE_BYTES + 1000);
+    fake.state.lock().unwrap().piece_kept = Some(UPLOAD_PIECE_BYTES - 256 * 1024);
+
+    drive.write(&slot, &log).unwrap();
+
+    assert_eq!(drive.read(&slot).unwrap(), Some(log));
+}
+
+#[test]
+fn an_upload_that_keeps_failing_gives_up_and_leaves_the_slot_as_it_was() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    drive.write(&slot, b"the old log").unwrap();
+    fake.state.lock().unwrap().pieces_to_fail = MOST_SETBACKS + 1;
+
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+    assert_eq!(failed.unwrap_err(), DriveError::Busy);
+    assert_eq!(drive.read(&slot).unwrap(), Some(b"the old log".to_vec()));
+}
+
+#[test]
+fn an_expired_upload_is_not_read_as_a_missing_slot() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    let port = fake.port;
+    fake.state.lock().unwrap().upload_address = Some(format!(
+        "http://127.0.0.1:{port}/upload/drive/v3/files/file2?uploadType=resumable&upload_id=gone"
+    ));
+
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+    assert_eq!(
+        failed.unwrap_err(),
+        DriveError::Status {
+            operation: "write a slot",
+            status: 404,
+        }
+    );
+}
+
+#[test]
+fn an_upload_address_off_drive_is_refused_before_any_piece_is_sent() {
+    let fake = FakeDrive::start();
+    let drive = fake.drive();
+    let slot = drive.make_folder(1).unwrap().slots.remove(0);
+    fake.state.lock().unwrap().upload_address =
+        Some("https://elsewhere.example/upload?upload_id=s1".to_owned());
+
+    let failed = drive.write(&slot, &patterned(UPLOAD_PIECE_BYTES + 1));
+
+    assert!(matches!(failed, Err(DriveError::Invalid { .. })));
+    assert!(fake.sent().iter().all(|sent| sent.method != "PUT"));
 }
 
 #[test]

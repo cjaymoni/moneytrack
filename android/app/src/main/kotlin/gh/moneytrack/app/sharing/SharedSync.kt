@@ -191,7 +191,7 @@ class SharedSync(
             report.blocked?.let { logNote("sync the shared ledger", "sent nothing: $it") }
             report.stalls.forEach { logNote("sync the shared ledger", "stalled: $it") }
             val last = LastSync(now(), syncReportText(report))
-            records.recordSync(last)
+            records.recordSync(shared.folder, last)
             mutableStatus.update { it.copy(last = last, needsSignIn = false, problem = null, offersPickAgain = false) }
         } catch (cancelled: CancellationException) {
             throw cancelled

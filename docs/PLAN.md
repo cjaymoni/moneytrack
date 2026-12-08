@@ -281,7 +281,11 @@ opens the picker showing only those files (`file_ids`, with `allow_multiple`), a
 holds for that person's later sign-ins and devices. Each device claims a free slot, is the
 only one ever to write it, and reads all the others, so no file is written by two devices and
 Drive never sees a conflict; both people can read and rewrite every slot. Adding slots later
-means the other person picks the new ones. Drive has no conditional write, so a device
+means the other person picks the new ones. Nothing frees a slot yet: leaving keeps it, since
+the others may not have read it all, and a phone erased, reinstalled or replaced claims a new
+one, so a ledger of eight runs out after enough of those and can only be started again. Still
+to build: adding slots, or taking back one every member has read past and nobody has written
+for a long while. Drive has no conditional write, so a device
 claims a slot by writing an empty log under its id into an empty one, waiting five seconds
 and reading it back, moving on if another device's claim landed meanwhile; a slot it cannot
 read is never written over, and a push refuses a slot holding another device's log
@@ -579,7 +583,7 @@ into one "calendar" object, which is precisely what blocks the multi-currency ca
 
 - For the shared ledger: whether an edit lost to a newer one is shown, and how; and what the
   person who removes someone sees happen to the folder.
-- How many slots a shared ledger starts with.
+- How many slots a shared ledger starts with, and how a full one gets more (see Sync).
 - Compacting a log. Every entry stays in its slot for good and the whole slot is rewritten on
   each push, so the upload grows with the ledger's history: fine for years of one household's
   rows, not forever. A device could start a new log holding only each row's latest write once

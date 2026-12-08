@@ -150,9 +150,12 @@ public struct SharingMemory {
     /// What the last sync did, a sentence a line, or `[]`.
     public var lastSyncLines: [String] { defaults.stringArray(forKey: Self.lastSyncLinesKey) ?? [] }
 
-    /// Remembers when a sync went through and what it did, the report's reasons left out: they
-    /// can quote rows, and rows belong in the encrypted ledger, not in settings.
-    public func recordSync(at date: Date, report: SyncReportDto) {
+    /// Remembers when a sync of `folder` went through and what it did, the report's reasons
+    /// left out: they can quote rows, and rows belong in the encrypted ledger, not in settings.
+    /// Nothing is kept once `folder` is no longer picked: a sync still running when the phone
+    /// is erased ends after this was cleared, and must not write it back.
+    public func recordSync(at date: Date, report: SyncReportDto, folder: String) {
+        guard hasPicked(folder: folder) else { return }
         defaults.set(date.timeIntervalSince1970, forKey: Self.lastSyncKey)
         defaults.set(syncReportLines(report.withoutReasons), forKey: Self.lastSyncLinesKey)
     }

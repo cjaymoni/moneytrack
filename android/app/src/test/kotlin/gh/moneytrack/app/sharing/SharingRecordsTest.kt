@@ -25,13 +25,15 @@ class SharingRecordsTest {
     fun `the last sync is kept across launches`() {
         assertNull(records.lastSync())
         val last = LastSync(Instant.parse("2026-12-07T14:05:00Z"), listOf("Sent 1 change.", "Received 2 changes."))
-        records.recordSync(last)
+        records.markPicked("folder-1")
+        records.recordSync("folder-1", last)
         assertEquals(last, SharingRecords(store).lastSync())
     }
 
     @Test
     fun `a sync that said nothing reads back as nothing said`() {
-        records.recordSync(LastSync(Instant.EPOCH, emptyList()))
+        records.markPicked("folder-1")
+        records.recordSync("folder-1", LastSync(Instant.EPOCH, emptyList()))
         assertEquals(LastSync(Instant.EPOCH, emptyList()), records.lastSync())
     }
 
@@ -45,7 +47,7 @@ class SharingRecordsTest {
     fun `forgetting leaves nothing of the shared ledger and the rest alone`() {
         store.values["appearance"] = "dark"
         records.markPicked("folder-1")
-        records.recordSync(LastSync(Instant.EPOCH, listOf("Sent 1 change.")))
+        records.recordSync("folder-1", LastSync(Instant.EPOCH, listOf("Sent 1 change.")))
         records.forget()
         assertEquals(mapOf("appearance" to "dark"), store.values)
     }
@@ -54,9 +56,25 @@ class SharingRecordsTest {
     fun `forgetting the pick keeps the last sync`() {
         val last = LastSync(Instant.EPOCH, listOf("Sent 1 change."))
         records.markPicked("folder-1")
-        records.recordSync(last)
+        records.recordSync("folder-1", last)
         records.forgetPicked()
         assertFalse(records.isPicked("folder-1"))
         assertEquals(last, records.lastSync())
+    }
+
+    @Test
+    fun `a sync that ends after its records were cleared writes nothing back`() {
+        records.markPicked("folder-1")
+        records.forget()
+        records.recordSync("folder-1", LastSync(Instant.EPOCH, listOf("Received 3 changes.")))
+        assertNull(records.lastSync())
+        assertEquals(emptyMap(), store.values)
+    }
+
+    @Test
+    fun `a sync of another folder is not kept as this one's`() {
+        records.markPicked("folder-2")
+        records.recordSync("folder-1", LastSync(Instant.EPOCH, listOf("Received 3 changes.")))
+        assertNull(records.lastSync())
     }
 }

@@ -13,8 +13,9 @@
 //! [`DriveError::SignIn`] tells the app to sign in again.
 //!
 //! Every slot is ciphertext sealed by `mt-sync` before it gets here, so Drive, and anyone it
-//! lets in, sees nothing of the ledger. Nothing is retried here: a failed sync leaves its rows
-//! unsent and the next sync tries again.
+//! lets in, sees nothing of the ledger. Nothing is retried here, with one exception: a large
+//! slot goes up in pieces, and a piece cut off is sent again from where Drive got to. Any
+//! other failure leaves the sync's rows unsent, and the next sync tries again.
 
 #![forbid(unsafe_code)]
 
@@ -44,10 +45,22 @@ const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 /// Slots hold sealed bytes, never anything Drive could preview or convert.
 const SLOT_MIME: &str = "application/octet-stream";
 
-/// The longest wait to connect, and for a whole call: a slot may be 32 MiB on a slow phone
-/// connection.
+/// The longest wait to connect, and for a whole call. A write never sends more than
+/// [`UPLOAD_PIECE_BYTES`] in one call, so this asks about 100 kbit/s of a slow phone
+/// connection; a read takes a whole slot in one call.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const CALL_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// The most a write sends in one call. A larger slot goes up as a resumable upload in pieces of
+/// this size, so a slow connection only has to move one piece inside [`CALL_TIMEOUT`], and a
+/// piece cut off is sent again from where Drive says it got to rather than from the start.
+/// Drive wants every piece but the last to be a multiple of 256 KiB.
+const UPLOAD_PIECE_BYTES: usize = 2 * 1024 * 1024;
+/// How many times one write picks an upload up again after a piece is cut off, or makes no
+/// headway, before giving up; the next sync then starts a new upload.
+const MOST_SETBACKS: usize = 3;
+/// What Drive answers to a piece of a resumable upload that is not the last: "send more".
+const RESUME_INCOMPLETE: u16 = 308;
 
 /// The most of an error's body read, to tell a rate limit from a refusal.
 const MOST_ERROR_BYTES: u64 = 16 * 1024;
@@ -291,22 +304,194 @@ impl Slots for Drive {
         Ok((!bytes.is_empty()).then_some(bytes))
     }
 
+    /// Replaces the slot's contents: in one call up to [`UPLOAD_PIECE_BYTES`], above that as a
+    /// resumable upload in pieces. Drive keeps the old contents until the last piece arrives,
+    /// so a write that fails part way leaves the slot as it was.
     fn write(&self, slot: &SlotId, bytes: &[u8]) -> Result<(), DriveError> {
-        const OPERATION: &str = "write a slot";
-        let url = format!(
-            "{}/files/{}?uploadType=media&fields=id",
-            self.upload,
-            path_segment(slot.as_str())?
-        );
+        let segment = path_segment(slot.as_str())?;
+        if bytes.len() <= UPLOAD_PIECE_BYTES {
+            return self.write_whole(slot, &segment, bytes);
+        }
+        let session = self.start_upload(slot, &segment, bytes.len())?;
+        self.send_pieces(slot, &session, bytes)
+    }
+}
+
+/// Where a resumable upload stands after a call.
+enum Progress {
+    /// Drive has the whole slot.
+    Done,
+    /// Drive has this many bytes from the start and wants the rest.
+    Received(usize),
+    /// The call was cut off or Drive could not take it just then; asking how far it got may
+    /// let the upload go on.
+    Interrupted(DriveError),
+}
+
+impl Drive {
+    /// Writes a slot small enough to go in one call.
+    fn write_whole(&self, slot: &SlotId, segment: &str, bytes: &[u8]) -> Result<(), DriveError> {
+        let url = format!("{}/files/{segment}?uploadType=media&fields=id", self.upload);
         let response = self
             .agent
             .patch(&url)
             .header("Authorization", self.authorization.as_str())
             .header("Content-Type", SLOT_MIME)
             .send(bytes)
-            .map_err(|error| network(OPERATION, &error))?;
-        checked(response, OPERATION, slot.as_str()).map(|_| ())
+            .map_err(|error| network(WRITE, &error))?;
+        checked(response, WRITE, slot.as_str()).map(|_| ())
     }
+
+    /// Opens a resumable upload of `total` bytes replacing the slot's contents, and returns
+    /// the address its pieces go to.
+    fn start_upload(
+        &self,
+        slot: &SlotId,
+        segment: &str,
+        total: usize,
+    ) -> Result<String, DriveError> {
+        const OPERATION: &str = "start writing a slot";
+        let url = format!(
+            "{}/files/{segment}?uploadType=resumable&fields=id",
+            self.upload
+        );
+        let response = self
+            .agent
+            .patch(&url)
+            .header("Authorization", self.authorization.as_str())
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .header("X-Upload-Content-Type", SLOT_MIME)
+            .header("X-Upload-Content-Length", total.to_string())
+            .send(b"{}".as_slice())
+            .map_err(|error| network(OPERATION, &error))?;
+        let response = checked(response, OPERATION, slot.as_str())?;
+        let session = response
+            .headers()
+            .get("location")
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| invalid("Drive did not say where to send the slot's contents"))?;
+        // The token goes with every piece, so the pieces may only go to Drive's own upload
+        // address, whatever the reply says.
+        if !session.starts_with(&format!("{}/", self.upload)) {
+            return Err(invalid(
+                "Drive named an upload address that is not Drive's own",
+            ));
+        }
+        Ok(session.to_owned())
+    }
+
+    /// Sends `bytes` to an open upload piece by piece, picking up from where Drive says it got
+    /// to after a piece is cut off, up to [`MOST_SETBACKS`] times.
+    fn send_pieces(&self, slot: &SlotId, session: &str, bytes: &[u8]) -> Result<(), DriveError> {
+        let total = bytes.len();
+        let mut from = 0;
+        let mut setbacks = 0;
+        loop {
+            let progress = match bytes.get(from..) {
+                Some(rest) if !rest.is_empty() => {
+                    let piece = rest.get(..UPLOAD_PIECE_BYTES).unwrap_or(rest);
+                    let last = from + piece.len() - 1;
+                    self.put_piece(
+                        slot,
+                        session,
+                        &format!("bytes {from}-{last}/{total}"),
+                        piece,
+                    )?
+                }
+                // Drive has every byte but has not said it is done: ask.
+                _ => self.put_piece(slot, session, &format!("bytes */{total}"), &[])?,
+            };
+            let setback = match progress {
+                Progress::Done => return Ok(()),
+                Progress::Received(received) if received > total => {
+                    return Err(invalid("Drive says it has more of the slot than was sent"));
+                }
+                Progress::Received(received) if received > from => {
+                    from = received;
+                    continue;
+                }
+                Progress::Received(received) => {
+                    from = received;
+                    DriveError::Status {
+                        operation: WRITE,
+                        status: RESUME_INCOMPLETE,
+                    }
+                }
+                Progress::Interrupted(error) => {
+                    // Ask how much arrived before sending more.
+                    from = total;
+                    error
+                }
+            };
+            setbacks += 1;
+            if setbacks > MOST_SETBACKS {
+                return Err(setback);
+            }
+            if from == total {
+                match self.put_piece(slot, session, &format!("bytes */{total}"), &[])? {
+                    Progress::Done => return Ok(()),
+                    Progress::Received(received) if received <= total => from = received,
+                    Progress::Received(_) => {
+                        return Err(invalid("Drive says it has more of the slot than was sent"));
+                    }
+                    Progress::Interrupted(error) => return Err(error),
+                }
+            }
+        }
+    }
+
+    /// Sends one piece of an open upload, or with an empty body asks how much Drive has.
+    fn put_piece(
+        &self,
+        slot: &SlotId,
+        session: &str,
+        content_range: &str,
+        piece: &[u8],
+    ) -> Result<Progress, DriveError> {
+        // Drive's "send more" is a 308 with no address to go to: read it, never follow it.
+        let sent = self
+            .agent
+            .put(session)
+            .config()
+            .max_redirects(0)
+            .build()
+            .header("Authorization", self.authorization.as_str())
+            .header("Content-Range", content_range)
+            .send(piece);
+        let response = match sent {
+            Ok(response) => response,
+            Err(error) => return Ok(Progress::Interrupted(network(WRITE, &error))),
+        };
+        match response.status().as_u16() {
+            200..=299 => Ok(Progress::Done),
+            RESUME_INCOMPLETE => received(&response).map(Progress::Received),
+            500..=599 => Ok(Progress::Interrupted(DriveError::Busy)),
+            // The upload itself has expired, not the slot: the next sync starts a new one.
+            status @ (404 | 410) => Err(DriveError::Status {
+                operation: WRITE,
+                status,
+            }),
+            _ => Err(refused(response, WRITE, slot.as_str())),
+        }
+    }
+}
+
+/// What writing a slot is called in errors.
+const WRITE: &str = "write a slot";
+
+/// How many bytes from the start Drive says it has, from a 308's `Range: bytes=0-N`; none
+/// without one.
+fn received(response: &Response<ureq::Body>) -> Result<usize, DriveError> {
+    let Some(range) = response.headers().get("range") else {
+        return Ok(0);
+    };
+    range
+        .to_str()
+        .ok()
+        .and_then(|range| range.strip_prefix("bytes=0-"))
+        .and_then(|last| last.parse::<usize>().ok())
+        .and_then(|last| last.checked_add(1))
+        .ok_or_else(|| invalid("Drive's account of an upload does not read"))
 }
 
 /// An HTTP client that reads every status itself, trusts Mozilla's roots through rustls with
@@ -334,14 +519,19 @@ fn agent() -> Agent {
 
 /// The response if Drive said yes, otherwise why not. `id` names the file in the error.
 fn checked(
-    mut response: Response<ureq::Body>,
+    response: Response<ureq::Body>,
     operation: &'static str,
     id: &str,
 ) -> Result<Response<ureq::Body>, DriveError> {
-    let status = response.status().as_u16();
-    if (200..300).contains(&status) {
+    if response.status().is_success() {
         return Ok(response);
     }
+    Err(refused(response, operation, id))
+}
+
+/// Why Drive said no, from a response that is not a success.
+fn refused(mut response: Response<ureq::Body>, operation: &'static str, id: &str) -> DriveError {
+    let status = response.status().as_u16();
     // Read only to tell a rate limit from a refusal; a body that will not read is neither.
     let body = response
         .body_mut()
@@ -349,7 +539,7 @@ fn checked(
         .limit(MOST_ERROR_BYTES)
         .read_to_string()
         .unwrap_or_default();
-    Err(refusal(status, &body, operation, id))
+    refusal(status, &body, operation, id)
 }
 
 /// The 403 reasons that mean "fewer calls for a while". Drive's other `…LimitExceeded`
@@ -421,9 +611,11 @@ fn invalid(reason: impl Into<String>) -> DriveError {
     }
 }
 
-/// Refuses an id Drive would not give: the same rule invitations hold ids to.
+/// Refuses an id Drive would not give: the same rule invitations hold ids to, and never only
+/// dots, which a URL path reads as "here" or "up one".
 fn check_id(id: &str) -> Result<(), DriveError> {
-    if id.is_empty() || id.len() > MAX_ID_BYTES || !id.bytes().all(|byte| byte.is_ascii_graphic()) {
+    let is_only_dots = id.bytes().all(|byte| byte == b'.');
+    if is_only_dots || id.len() > MAX_ID_BYTES || !id.bytes().all(|byte| byte.is_ascii_graphic()) {
         return Err(invalid("Drive gave a file id that is not one"));
     }
     Ok(())

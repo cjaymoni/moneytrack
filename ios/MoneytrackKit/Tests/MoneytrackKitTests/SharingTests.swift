@@ -76,7 +76,7 @@ final class SharingTests: XCTestCase {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         let report = SyncReportDto(pushed: 1, received: 0, overwritten: 0, restarted: false, blocked: nil,
                                    stalls: [.conflict(slot: "slot-x", reason: "Rent and Rent")])
-        memory.recordSync(at: at, report: report)
+        memory.recordSync(at: at, report: report, folder: "folder-2")
         let later = SharingMemory(defaults: defaults)
         XCTAssertEqual(later.lastSyncAt, at)
         XCTAssertEqual(later.lastSyncLines, syncReportLines(report.withoutReasons))
@@ -90,11 +90,23 @@ final class SharingTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let memory = SharingMemory(defaults: defaults)
         memory.rememberPicked(folder: "folder-1")
-        memory.recordSync(at: Date(), report: SyncReportDto(pushed: 0, received: 0, overwritten: 0, restarted: false, blocked: nil, stalls: []))
+        memory.recordSync(at: Date(), report: SyncReportDto(pushed: 0, received: 0, overwritten: 0, restarted: false, blocked: nil, stalls: []), folder: "folder-1")
 
         memory.clear()
 
         XCTAssertFalse(memory.hasPicked(folder: "folder-1"))
+        XCTAssertNil(memory.lastSyncAt)
+        XCTAssertEqual(memory.lastSyncLines, [])
+    }
+
+    func testASyncEndingAfterAClearWritesNothingBack() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let memory = SharingMemory(defaults: defaults)
+        memory.rememberPicked(folder: "folder-1")
+        memory.clear()
+
+        memory.recordSync(at: Date(), report: SyncReportDto(pushed: 0, received: 3, overwritten: 0, restarted: false, blocked: nil, stalls: []), folder: "folder-1")
+
         XCTAssertNil(memory.lastSyncAt)
         XCTAssertEqual(memory.lastSyncLines, [])
     }

@@ -53,6 +53,11 @@ fun PickerView(
                     return@apply
                 }
                 settings.javaScriptEnabled = true
+                // The Picker needs nothing on the phone, and its frames load freely while the
+                // view holds a Drive token: no files, no content providers, no location.
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.setGeolocationEnabled(false)
                 // Google's Picker keeps its state in storage and its session in cookies set
                 // from its own frame, a third party to the page's origin.
                 settings.domStorageEnabled = true

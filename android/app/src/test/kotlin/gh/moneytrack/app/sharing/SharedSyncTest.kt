@@ -47,7 +47,7 @@ class SharedSyncTest {
     @Test
     fun `the last sync is there from the start`() = runTest {
         val kept = LastSync(Instant.parse("2026-12-01T09:00:00Z"), listOf("Received 1 change."))
-        records.recordSync(kept)
+        records.recordSync("folder-1", kept)
         assertEquals(kept, syncing().status.value.last)
     }
 
